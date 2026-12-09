@@ -1,0 +1,61 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "refs_profile_signature",
+ "comment": "F2 profiles: a 10x10 square and a circle r5 at (cx, 30). ex_sig selects the circle by a profile signature {sample, area, centroid}, ex_old by a legacy [u, v] sample, both recorded at cx=30. At cx=36 the sample no longer lies inside the circle but the circle is still close: it is re-matched with a warning. At cx=60 nothing is close: error (it used to silently take the nearest region, possibly the square).",
+ "source": "roadmap F2 (profiles)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"cx": {"expr": "30"}},
+ "features": [
+  {
+    "id": "sk",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"a": [0, 0], "b": [10, 0], "c": [10, 10], "d": [0, 10], "cc": [30, 30]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"},
+      {"id": "ci", "type": "circle", "c": "cc", "r": 5}
+    ],
+    "constraints": [
+      {"type": "coincident", "a": "a", "b": "O"},
+      {"type": "horizontal", "e": "l1"},
+      {"type": "vertical", "e": "l2"},
+      {"type": "horizontal", "e": "l3"},
+      {"type": "vertical", "e": "l4"},
+      {"type": "length", "e": "l1", "value": "10"},
+      {"type": "length", "e": "l2", "value": "10"},
+      {"type": "hdistance", "a": "O", "b": "cc", "value": "cx"},
+      {"type": "vdistance", "a": "O", "b": "cc", "value": "30"},
+      {"type": "radius", "e": "ci", "value": "5"}
+    ]
+  },
+  {"id": "ex_sig", "type": "extrude", "sketch": "sk", "profiles": [{"sample": [30, 30], "area": 78.539816, "centroid": [30, 30]}], "distance": 10, "operation": "new"},
+  {"id": "ex_old", "type": "extrude", "sketch": "sk", "profiles": [[30, 30]], "distance": 5, "operation": "new"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "recorded",
+    "features": {"*": "ok"},
+    "sketches": {"sk": {"dof": 0}},
+    "bodies": {"ex_sig": {"volume": 785.398}, "ex_old": {"volume": 392.699}}
+  },
+  {
+    "name": "moved_close_rematched",
+    "params": {"cx": 36},
+    "features": {"sk": "ok", "ex_sig": {"status": "warning", "msg~": "re-matched"}, "ex_old": {"status": "warning", "msg~": "re-matched"}},
+    "bodies": {"ex_sig": {"volume": 785.398, "min": [31, 25, 0]}, "ex_old": {"volume": 392.699, "min": [31, 25, 0]}}
+  },
+  {
+    "name": "moved_far_lost",
+    "params": {"cx": 60},
+    "features": {"sk": "ok", "ex_sig": {"status": "error", "msg~": "Profile reference lost"}, "ex_old": {"status": "error", "msg~": "Profile reference lost"}},
+    "bodyCount": 0
+  }
+ ]
+}

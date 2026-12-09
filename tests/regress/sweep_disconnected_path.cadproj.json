@@ -1,0 +1,48 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "sweep_disconnected_path",
+ "comment": "Audit sweep S03: path entities e1 + e3 are not connected; fails with 'BRep_API: command not done'. Correct (1E): path connectivity error naming the gap.",
+ "source": "audit-revolve-sweep-loft/S03",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "pth",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"p0": [0, 0], "p1": [40, 0], "p2": [50, 10], "p3": [50, 50], "ac": [40, 10]},
+    "entities": [
+      {"id": "e1", "type": "line", "p1": "p0", "p2": "p1"},
+      {"id": "e2", "type": "arc", "c": "ac", "p1": "p1", "p2": "p2"},
+      {"id": "e3", "type": "line", "p1": "p2", "p2": "p3"}
+    ],
+    "constraints": []
+  },
+  {
+    "id": "prof",
+    "type": "sketch",
+    "plane": "YZ",
+    "points": {"c": [0, 0]},
+    "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 3}],
+    "constraints": []
+  },
+  {"id": "sw", "type": "sweep", "sketch": "prof", "path": {"sketch": "pth", "entities": ["e1", "e3"]}}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "fails", "features": {"sw": "error"}},
+  {
+    "name": "clean_message",
+    "features": {
+      "sw": {
+        "status": "error",
+        "msg~": "(?i)path|connect|gap",
+        "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero"
+      }
+    }
+  }
+ ]
+}

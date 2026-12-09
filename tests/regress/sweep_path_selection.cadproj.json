@@ -1,0 +1,226 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "sweep_path_selection",
+ "comment": "1E: path rules. entities null = every NON-construction curve (a construction line in the path sketch is ignored); a construction curve picked explicitly is used; a branch is an error naming the point; a missing curve id and an empty pick are clean errors.",
+ "source": "1E sweep spec",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "pth",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "p0": [
+     0,
+     0
+    ],
+    "p1": [
+     40,
+     0
+    ],
+    "p2": [
+     50,
+     10
+    ],
+    "p3": [
+     50,
+     50
+    ],
+    "ac": [
+     40,
+     10
+    ],
+    "q": [
+     40,
+     -20
+    ],
+    "r": [
+     80,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "e1",
+     "type": "line",
+     "p1": "p0",
+     "p2": "p1"
+    },
+    {
+     "id": "e2",
+     "type": "arc",
+     "c": "ac",
+     "p1": "p1",
+     "p2": "p2"
+    },
+    {
+     "id": "e3",
+     "type": "line",
+     "p1": "p2",
+     "p2": "p3"
+    },
+    {
+     "id": "cl",
+     "type": "line",
+     "p1": "p3",
+     "p2": "q",
+     "construction": true
+    },
+    {
+     "id": "br",
+     "type": "line",
+     "p1": "p1",
+     "p2": "r"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "prof",
+   "type": "sketch",
+   "plane": "YZ",
+   "points": {
+    "c": [
+     0,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 3
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "all_default",
+   "type": "sweep",
+   "sketch": "prof",
+   "profiles": "auto",
+   "path": {
+    "sketch": "pth",
+    "entities": null
+   },
+   "operation": "new"
+  },
+  {
+   "id": "picked",
+   "type": "sweep",
+   "sketch": "prof",
+   "profiles": "auto",
+   "path": {
+    "sketch": "pth",
+    "entities": [
+     "e1",
+     "e2",
+     "e3"
+    ]
+   },
+   "operation": "new"
+  },
+  {
+   "id": "branch",
+   "type": "sweep",
+   "sketch": "prof",
+   "profiles": "auto",
+   "path": {
+    "sketch": "pth",
+    "entities": [
+     "e1",
+     "e2",
+     "e3",
+     "br"
+    ]
+   },
+   "operation": "new"
+  },
+  {
+   "id": "missing",
+   "type": "sweep",
+   "sketch": "prof",
+   "profiles": "auto",
+   "path": {
+    "sketch": "pth",
+    "entities": [
+     "e1",
+     "nope"
+    ]
+   },
+   "operation": "new"
+  },
+  {
+   "id": "empty",
+   "type": "sweep",
+   "sketch": "prof",
+   "profiles": "auto",
+   "path": {
+    "sketch": "pth",
+    "entities": []
+   },
+   "operation": "new"
+  },
+  {
+   "id": "nosk",
+   "type": "sweep",
+   "sketch": "prof",
+   "profiles": "auto",
+   "path": {
+    "sketch": "ghost",
+    "entities": [
+     "e1"
+    ]
+   },
+   "operation": "new"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "rules",
+   "features": {
+    "pth": "ok",
+    "prof": "ok",
+    "picked": "ok",
+    "all_default": {
+     "status": "error",
+     "msg~": "(?i)branches",
+     "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero|object has no"
+    },
+    "branch": {
+     "status": "error",
+     "msg~": "(?i)branches at \\(40, 0, 0\\)",
+     "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero|object has no"
+    },
+    "missing": {
+     "status": "error",
+     "msg~": "(?i)nope.*not found",
+     "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero|object has no"
+    },
+    "empty": {
+     "status": "error",
+     "msg~": "(?i)path",
+     "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero|object has no"
+    },
+    "nosk": {
+     "status": "error",
+     "msg~": "(?i)path sketch",
+     "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero|object has no"
+    }
+   },
+   "bodies": {
+    "picked": {
+     "volume": 2706.079,
+     "solids": 1,
+     "valid": true
+    }
+   }
+  }
+ ]
+}

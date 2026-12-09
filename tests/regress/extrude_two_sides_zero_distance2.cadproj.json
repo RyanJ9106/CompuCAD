@@ -1,0 +1,35 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "extrude_two_sides_zero_distance2",
+ "comment": "Audit extrude two_zero2: extent 'two' with distance2 = 0 fails with raw OCCT text 'BRepSweep_Translation::Constructor'. Correct: either behave like one side (12000 mm3) or a clean error.",
+ "source": "audit-extrude/two_zero2",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk1",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"a": [0, 0], "b": [40, 0], "c": [40, 30], "d": [0, 30]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {"id": "ex1", "type": "extrude", "sketch": "sk1", "extent": "two", "distance": 10, "distance2": 0, "operation": "new"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "clean_result",
+    "features": {"ex1": {"msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero"}},
+    "anyOf": [{"features": {"ex1": "ok"}, "bodies": {"ex1": {"volume": 12000}}}, {"features": {"ex1": "error"}}]
+  }
+ ]
+}

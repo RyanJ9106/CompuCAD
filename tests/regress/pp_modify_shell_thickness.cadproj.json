@@ -1,0 +1,99 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pp_modify_shell_thickness",
+ "comment": "3A: Modify on an inner wall of a shell: +1 mm makes the shell thickness 2 -> 3 (all walls).",
+ "source": "stage3/3A",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    40,
+    30,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "sh",
+   "type": "shell",
+   "faces": {
+    "items": [
+     {
+      "p": [
+       0,
+       0,
+       10
+      ],
+      "n": [
+       0,
+       0,
+       1
+      ]
+     }
+    ]
+   },
+   "thickness": 2
+  },
+  {
+   "id": "pp",
+   "type": "press_pull",
+   "faces": {
+    "items": [
+     {
+      "p": [
+       18,
+       0,
+       6
+      ],
+      "n": [
+       -1,
+       0,
+       0
+      ]
+     }
+    ]
+   },
+   "distance": 1,
+   "offsetType": "modify"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "modify",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 6288.0,
+     "bbox": [
+      40.0,
+      30.0,
+      10.0
+     ],
+     "min": [
+      -20.0,
+      -15.0,
+      0.0
+     ],
+     "solids": 1,
+     "valid": true
+    }
+   },
+   "comment": "equals editing the feature: sh thickness 2 → 3 mm"
+  }
+ ]
+}

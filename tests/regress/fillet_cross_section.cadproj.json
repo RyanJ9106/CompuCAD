@@ -1,0 +1,41 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "fillet_cross_section",
+ "comment": "2D: fillet cross section (Options). rational = circular arc (default), polynomial / quasi_angular = OCCT's approximated blend sections. Between two planes at a constant radius OCCT builds the exact cylinder whatever the shape (4 top edges, r 3: 4 CYLINDER faces, same volume); on a variable 3 -> 6 mm fillet (BSpline blend) the sections differ slightly (polynomial 11818.141 vs circular 11818.143); all one valid solid. An unknown cross section is a clean error.",
+ "source": "2D spec (cross section)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "b2", "type": "box", "size": [40, 30, 10], "position": [0, 100, 0], "centered": true, "operation": "new"},
+  {"id": "b3", "type": "box", "size": [40, 30, 10], "position": [0, 200, 0], "centered": true, "operation": "new"},
+  {"id": "v1", "type": "box", "size": [40, 30, 10], "position": [100, 0, 0], "centered": true, "operation": "new"},
+  {"id": "v2", "type": "box", "size": [40, 30, 10], "position": [100, 100, 0], "centered": true, "operation": "new"},
+  {"id": "v3", "type": "box", "size": [40, 30, 10], "position": [100, 200, 0], "centered": true, "operation": "new"},
+  {"id": "b4", "type": "box", "size": [40, 30, 10], "position": [0, 300, 0], "centered": true, "operation": "new"},
+  {"id": "fl1", "type": "fillet", "edges": {"items": [], "faces": [{"p": [0, 0, 10], "n": [0, 0, 1]}]}, "radius": "3"},
+  {"id": "fl2", "type": "fillet", "edges": {"items": [], "faces": [{"p": [0, 100, 10], "n": [0, 0, 1]}]}, "radius": "3", "crossSection": "polynomial"},
+  {"id": "fl3", "type": "fillet", "edges": {"items": [], "faces": [{"p": [0, 200, 10], "n": [0, 0, 1]}]}, "radius": "3", "crossSection": "quasi_angular"},
+  {"id": "fv1", "type": "fillet", "edges": {"items": [{"m": [100, -15, 10], "t": "line"}]}, "radiusType": "variable", "radius": "3", "radiusEnd": "6"},
+  {"id": "fv2", "type": "fillet", "edges": {"items": [{"m": [100, 85, 10], "t": "line"}]}, "radiusType": "variable", "radius": "3", "radiusEnd": "6", "crossSection": "polynomial"},
+  {"id": "fv3", "type": "fillet", "edges": {"items": [{"m": [100, 185, 10], "t": "line"}]}, "radiusType": "variable", "radius": "3", "radiusEnd": "6", "crossSection": "quasi_angular"},
+  {"id": "fl4", "type": "fillet", "edges": {"items": [], "faces": [{"p": [0, 300, 10], "n": [0, 0, 1]}]}, "radius": "3", "crossSection": "conic"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "shapes",
+   "features": {"b1": "ok", "b2": "ok", "b3": "ok", "b4": "ok", "v1": "ok", "v2": "ok", "v3": "ok",
+                "fl1": "ok", "fl2": "ok", "fl3": "ok", "fv1": "ok", "fv2": "ok", "fv3": "ok",
+                "fl4": {"status": "error", "msg~": "(?i)unknown cross section 'conic'"}},
+   "bodies": {"b1": {"volume": 11739.956, "tol": 1e-7, "solids": 1, "faces": 10, "valid": true, "bbox": [40, 30, 10]},
+              "b2": {"volume": 11739.956, "tol": 1e-7, "solids": 1, "faces": 10, "valid": true},
+              "b3": {"volume": 11739.956, "tol": 1e-7, "solids": 1, "faces": 10, "valid": true},
+              "v1": {"volume": 11818.1428, "tol": 1e-8, "solids": 1, "faces": 7, "valid": true},
+              "v2": {"volume": 11818.1409, "tol": 1e-8, "solids": 1, "faces": 7, "valid": true},
+              "v3": {"volume": 11818.1428, "tol": 1e-8, "solids": 1, "faces": 7, "valid": true},
+              "b4": {"volume": 12000}}}
+ ]
+}

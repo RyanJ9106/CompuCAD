@@ -1,0 +1,35 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "split_body_face_sketch_tools",
+ "comment": "2F Split Body tools beyond planes. b1: split by a sketch line (extended across the body) -> pieces 25 and 15 wide. b2: split by the curved side face of cylinder cy (extended into the full cylinder), keep below = the side opposite the face normal = inside the cylinder; the tool body is untouched. b3: split by a small planar face of another body, extended -> crosses b3. b4: the same without Extend misses -> warning naming Extend splitting tool.",
+ "source": "roadmap 2F",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "sk1", "type": "sketch", "plane": "XY", "points": {"a": [-5, -5], "b": [-5, 5]},
+   "entities": [{"id": "l1", "type": "line", "p1": "a", "p2": "b"}], "constraints": []},
+  {"id": "s1", "type": "split_body", "bodies": ["b1"], "toolType": "sketch", "sketch": "sk1"},
+  {"id": "b2", "type": "box", "size": [40, 30, 20], "position": [100, 0, 0], "centered": true, "operation": "new"},
+  {"id": "cy", "type": "cylinder", "diameter": 20, "height": 5, "position": [100, 0, 30], "operation": "new"},
+  {"id": "s2", "type": "split_body", "bodies": ["b2"], "tool": {"kind": "face", "p": [110, 0, 32.5], "n": [1, 0, 0], "t": "cylinder", "r": 10, "body": "cy"}, "keep": "below"},
+  {"id": "b3", "type": "box", "size": [40, 30, 20], "position": [200, 0, 0], "centered": true, "operation": "new"},
+  {"id": "tb", "type": "box", "size": [5, 5, 5], "position": [200, 40, 0], "centered": true, "operation": "new"},
+  {"id": "s3", "type": "split_body", "bodies": ["b3"], "tool": {"kind": "face", "p": [202.5, 40, 2.5], "n": [1, 0, 0], "body": "tb"}},
+  {"id": "b4", "type": "box", "size": [40, 30, 20], "position": [300, 0, 0], "centered": true, "operation": "new"},
+  {"id": "tb4", "type": "box", "size": [5, 5, 5], "position": [300, 40, 0], "centered": true, "operation": "new"},
+  {"id": "s4", "type": "split_body", "bodies": ["b4"], "extendTool": false, "tool": {"kind": "face", "p": [302.5, 40, 2.5], "n": [1, 0, 0], "body": "tb4"}}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "tools",
+   "features": {"*": "ok", "s4": {"status": "warning", "msg~": "Extend"}},
+   "bodies": {"b1": {"volume": 15000, "bbox": [25, 30, 20], "valid": true}, "s1": {"volume": 9000, "bbox": [15, 30, 20]},
+              "b2": {"volume": 6283.19, "bbox": [20, 20, 20], "valid": true}, "s2": null, "cy": {"volume": 1570.80},
+              "b3": {"volume": 13500, "bbox": [22.5, 30, 20]}, "s3": {"volume": 10500},
+              "b4": {"volume": 24000}, "tb4": {"volume": 125}}}
+ ]
+}

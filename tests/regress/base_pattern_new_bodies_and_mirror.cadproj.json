@@ -1,0 +1,20 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_pattern_new_bodies_and_mirror",
+ "comment": "Baseline (working behaviour, must PASS): circular pattern of a 'new' body feature -> pr, pr.2, pr.3 (t18); mirror bodies with join:false.",
+ "source": "audit-pattern-mirror-move/t18_new_feature",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b", "type": "box", "size": [10, 10, 10], "position": [20, 0, 0], "operation": "new"},
+  {"id": "pr", "type": "pattern_circ", "features": ["b"], "axis": "Z", "count": "4", "angle": "360"},
+  {"id": "m", "type": "mirror", "bodies": ["b"], "plane": "XZ", "join": false}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"*": "ok"}, "bodyCount": 5, "bodies": {"*": {"volume": 1000, "solids": 1}}}
+ ]
+}

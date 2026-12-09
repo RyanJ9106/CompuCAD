@@ -1,0 +1,19 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "f1_join_tool_inside_body",
+ "comment": "F1: a join whose tool lies completely inside the body adds no material -> warning, body unchanged.",
+ "source": "F1 acceptance (roadmap Stage 0b)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {"id": "j", "type": "box", "size": [10, 10, 10], "position": [5, 5, 5], "centered": false, "operation": "join"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "warns", "features": {"bx": "ok", "j": {"status": "warning", "msg~": "(?i)added no material"}}, "bodyCount": 1, "bodies": {"bx": {"volume": 24000, "solids": 1}}}
+ ]
+}

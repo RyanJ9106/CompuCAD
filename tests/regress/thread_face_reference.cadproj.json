@@ -1,0 +1,22 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "thread_face_reference",
+ "comment": "1D: a thread on a picked cylindrical face (size auto-detected, full length) is cut into the shaft at the major diameter (minus the 0.15 radial print clearance: crest Ø 7.7) and follows the face when the shaft length changes (associative).",
+ "source": "audit-hole-thread (thread not associative to its face)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"L": {"expr": "16"}},
+ "features": [
+  {"id": "cy", "type": "cylinder", "diameter": 8, "height": "L", "position": [0, 0, 0]},
+  {"id": "th", "type": "thread", "face": {"p": [4, 0, 8], "q": [4, 0, 8], "t": "cylinder", "r": 4, "axis": [0, 0, 1], "body": "cy"},
+   "fullLength": true}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "L16", "features": {"*": "ok"}, "bodies": {"cy": {"solids": 1, "valid": true, "volume<": 700, "volume>": 560, "bbox": [7.7, 7.7, 16]}}},
+  {"name": "L24_follows", "params": {"L": "24"}, "features": {"*": "ok"},
+   "bodies": {"cy": {"solids": 1, "valid": true, "volume<": 1000, "volume>": 860, "bbox": [7.7, 7.7, 24]}}}
+ ]
+}

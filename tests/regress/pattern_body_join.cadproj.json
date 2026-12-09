@@ -1,0 +1,130 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pattern_body_join",
+ "comment": "1H: body pattern Join fuses only the copies that touch the source; a disjoint copy becomes a new body with a warning. Mirror of a body with Join fuses a touching copy.",
+ "source": "1H",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "a",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "c",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    10
+   ],
+   "position": [
+    0,
+    50,
+    0
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "pj",
+   "type": "pattern_rect",
+   "bodies": [
+    "a"
+   ],
+   "operation": "join",
+   "dir1": "X",
+   "count1": "3",
+   "spacing1": "10"
+  },
+  {
+   "id": "pj2",
+   "type": "pattern_rect",
+   "bodies": [
+    "c"
+   ],
+   "operation": "join",
+   "dir1": "X",
+   "count1": "3",
+   "spacing1": "10",
+   "dir2": "Y",
+   "count2": "2",
+   "spacing2": "30"
+  },
+  {
+   "id": "mj",
+   "type": "mirror",
+   "bodies": [
+    "a"
+   ],
+   "operation": "join",
+   "plane": {
+    "ref": "YZ",
+    "offset": "-5"
+   }
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "join_touching_only",
+   "features": {
+    "a": "ok",
+    "c": "ok",
+    "pj": "ok",
+    "mj": "ok",
+    "pj2": {
+     "status": "warning",
+     "msg~": "(?i)do not touch it"
+    }
+   },
+   "bodyCount": 5,
+   "bodies": {
+    "a": {
+     "volume": 6000,
+     "bbox": [
+      60,
+      10,
+      10
+     ],
+     "min": [
+      -35,
+      -5,
+      0
+     ],
+     "solids": 1
+    },
+    "c": {
+     "volume": 3000,
+     "bbox": [
+      30,
+      10,
+      10
+     ]
+    },
+    "pj2": {
+     "volume": 1000
+    },
+    "pj2.2": {
+     "volume": 1000
+    },
+    "pj2.3": {
+     "volume": 1000
+    }
+   }
+  }
+ ]
+}

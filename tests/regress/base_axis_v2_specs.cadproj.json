@@ -1,0 +1,51 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_axis_v2_specs",
+ "comment": "Axis v2 specs written by the F5 axis2 dialog field: {sketch_axis:'u'|'v'} (sketch H/V), {world:'X'|'Y'|'Z'}, and a cleared axis (null) that must error instead of defaulting. Rectangle u5..10 x v0..20 on XZ: about sketch V or world Z pi*(100-25)*20 = 4712.389; about sketch H (world X) pi*20^2*5 = 6283.185.",
+ "source": "roadmap F5 (axis v2), V6 UI half",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk",
+    "type": "sketch",
+    "plane": "XZ",
+    "points": {"a": [5, 0], "b": [10, 0], "c": [10, 20], "d": [5, 20]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {"id": "rv_v", "type": "revolve", "sketch": "sk", "profiles": "auto", "axis": {"sketch_axis": "v"}, "angle": 360, "operation": "new"},
+  {"id": "rv_wz", "type": "revolve", "sketch": "sk", "profiles": "auto", "axis": {"world": "Z"}, "angle": 360, "operation": "new"},
+  {"id": "rv_u", "type": "revolve", "sketch": "sk", "profiles": "auto", "axis": {"sketch_axis": "u"}, "angle": 360, "operation": "new"},
+  {"id": "rv_null", "type": "revolve", "sketch": "sk", "profiles": "auto", "axis": null, "angle": 360, "operation": "new"},
+  {"id": "rv_badw", "type": "revolve", "sketch": "sk", "profiles": "auto", "axis": {"world": "Q"}, "angle": 360, "operation": "new"},
+  {"id": "rv_bads", "type": "revolve", "sketch": "sk", "profiles": "auto", "axis": {"sketch_axis": "w"}, "angle": 360, "operation": "new"},
+  {"id": "pc_sk", "type": "pattern_circ", "bodies": ["rv_u"], "axis": {"sketch_axis": "u"}, "count": 3, "angle": 360}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "features": {
+      "sk": "ok", "rv_v": "ok", "rv_wz": "ok", "rv_u": "ok",
+      "rv_null": {"status": "error", "msg~": "Select an axis"},
+      "rv_badw": {"status": "error", "msg~": "Unknown world axis"},
+      "rv_bads": {"status": "error", "msg~": "Unknown sketch axis"},
+      "pc_sk": {"status": "error", "msg~": "needs a sketch"}
+    },
+    "bodies": {
+      "rv_v": {"volume": 4712.389, "bbox": [20, 20, 20], "solids": 1, "valid": true},
+      "rv_wz": {"volume": 4712.389, "bbox": [20, 20, 20], "solids": 1, "valid": true},
+      "rv_u": {"volume": 6283.185, "bbox": [5, 40, 40], "solids": 1, "valid": true}
+    },
+    "bodyCount": 3
+  }
+ ]
+}

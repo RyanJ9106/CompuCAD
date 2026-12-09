@@ -1,0 +1,68 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pp_modify_cylinder_side",
+ "comment": "3A: Modify on a cylinder's side: diameter 10 -> 12 for +1 mm.",
+ "source": "stage3/3A",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "c",
+   "type": "cylinder",
+   "diameter": 10,
+   "height": 20
+  },
+  {
+   "id": "pp",
+   "type": "press_pull",
+   "faces": {
+    "items": [
+     {
+      "p": [
+       5,
+       0,
+       10
+      ],
+      "n": [
+       1,
+       0,
+       0
+      ]
+     }
+    ]
+   },
+   "distance": 1,
+   "offsetType": "modify"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "modify",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "c": {
+     "volume": 2261.947,
+     "bbox": [
+      12.0,
+      12.0,
+      20.0
+     ],
+     "min": [
+      -6.0,
+      -6.0,
+      0.0
+     ],
+     "solids": 1,
+     "valid": true
+    }
+   },
+   "comment": "equals editing the feature: c diameter 10 → 12 mm"
+  }
+ ]
+}

@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+exports/
+.cadstate.json
+*.tmp
+logs/
+/dist/
+/site/

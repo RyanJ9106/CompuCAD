@@ -1,0 +1,26 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "fillet_face_pick_live",
+ "comment": "1C: a face pick is stored live (edges.faces) and expands on every rebuild to the face's sharp edges. b1's top face (with a hole of diameter d) gets the same fillet as the '>Z' selector on the identical b2, also after d changes (the circle edge follows).",
+ "source": "1C spec (face pick toggles a live faces entry)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"d": {"expr": "6"}},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "b2", "type": "box", "size": [40, 30, 10], "position": [0, 100, 0], "centered": true, "operation": "new"},
+  {"id": "h1", "type": "cylinder", "diameter": "d", "height": 10, "position": [0, 0, 0], "operation": "cut", "targets": ["b1"]},
+  {"id": "h2", "type": "cylinder", "diameter": "d", "height": 10, "position": [0, 100, 0], "operation": "cut", "targets": ["b2"]},
+  {"id": "fl1", "type": "fillet", "edges": {"items": [], "faces": [{"p": [0, 0, 10], "q": [12, 8, 10], "n": [0, 0, 1], "t": "plane", "body": "b1"}]}, "radius": "1"},
+  {"id": "fl2", "type": "fillet", "edges": {"selector": ">Z", "body": "b2"}, "radius": "1"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "d6", "features": {"*": "ok"},
+   "bodies": {"b1": {"volume": 11683.25, "faces": 12, "valid": true}, "b2": {"volume": 11683.25, "faces": 12, "valid": true}}},
+  {"name": "d12", "params": {"d": "12"}, "features": {"*": "ok"},
+   "bodies": {"b1": {"faces": 12, "valid": true, "volume": 10839.115}, "b2": {"faces": 12, "valid": true, "volume": 10839.115}}}
+ ]
+}

@@ -1,0 +1,36 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "sweep_null_path",
+ "comment": "V7: a sweep with path null (the dialog's initial state) fails with the raw Python error \"'NoneType' object is not subscriptable\". Correct (1E): a clean 'select a path' error.",
+ "source": "verify.py V7; audit-revolve-sweep-loft/S09",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"c": [0, 0]},
+    "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 2}],
+    "constraints": []
+  },
+  {"id": "sw", "type": "sweep", "sketch": "sk", "profiles": "auto", "path": null}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "fails", "features": {"sw": "error"}, "bodyCount": 0},
+  {
+    "name": "clean_message",
+    "features": {
+      "sw": {
+        "status": "error",
+        "msg~": "(?i)path",
+        "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero"
+      }
+    }
+  }
+ ]
+}

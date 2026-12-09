@@ -1,0 +1,6 @@
+{"name":"Thread test","parameters":{},"features":[
+ {"id":"cy","type":"cylinder","diameter":"8.5","height":"20","position":[0,0,0],"operation":"new"},
+ {"id":"th","type":"thread","diameter":"10","pitch":"1.5","length":"16","position":[0,0,2]},
+ {"id":"nut","type":"box","size":["20","20","8"],"position":["25","0","0"],"operation":"new"},
+ {"id":"th2","type":"thread","diameter":"10","pitch":"1.5","length":"8","position":["25","0","0"],"internal":true,"targets":["nut"]}
+],"bodies":{}}

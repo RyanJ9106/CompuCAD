@@ -1,0 +1,31 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "face_ref_rebind_extrude_faces",
+ "comment": "V1 variant: extrude with a body face as profile (faces items, profiles none) recorded at L=40. At L=120 the side face is extruded instead of the top face, silently.",
+ "source": "audit-extrude/param_face_ex_120",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"L": {"expr": "40"}},
+ "features": [
+  {"id": "b1", "type": "box", "size": ["L", 30, 10], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {
+    "id": "ex",
+    "type": "extrude",
+    "faces": {"items": [{"p": [20, 15, 10], "n": [0, 0, 1]}]},
+    "profiles": "none",
+    "distance": 5,
+    "operation": "join"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "recorded_L40", "features": {"*": "ok"}, "bodies": {"b1": {"volume": 18000, "bbox": [40, 30, 15], "solids": 1}}},
+  {
+    "name": "L120_top_face",
+    "params": {"L": 120},
+    "anyOf": [{"features": {"ex": "error"}}, {"features": {"ex": "ok"}, "bodies": {"b1": {"volume": 54000, "bbox": [120, 30, 15]}}}]
+  }
+ ]
+}

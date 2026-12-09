@@ -1,0 +1,27 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_suppressed_and_rollback",
+ "comment": "Baseline (working behaviour, must PASS): a suppressed cut is skipped; features after the rollback marker report 'rolledback'.",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b", "type": "box", "size": [20, 20, 10], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {
+    "id": "cut",
+    "type": "box",
+    "size": [5, 5, 20],
+    "position": [5, 5, -5],
+    "centered": false,
+    "operation": "cut",
+    "suppressed": true
+  },
+  {"id": "b2", "type": "box", "size": [5, 5, 5], "position": [40, 0, 0], "centered": false, "operation": "new"}
+ ],
+ "bodies": {},
+ "rollback": 2,
+ "expect": [
+  {"features": {"b": "ok", "cut": "suppressed", "b2": "rolledback"}, "bodyCount": 1, "bodies": {"b": {"volume": 4000}}}
+ ]
+}

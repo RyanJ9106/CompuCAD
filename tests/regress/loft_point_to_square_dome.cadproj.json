@@ -1,0 +1,232 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "loft_point_to_square_dome",
+ "comment": "2C acceptance: a sketch point as the last section (point section, AddVertex). Sharp (default) gives a pyramid (20x20 base, 20 high, V = 8000/3); Point Tangent gives a dome (V = 2/3 of the 20x20x20 prism, bbox stays 20x20x20); a typed point [x,y,z] may start the loft (pyramid upside down, moved aside).",
+ "source": "2C",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "s0",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "a": [
+     -10.0,
+     -10.0
+    ],
+    "b": [
+     10.0,
+     -10.0
+    ],
+    "c": [
+     10.0,
+     10.0
+    ],
+    "d": [
+     -10.0,
+     10.0
+    ]
+   },
+   "entities": [
+    {
+     "id": "l0",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "sp",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": 20
+   },
+   "points": {
+    "p": [
+     0,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "h",
+     "type": "point",
+     "p": "p"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "s2",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "a": [
+     50.0,
+     -10.0
+    ],
+    "b": [
+     70.0,
+     -10.0
+    ],
+    "c": [
+     70.0,
+     10.0
+    ],
+    "d": [
+     50.0,
+     10.0
+    ]
+   },
+   "entities": [
+    {
+     "id": "l0",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "sharp",
+   "type": "loft",
+   "sections": [
+    {
+     "sketch": "s0"
+    },
+    {
+     "point": {
+      "sketch": "sp",
+      "id": "p"
+     }
+    }
+   ]
+  },
+  {
+   "id": "dome",
+   "type": "loft",
+   "sections": [
+    {
+     "sketch": "s0"
+    },
+    {
+     "point": {
+      "sketch": "sp",
+      "id": "p"
+     }
+    }
+   ],
+   "endCondition": "pointTangent",
+   "suppressed": false
+  },
+  {
+   "id": "typed",
+   "type": "loft",
+   "sections": [
+    {
+     "point": [
+      60,
+      0,
+      -20
+     ]
+    },
+    {
+     "sketch": "s2"
+    }
+   ],
+   "startCondition": "sharp"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "sharp": {
+     "volume": 2666.667,
+     "tol": 0.001,
+     "bbox": [
+      20,
+      20,
+      20
+     ],
+     "solids": 1,
+     "valid": true
+    },
+    "dome": {
+     "volume": 5333.3,
+     "tol": 0.002,
+     "bbox": [
+      20,
+      20,
+      20
+     ],
+     "solids": 1,
+     "valid": true
+    },
+    "typed": {
+     "volume": 2666.667,
+     "tol": 0.001,
+     "bbox": [
+      20,
+      20,
+      20
+     ],
+     "min": [
+      50,
+      -10,
+      -20
+     ],
+     "solids": 1,
+     "valid": true
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,125 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "revolve_body_face",
+ "comment": "1E: a planar body face as the revolve profile (no sketch). Box 10x10x10 (x,y -5..5, z 0..10); its +X face revolved 90 deg about the vertical edge x=5,y=-5 sweeps a quarter cylinder r10 h10 outward and joins it. A curved face is rejected.",
+ "source": "1E revolve/sweep spec",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "bx",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "rv",
+   "type": "revolve",
+   "profiles": "none",
+   "faces": {
+    "items": [
+     {
+      "p": [
+       5,
+       0,
+       5
+      ],
+      "n": [
+       1,
+       0,
+       0
+      ]
+     }
+    ]
+   },
+   "axis": {
+    "edge": {
+     "m": [
+      5,
+      -5,
+      5
+     ],
+     "t": "line"
+    }
+   },
+   "angle": 90,
+   "operation": "join"
+  },
+  {
+   "id": "cy",
+   "type": "cylinder",
+   "diameter": 6,
+   "height": 4,
+   "position": [
+    30,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "rvc",
+   "type": "revolve",
+   "profiles": "none",
+   "faces": {
+    "items": [
+     {
+      "p": [
+       33,
+       0,
+       2
+      ],
+      "n": [
+       1,
+       0,
+       0
+      ]
+     }
+    ]
+   },
+   "axis": {
+    "world": "Z"
+   },
+   "angle": 90,
+   "operation": "new"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "face_profile",
+   "features": {
+    "bx": "ok",
+    "rv": "ok",
+    "cy": "ok",
+    "rvc": {
+     "status": "error",
+     "msg~": "(?i)flat",
+     "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero|object has no"
+    }
+   },
+   "bodies": {
+    "bx": {
+     "volume": 1785.398,
+     "solids": 1,
+     "valid": true,
+     "max": [
+      15,
+      5,
+      10
+     ]
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,122 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "press_pull_fillet_face_radius",
+ "comment": "1B: press pull on a selected convex fillet face changes its radius (+1: R3 -> R2, -1: R3 -> R4); beyond the radius is an error naming the maximum.",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "L": {
+   "expr": "40"
+  },
+  "D": {
+   "expr": "1"
+  }
+ },
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    "L",
+    30,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "fl",
+   "type": "fillet",
+   "edges": {
+    "selector": "|Z"
+   },
+   "radius": 3
+  },
+  {
+   "id": "pp",
+   "type": "press_pull",
+   "faces": {
+    "items": [
+     {
+      "p": [
+       18.1213,
+       13.1213,
+       5
+      ],
+      "n": [
+       0.7071,
+       0.7071,
+       0
+      ]
+     }
+    ]
+   },
+   "distance": "D"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "smaller",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 11933.473,
+     "bbox": [
+      40,
+      30,
+      10
+     ],
+     "faces": 10,
+     "valid": true
+    }
+   }
+  },
+  {
+   "name": "bigger",
+   "params": {
+    "D": "-1"
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 11907.721,
+     "bbox": [
+      40,
+      30,
+      10
+     ],
+     "faces": 10
+    }
+   }
+  },
+  {
+   "name": "too_far",
+   "params": {
+    "D": "3.5"
+   },
+   "features": {
+    "pp": {
+     "status": "error",
+     "msg~": "maximum is \\+3"
+    }
+   },
+   "bodies": {
+    "b1": {
+     "volume": 11922.743
+    }
+   }
+  }
+ ]
+}

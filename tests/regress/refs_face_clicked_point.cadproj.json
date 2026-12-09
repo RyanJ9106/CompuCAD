@@ -1,0 +1,31 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "refs_face_clicked_point",
+ "comment": "F2 acceptance (V1 with q): a press-pull face item recorded through the UI carries the clicked point q=[35,15,10] on the top face of an Lx30x10 box (L=40). At L=120 q still lies on the top face, so the top face is pulled (120x30x15). At L=20 q is 15 mm off the box, so the reference is lost: error, body unchanged. Never the side face.",
+ "source": "roadmap F2 acceptance (verify.py V1 variant)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"L": {"expr": "40"}},
+ "features": [
+  {"id": "b1", "type": "box", "size": ["L", 30, 10], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {
+    "id": "pp",
+    "type": "press_pull",
+    "faces": {"items": [{"p": [20, 15, 10], "q": [35, 15, 10], "n": [0, 0, 1], "t": "plane", "a": 1200, "body": "b1"}]},
+    "distance": 5
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "recorded_L40", "features": {"*": "ok"}, "bodies": {"b1": {"volume": 18000, "bbox": [40, 30, 15], "solids": 1, "valid": true}}},
+  {"name": "L120_top_face", "params": {"L": 120}, "features": {"*": "ok"}, "bodies": {"b1": {"volume": 54000, "bbox": [120, 30, 15]}}},
+  {
+    "name": "L20_lost",
+    "params": {"L": 20},
+    "features": {"b1": "ok", "pp": {"status": "error", "msg~": "Face reference lost"}},
+    "bodies": {"b1": {"volume": 6000, "bbox": [20, 30, 10]}}
+  }
+ ]
+}

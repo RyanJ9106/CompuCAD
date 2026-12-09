@@ -1,0 +1,21 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "move_empty_selection",
+ "comment": "Audit pattern t13: move with bodies=[] reports ok and does nothing. A missing body / plane already gives a clear error. Correct (1H): 'Select bodies to move' error.",
+ "source": "audit-pattern-mirror-move/t13_errors",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "plate", "type": "box", "size": [60, 40, 5], "operation": "new"},
+  {"id": "mv", "type": "move", "bodies": ["nope"], "translate": ["1", "0", "0"]},
+  {"id": "mv2", "type": "move", "bodies": [], "translate": ["1", "0", "0"]}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "missing_body_error", "features": {"plate": "ok", "mv": {"status": "error", "msg~": "nope"}}},
+  {"name": "empty_errors", "features": {"mv2": "error"}}
+ ]
+}

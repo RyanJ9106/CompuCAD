@@ -1,0 +1,24 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "mirror_body_fused",
+ "comment": "Audit pattern t07: mirroring a cube at x=45..55 across YZ gives body 'b' 110 mm wide with solids=2. Correct (1H): two separate one-solid bodies.",
+ "source": "audit-pattern-mirror-move/t07_mirror",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b", "type": "box", "size": [10, 10, 10], "position": [50, 0, 0], "centered": true, "operation": "new"},
+  {"id": "m2", "type": "mirror", "bodies": ["b"], "plane": "YZ"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "copies", "features": {"*": "ok"}, "totalVolume": 2000},
+  {
+    "name": "two_bodies",
+    "bodyCount": 2,
+    "bodies": {"*": {"solids": 1, "volume": 1000}}
+  }
+ ]
+}

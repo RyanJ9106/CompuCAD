@@ -1,0 +1,24 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "cut_split_multisolid_body",
+ "comment": "V9 (T2): a slot cut through the middle of a block leaves ONE body containing two solids. Correct (F1 set_shape_split): two bodies of one solid each (5400 mm3 each).",
+ "source": "verify.py V9; audit-extrude/cut_split",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 30, 10], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {"id": "c", "type": "box", "size": [4, 40, 20], "position": [18, -5, -5], "centered": false, "operation": "cut"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "material_removed", "features": {"*": "ok"}, "totalVolume": 10800},
+  {
+    "name": "two_bodies",
+    "bodyCount": 2,
+    "bodies": {"*": {"solids": 1, "volume": 5400}}
+  }
+ ]
+}

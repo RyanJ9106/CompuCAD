@@ -1,0 +1,140 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pattern_path_orientation",
+ "comment": "2G: Pattern on Path orientation identical (copies keep their orientation) vs path (copies turn with the tangent).",
+ "source": "2G",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "sk",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "c": [
+     0,
+     0
+    ],
+    "p1": [
+     40,
+     0
+    ],
+    "p2": [
+     -40,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "a1",
+     "type": "arc",
+     "c": "c",
+     "p1": "p1",
+     "p2": "p2"
+    }
+   ],
+   "constraints": [
+    {
+     "type": "coincident",
+     "a": "c",
+     "b": "O"
+    },
+    {
+     "type": "fix",
+     "p": "p1"
+    },
+    {
+     "type": "fix",
+     "p": "p2"
+    }
+   ]
+  },
+  {
+   "id": "b",
+   "type": "box",
+   "size": [
+    10,
+    4,
+    4
+   ],
+   "position": [
+    40,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "pi",
+   "type": "pattern_path",
+   "patternType": "bodies",
+   "bodies": [
+    "b"
+   ],
+   "operation": "new",
+   "path": {
+    "sketch": "sk",
+    "entities": [
+     "a1"
+    ]
+   },
+   "count": "3",
+   "orientation": "identical"
+  },
+  {
+   "id": "pt",
+   "type": "pattern_path",
+   "patternType": "bodies",
+   "bodies": [
+    "b"
+   ],
+   "operation": "new",
+   "path": {
+    "sketch": "sk",
+    "entities": [
+     "a1"
+    ]
+   },
+   "count": "3",
+   "orientation": "path"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "orient",
+   "features": {
+    "*": "ok"
+   },
+   "bodyCount": 5,
+   "bodies": {
+    "pi": {
+     "min": [
+      -5,
+      38,
+      0
+     ],
+     "max": [
+      5,
+      42,
+      4
+     ]
+    },
+    "pt": {
+     "min": [
+      -2,
+      35,
+      0
+     ],
+     "max": [
+      2,
+      45,
+      4
+     ]
+    }
+   }
+  }
+ ]
+}

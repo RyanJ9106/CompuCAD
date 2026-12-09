@@ -1,0 +1,20 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "draft_tangent_chain_off",
+ "comment": "1G: tangentChain false on a face with tangent (fillet) neighbours: OCCT would still draft the neighbours and bend the fillets into odd extrusion surfaces, so the feature errors instead.",
+ "source": "1G",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {"id": "fl", "type": "fillet", "edges": {"selector": "|Z"}, "radius": 3},
+  {"id": "d", "type": "draft", "faces": {"items": [{"p": [0, 15, 10], "n": [-1, 0, 0]}]}, "plane": "XY", "angle": 5, "tangentChain": false}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "errors", "features": {"d": {"status": "error", "msg~": "(?i)tangent chain"}}}
+ ]
+}

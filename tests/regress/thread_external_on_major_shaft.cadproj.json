@@ -1,0 +1,30 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "thread_external_on_major_shaft",
+ "comment": "V8 (critical): modelled external M8 thread joined onto an 8 mm shaft: status ok, volume unchanged (1005.31 = bare cylinder) - the thread is silently absent. Correct (1D): the thread is cut as a groove into the shaft, so the volume decreases and the body stays one valid solid. Parameter z0 = thread start.",
+ "source": "verify.py V8 thread_major (z0=0); audit-hole-thread/t01_major_shaft (z0=5)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"z0": {"expr": "0"}},
+ "features": [
+  {"id": "cy", "type": "cylinder", "diameter": 8, "height": 20, "position": [0, 0, 0]},
+  {"id": "th", "type": "thread", "diameter": 8, "pitch": 1.25, "length": 15, "position": [0, 0, "z0"], "direction": [0, 0, 1]}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "shaft", "features": {"cy": "ok"}, "bodyCount": 1},
+  {
+    "name": "groove_cut",
+    "features": {"th": "ok"},
+    "bodies": {"cy": {"solids": 1, "valid": true, "volume<": 985}}
+  },
+  {
+    "name": "groove_cut_t01_z5",
+    "params": {"z0": 5},
+    "features": {"th": "ok"},
+    "bodies": {"cy": {"solids": 1, "valid": true, "volume<": 985}}
+  }
+ ]
+}

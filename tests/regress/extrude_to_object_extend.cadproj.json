@@ -1,0 +1,223 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "extrude_to_object_extend",
+ "comment": "2A Extend: a 10x10 square over a 6 mm long R20 cylinder. Extend To Selected Face (default) uses the full cylinder surface and stops on it; To Adjacent Faces uses the face as it is, so the square falls outside it = error ('The extrusion profile falls outside the boundary of the selected object').",
+ "source": "2A",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "cyl",
+   "type": "cylinder",
+   "radius": 20,
+   "height": 6,
+   "position": [
+    -3,
+    0,
+    0
+   ],
+   "direction": [
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "sk",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": "40"
+   },
+   "points": {
+    "a": [
+     -5,
+     -5
+    ],
+    "b": [
+     5,
+     -5
+    ],
+    "c": [
+     5,
+     5
+    ],
+    "d": [
+     -5,
+     5
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "ex",
+   "type": "extrude",
+   "sketch": "sk",
+   "profiles": "auto",
+   "extent": "to",
+   "toObject": {
+    "kind": "face",
+    "body": "cyl",
+    "p": [
+     0,
+     0,
+     0
+    ],
+    "n": [
+     0,
+     0,
+     1
+    ],
+    "q": [
+     0,
+     0,
+     20
+    ],
+    "t": "cylinder"
+   },
+   "toExtend": "selected",
+   "operation": "new"
+  },
+  {
+   "id": "sk2",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": "40"
+   },
+   "points": {
+    "a": [
+     -5,
+     -5
+    ],
+    "b": [
+     5,
+     -5
+    ],
+    "c": [
+     5,
+     5
+    ],
+    "d": [
+     -5,
+     5
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "ex2",
+   "type": "extrude",
+   "sketch": "sk2",
+   "profiles": "auto",
+   "extent": "to",
+   "toObject": {
+    "kind": "face",
+    "body": "cyl",
+    "p": [
+     0,
+     0,
+     0
+    ],
+    "n": [
+     0,
+     0,
+     1
+    ],
+    "q": [
+     0,
+     0,
+     20
+    ],
+    "t": "cylinder"
+   },
+   "toExtend": "adjacent",
+   "operation": "new"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "selected_vs_adjacent",
+   "features": {
+    "*": "ok",
+    "ex2": {
+     "status": "error",
+     "msg~": "(?i)outside the boundary"
+    }
+   },
+   "bodyCount": 2,
+   "bodies": {
+    "ex": {
+     "volume": 2021.03,
+     "solids": 1,
+     "bbox": [
+      10,
+      10,
+      null
+     ],
+     "max": [
+      null,
+      null,
+      40
+     ]
+    }
+   }
+  }
+ ]
+}

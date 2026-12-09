@@ -1,0 +1,32 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "hole_point_off_face_internal_void",
+ "comment": "Audit hole h12: face spec = lower step face, but the hole point lies under the raised boss. Status ok, the body gets shells=2 (an internal 50 mm3 void cut inside solid material). Correct (1D): error (point not on the face).",
+ "source": "audit-hole-thread/h12_stepface",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 40, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "b2", "type": "box", "size": [10, 10, 10], "position": [0, 0, 10], "centered": true, "operation": "join"},
+  {
+    "id": "h1",
+    "type": "hole",
+    "placement": "face",
+    "face": {"ref": "face", "point": [15, 15, 10], "normal": [0, 0, 1]},
+    "points3d": [[0, 0, 10]],
+    "diameter": 4,
+    "extent": "distance",
+    "depth": 4
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "errors",
+    "anyOf": [{"features": {"h1": "error"}}, {"features": {"h1": "ok"}, "bodies": {"bx": {"shells": 1}}}]
+  }
+ ]
+}

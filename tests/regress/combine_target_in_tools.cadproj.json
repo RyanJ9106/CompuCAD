@@ -1,0 +1,25 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "combine_target_in_tools",
+ "comment": "Audit modify: the target also listed in tools fails with the cryptic \"Body 'b1' not found\". Correct (1G): the target is dropped from the tools list and the join succeeds (24000 + sphere part outside the box).",
+ "source": "audit-shell-draft-split t_cb",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "sp", "type": "sphere", "diameter": 20, "position": [20, 0, 20], "operation": "new"},
+  {"id": "c", "type": "combine", "target": "b1", "tools": ["b1", "sp"], "operation": "join"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "joins",
+    "features": {"c": "ok"},
+    "bodyCount": 1,
+    "bodies": {"b1": {"solids": 1, "valid": true, "volume>": 24000}}
+  }
+ ]
+}

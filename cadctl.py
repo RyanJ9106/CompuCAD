@@ -1,0 +1,698 @@
+"""CompuCAD command-line tool (build / verify / render / export models from the command line).
+
+  python cadctl.py build   projects/Part.cadproj.json          # rebuild, report features/bodies/params
+  python cadctl.py export  projects/Part.cadproj.json -f stl -o exports/part.stl [--bodies Body1 ...] [--separate]
+  python cadctl.py render  projects/Part.cadproj.json -o exports/part.png [--view iso|top|front|right|all]
+  python cadctl.py sketch  projects/Part.cadproj.json sk1       # solve one sketch, show DOF / conflicts
+  python cadctl.py open    projects/Part.cadproj.json          # switch the running app to this project
+  python cadctl.py new     "Part name"                         # create an empty project
+  python cadctl.py test    tests/regress [-k pattern] [-v]     # rebuild projects, check their "expect" blocks
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import re
+import sys
+import urllib.request
+import warnings
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+
+
+def _load(path):
+    from cad.service import load_project
+    p = Path(path)
+    if not p.exists() and not str(p).endswith(".cadproj.json"):
+        p = Path(str(p) + ".cadproj.json")
+    if not p.is_absolute() and not p.exists():
+        p = ROOT / p
+    return p, load_project(p)
+
+
+def cmd_build(a):
+    from cad.model import MATERIALS, body_stats, rebuild
+    p, proj = _load(a.project)
+    state, statuses, values, perrs = rebuild(proj)
+    print(f"Project: {proj.get('name')}  ({p})")
+    if values:
+        print("Parameters: " + ", ".join(f"{k}={v:g}" for k, v in values.items()))
+    for k, e in perrs.items():
+        print(f"  PARAM ERROR {k}: {e}")
+    names = {f.get("id"): f.get("name", f.get("id")) for f in proj.get("features", [])}
+    bad = 0
+    for s in statuses:
+        mark = {"ok": "ok ", "warning": "WARN", "error": "ERR ", "suppressed": "sup ", "rolledback": "rb  "}.get(s["status"], s["status"])
+        line = f"  [{mark}] {s['id']:<10} {names.get(s['id'], '')}"
+        if s.get("message"):
+            line += f"  -> {s['message']}"
+        print(line)
+        if s["status"] == "error":
+            bad += 1
+            if a.verbose and s.get("trace"):
+                print("        " + s["trace"].replace("\n", "\n        "))
+    for fid, sk in state.sketches.items():
+        sv = sk["solved"]
+        print(f"  sketch {fid}: dof={sv.get('dof')} ok={sv.get('ok')} regions={len(sk['regions'])}"
+              + (f" conflicts={sv.get('conflicts')}" if sv.get("conflicts") else ""))
+    dens = MATERIALS.get(proj.get("material", "PLA"), 1.24)
+    for b in state.bodies:
+        st = body_stats(b["shape"], dens)
+        sz = " x ".join(f"{v:.2f}" for v in st["size"])
+        print(f"  body {b['id']} ({b['name']}): {sz} mm, vol {st['volume']/1000:.3f} cm3, "
+              f"mass {st['mass']:.2f} g, solids={st['solids']}, valid={st['valid']}")
+    return 1 if bad else 0
+
+
+def cmd_export(a):
+    from cad.service import export_bodies
+    _, proj = _load(a.project)
+    out = a.out or str(ROOT / "exports" / f"{proj.get('name', 'export')}.{a.format}")
+    for w in export_bodies(proj, a.format, out, a.bodies, a.tolerance, 0.1, a.separate):
+        print("wrote", w)
+    return 0
+
+
+def cmd_sketch(a):
+    from cad.params import resolve_parameters
+    from cad.solver import solve_sketch
+    _, proj = _load(a.project)
+    f = next((x for x in proj["features"] if x.get("id") == a.sketch), None)
+    if not f:
+        print("no such sketch")
+        return 1
+    vals, _ = resolve_parameters(proj.get("parameters", {}))
+    r = solve_sketch(f, vals)
+    print(json.dumps({k: r[k] for k in ("ok", "error", "dof", "conflicts")}, indent=1))
+    free = [p for p, ok in r.get("pointConstrained", {}).items() if not ok]
+    print("under-constrained points:", free)
+    return 0 if r["ok"] else 1
+
+
+def cmd_render(a):
+    import numpy as np
+    from cad.model import rebuild
+    from cad.tessellate import mesh_shape
+    import vtk
+
+    _, proj = _load(a.project)
+    state, statuses, *_ = rebuild(proj)
+    appearance = proj.get("bodies", {})
+    colors = ["#8fa9c4", "#c49a6c", "#7fb38f", "#b884b8", "#c4c06c", "#6cbcc4"]
+    actors = []
+    for i, b in enumerate(state.bodies):
+        ap = appearance.get(b["id"], {})
+        if ap.get("visible") is False:
+            continue
+        m = mesh_shape(b["shape"])
+        pos = np.frombuffer(base64.b64decode(m["pos"]), np.float32).reshape(-1, 3)
+        nrm = np.frombuffer(base64.b64decode(m["nrm"]), np.float32).reshape(-1, 3)
+        idx = np.frombuffer(base64.b64decode(m["idx"]), np.uint32).reshape(-1, 3)
+        pts = vtk.vtkPoints()
+        for p in pos:
+            pts.InsertNextPoint(*map(float, p))
+        polys = vtk.vtkCellArray()
+        for t in idx:
+            polys.InsertNextCell(3)
+            for k in t:
+                polys.InsertCellPoint(int(k))
+        pd = vtk.vtkPolyData()
+        pd.SetPoints(pts)
+        pd.SetPolys(polys)
+        na = vtk.vtkFloatArray()
+        na.SetNumberOfComponents(3)
+        for n in nrm:
+            na.InsertNextTuple3(*map(float, n))
+        pd.GetPointData().SetNormals(na)
+        mp = vtk.vtkPolyDataMapper()
+        mp.SetInputData(pd)
+        mp.SetResolveCoincidentTopologyToPolygonOffset()
+        act = vtk.vtkActor()
+        act.SetMapper(mp)
+        col = ap.get("color", colors[i % len(colors)]).lstrip("#")
+        act.GetProperty().SetColor(*(int(col[j:j + 2], 16) / 255 for j in (0, 2, 4)))
+        act.GetProperty().SetSpecular(0.2)
+        act.GetProperty().SetDiffuse(0.85)
+        act.GetProperty().SetAmbient(0.15)
+        actors.append(act)
+        # edges
+        ep = np.frombuffer(base64.b64decode(m["edgePos"]), np.float32).reshape(-1, 3)
+        lp = vtk.vtkPoints()
+        for p in ep:
+            lp.InsertNextPoint(*map(float, p))
+        lines = vtk.vtkCellArray()
+        for e in m["edges"]:
+            lines.InsertNextCell(e["n"])
+            for k in range(e["n"]):
+                lines.InsertCellPoint(e["o"] + k)
+        ld = vtk.vtkPolyData()
+        ld.SetPoints(lp)
+        ld.SetLines(lines)
+        lm = vtk.vtkPolyDataMapper()
+        lm.SetInputData(ld)
+        la = vtk.vtkActor()
+        la.SetMapper(lm)
+        la.GetProperty().SetColor(0.06, 0.08, 0.1)
+        la.GetProperty().SetLineWidth(1.5)
+        actors.append(la)
+    if not actors:
+        print("nothing to render")
+        return 1
+    views = {"iso": (1, -1.2, 0.9), "top": (0, 0, 1), "front": (0, -1, 0), "right": (1, 0, 0),
+             "back": (0, 1, 0), "left": (-1, 0, 0), "bottom": (0, 0, -1), "iso2": (-1, 1.2, 0.9)}
+    names = ["iso", "top", "front", "right"] if a.view == "all" else [a.view]
+    w, h = (int(x) for x in a.size.split("x"))
+    rw = vtk.vtkRenderWindow()
+    rw.SetOffScreenRendering(1)
+    cols = 2 if len(names) > 1 else 1
+    rows = (len(names) + 1) // 2 if len(names) > 1 else 1
+    rw.SetSize(w, h)
+    for i, nm in enumerate(names):
+        ren = vtk.vtkRenderer()
+        c, r = i % cols, i // cols
+        ren.SetViewport(c / cols, 1 - (r + 1) / rows, (c + 1) / cols, 1 - r / rows)
+        ren.SetBackground(0.17, 0.19, 0.23)
+        ren.SetBackground2(0.27, 0.30, 0.35)
+        ren.GradientBackgroundOn()
+        for act in actors:
+            ren.AddActor(act)
+        cam = ren.GetActiveCamera()
+        d = views[nm]
+        cam.SetFocalPoint(0, 0, 0)
+        cam.SetPosition(*d)
+        cam.SetViewUp(0, 1, 0) if abs(d[2]) > 0.99 else cam.SetViewUp(0, 0, 1)
+        if nm != "iso" and nm != "iso2":
+            cam.ParallelProjectionOn()
+        ren.ResetCamera()
+        cam.Zoom(1.1)
+        txt = vtk.vtkTextActor()
+        txt.SetInput(nm.upper())
+        txt.GetTextProperty().SetFontSize(16)
+        txt.GetTextProperty().SetColor(0.85, 0.88, 0.92)
+        txt.SetPosition(10, 10)
+        ren.AddActor2D(txt)
+        rw.AddRenderer(ren)
+    rw.Render()
+    w2i = vtk.vtkWindowToImageFilter()
+    w2i.SetInput(rw)
+    w2i.Update()
+    out = Path(a.out or ROOT / "exports" / "render.png")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    wr = vtk.vtkPNGWriter()
+    wr.SetFileName(str(out))
+    wr.SetInputConnection(w2i.GetOutputPort())
+    wr.Write()
+    print("wrote", out)
+    return 0
+
+
+# --------------------------------------------------------------------------- regression tests
+# A project may carry an "expect" block (a dict, or a list of dicts = named check groups). See tests/regress/README.md.
+
+_GROUP_KEYS = {"name", "xfail", "params", "features", "bodies", "bodyCount", "totalVolume", "totalVolumeTol", "sketches",
+               "construction", "anyOf", "comment"}
+_CONSTRUCTION_KEYS = {"normal", "dir", "parallel", "contains", "point", "center", "size", "tol", "comment"}
+_BODY_KEYS = {"volume", "tol", "volume<", "volume>", "solids", "faces", "shells", "valid", "bbox", "bboxTol",
+              "min", "max", "selfInter", "absent", "comment"}
+_FEATURE_KEYS = {"status", "msg~", "msg!~"}
+_STATUSES = {"ok", "warning", "error", "suppressed", "rolledback"}
+
+
+class _SpecError(Exception):
+    """The expect block itself is malformed (a broken test, reported as FAIL)."""
+
+
+class _Actual:
+    """Result of one rebuild, with lazily computed per-body measurements."""
+
+    def __init__(self, proj):
+        from cad.model import rebuild
+        self.error = None
+        self.statuses, self.bodies, self.sketches, self.param_errors = {}, {}, {}, {}
+        self.order, self.body_ids = [], []
+        self._stats = {}
+        try:
+            state, statuses, _values, perrs = rebuild(proj)
+        except Exception as exc:  # noqa: BLE001
+            self.error = f"rebuild() raised {exc.__class__.__name__}: {exc}"
+            return
+        self.param_errors = dict(perrs or {})
+        self.statuses = {s["id"]: s for s in statuses}
+        self.order = [s["id"] for s in statuses]
+        for b in state.bodies:
+            self.bodies[b["id"]] = b
+        for b in state.bodies:  # allow lookup by display name too (ids win)
+            self.bodies.setdefault(b.get("name"), b)
+        self.body_ids = [b["id"] for b in state.bodies]
+        self.sketches = dict(getattr(state, "sketches", {}) or {})
+        self.planes, self.axes = dict(state.planes), dict(state.axes)
+        self.points = dict(getattr(state, "points", {}) or {})
+        self.cdisplay = dict(getattr(state, "cdisplay", {}) or {})
+
+    def stat(self, bid, key):
+        cache = self._stats.setdefault(bid, {})
+        if key in cache:
+            return cache[key]
+        sh = self.bodies[bid]["shape"]
+        if key == "volume":
+            v = sh.Volume()
+        elif key == "solids":
+            v = len(sh.Solids())
+        elif key == "faces":
+            v = len(sh.Faces())
+        elif key == "shells":
+            v = len(sh.Shells())
+        elif key == "valid":
+            v = bool(sh.isValid())
+        elif key == "bb":
+            bb = sh.BoundingBox()
+            v = (bb.xmin, bb.ymin, bb.zmin, bb.xmax, bb.ymax, bb.zmax)
+        elif key == "selfInter":
+            from OCP.BOPAlgo import BOPAlgo_ArgumentAnalyzer
+            an = BOPAlgo_ArgumentAnalyzer()
+            an.SetShape1(sh.wrapped)
+            an.SelfInterMode = True
+            an.Perform()
+            v = bool(an.HasFaulty())
+        else:
+            raise KeyError(key)
+        cache[key] = v
+        return v
+
+    def describe(self, bid):
+        bb = self.stat(bid, "bb")
+        size = "x".join(f"{bb[i + 3] - bb[i]:.3f}" for i in range(3))
+        return (f"body {bid}: volume={self.stat(bid, 'volume'):.3f} size={size} solids={self.stat(bid, 'solids')} "
+                f"faces={self.stat(bid, 'faces')} valid={self.stat(bid, 'valid')}")
+
+
+def _check_feature(act, fid, spec):
+    if isinstance(spec, (str, list)):
+        spec = {"status": spec}
+    if not isinstance(spec, dict):
+        raise _SpecError(f"feature '{fid}': expectation must be a status string, list or object")
+    bad = set(spec) - _FEATURE_KEYS
+    if bad:
+        raise _SpecError(f"feature '{fid}': unknown key(s) {sorted(bad)}")
+    st = act.statuses.get(fid)
+    if st is None:
+        return [f"feature '{fid}' is not in the timeline"]
+    out = []
+    msg = st.get("message") or ""
+    if "status" in spec:
+        allowed = [spec["status"]] if isinstance(spec["status"], str) else list(spec["status"])
+        if set(allowed) - _STATUSES:
+            raise _SpecError(f"feature '{fid}': unknown status {sorted(set(allowed) - _STATUSES)}")
+        if st["status"] not in allowed:
+            out.append(f"feature {fid}: status {st['status']} (expected {'|'.join(allowed)})" + (f" msg={msg[:160]!r}" if msg else ""))
+    if "msg~" in spec and not re.search(spec["msg~"], msg):
+        out.append(f"feature {fid}: message {msg[:160]!r} does not match /{spec['msg~']}/")
+    if "msg!~" in spec and re.search(spec["msg!~"], msg):
+        out.append(f"feature {fid}: message {msg[:160]!r} matches forbidden /{spec['msg!~']}/")
+    return out
+
+
+def _check_body(act, bid, spec):
+    if spec is None:
+        spec = {"absent": True}
+    if not isinstance(spec, dict):
+        raise _SpecError(f"body '{bid}': expectation must be an object or null")
+    bad = set(spec) - _BODY_KEYS
+    if bad:
+        raise _SpecError(f"body '{bid}': unknown key(s) {sorted(bad)}")
+    for k in ("volume", "tol", "volume<", "volume>", "bboxTol", "solids", "faces", "shells"):
+        if k in spec and (isinstance(spec[k], bool) or not isinstance(spec[k], (int, float))):
+            raise _SpecError(f"body '{bid}': '{k}' must be a number")
+    if spec.get("absent"):
+        return [f"body {bid} exists but should be absent"] if bid in act.bodies else []
+    if bid not in act.bodies:
+        return [f"body {bid} missing (bodies: {', '.join(act.body_ids) or 'none'})"]
+    out = []
+    try:
+        if "volume" in spec:
+            v, e = act.stat(bid, "volume"), float(spec["volume"])
+            tol = float(spec.get("tol", 1e-3))
+            if not abs(v - e) <= tol * max(abs(e), 1.0):
+                out.append(f"body {bid}: volume {v:.4f} != {e:g} (rel tol {tol:g})")
+        if "volume<" in spec and not act.stat(bid, "volume") < float(spec["volume<"]):
+            out.append(f"body {bid}: volume {act.stat(bid, 'volume'):.4f} is not < {spec['volume<']}")
+        if "volume>" in spec and not act.stat(bid, "volume") > float(spec["volume>"]):
+            out.append(f"body {bid}: volume {act.stat(bid, 'volume'):.4f} is not > {spec['volume>']}")
+        for k in ("solids", "faces", "shells"):
+            if k in spec and act.stat(bid, k) != int(spec[k]):
+                out.append(f"body {bid}: {k} {act.stat(bid, k)} != {spec[k]}")
+        if "valid" in spec and act.stat(bid, "valid") != bool(spec["valid"]):
+            out.append(f"body {bid}: valid {act.stat(bid, 'valid')} != {spec['valid']}")
+        btol = float(spec.get("bboxTol", 0.01))
+        bb = act.stat(bid, "bb") if any(k in spec for k in ("bbox", "min", "max")) else None
+        for k, got in (("bbox", None if bb is None else [bb[i + 3] - bb[i] for i in range(3)]),
+                       ("min", None if bb is None else list(bb[:3])), ("max", None if bb is None else list(bb[3:]))):
+            if k not in spec:
+                continue
+            exp = spec[k]
+            if not (isinstance(exp, list) and len(exp) == 3
+                    and all(e is None or (isinstance(e, (int, float)) and not isinstance(e, bool)) for e in exp)):
+                raise _SpecError(f"body '{bid}': '{k}' must be [x, y, z] (null = don't care)")
+            if any(e is not None and not abs(g - float(e)) <= btol + 1e-6 * abs(float(e)) for g, e in zip(got, exp)):
+                out.append(f"body {bid}: {k} [{', '.join(f'{g:.3f}' for g in got)}] != {exp} (tol {btol:g})")
+        if "selfInter" in spec and act.stat(bid, "selfInter") != bool(spec["selfInter"]):
+            out.append(f"body {bid}: selfInter (BOPAlgo_ArgumentAnalyzer faulty) {act.stat(bid, 'selfInter')} != {spec['selfInter']}")
+    except _SpecError:
+        raise
+    except Exception as exc:  # noqa: BLE001  (measuring a corrupt shape can throw)
+        out.append(f"body {bid}: measuring failed: {exc.__class__.__name__}: {exc}")
+    return out
+
+
+def _check_construction(act, fid, spec):
+    """Construction plane / axis / point geometry (2H). Positions within `tol` (default 0.01 mm), directions
+    within 1e-4. plane: normal, parallel (normal up to sign), contains [[x,y,z]...] (points on the plane),
+    center / size (display rectangle); axis: dir, parallel, contains (points on the line); point: point."""
+    import numpy as np
+    if not isinstance(spec, dict):
+        raise _SpecError(f"construction '{fid}': expectation must be an object")
+    bad = set(spec) - _CONSTRUCTION_KEYS
+    if bad:
+        raise _SpecError(f"construction '{fid}': unknown key(s) {sorted(bad)}")
+    tol = float(spec.get("tol", 0.01))
+    out = []
+    fmt = lambda v: "[" + ", ".join(f"{x:.4f}" for x in v) + "]"  # noqa: E731
+    near = lambda a, b, t: float(np.linalg.norm(np.asarray(a, float) - np.asarray(b, float))) <= t  # noqa: E731
+    disp = act.cdisplay.get(fid, {})
+    if fid in act.planes:
+        pl = act.planes[fid]
+        o, n = np.asarray(pl.origin), np.asarray(pl.normal)
+        if "normal" in spec and not near(n, spec["normal"], 1e-4):
+            out.append(f"plane {fid}: normal {fmt(n)} != {spec['normal']}")
+        if "parallel" in spec and not (near(n, spec["parallel"], 1e-4) or near(-n, spec["parallel"], 1e-4)):
+            out.append(f"plane {fid}: normal {fmt(n)} is not parallel to {spec['parallel']}")
+        for p in spec.get("contains", []):
+            dist = abs(float((np.asarray(p, float) - o) @ n))
+            if dist > tol:
+                out.append(f"plane {fid}: point {p} is {dist:.4f} mm off the plane")
+        if "center" in spec and not near(disp.get("center", [1e9] * 3), spec["center"], tol):
+            out.append(f"plane {fid}: display center {fmt(disp.get('center', []))} != {spec['center']}")
+        if "size" in spec and not near(disp.get("size", [1e9, 1e9]), spec["size"], tol):
+            out.append(f"plane {fid}: display size {fmt(disp.get('size', []))} != {spec['size']}")
+    elif fid in act.axes:
+        o, d = act.axes[fid]
+        o, d = np.array([o.x, o.y, o.z]), np.array([d.x, d.y, d.z])
+        if "dir" in spec and not near(d, spec["dir"], 1e-4):
+            out.append(f"axis {fid}: dir {fmt(d)} != {spec['dir']}")
+        if "parallel" in spec and not (near(d, spec["parallel"], 1e-4) or near(-d, spec["parallel"], 1e-4)):
+            out.append(f"axis {fid}: dir {fmt(d)} is not parallel to {spec['parallel']}")
+        for p in spec.get("contains", []):
+            w = np.asarray(p, float) - o
+            dist = float(np.linalg.norm(w - (w @ d) * d))
+            if dist > tol:
+                out.append(f"axis {fid}: point {p} is {dist:.4f} mm off the axis")
+    elif fid in act.points:
+        if "point" in spec and not near(act.points[fid], spec["point"], tol):
+            out.append(f"point {fid}: {fmt(act.points[fid])} != {spec['point']}")
+    else:
+        out.append(f"construction {fid}: no plane, axis or point with that id was built")
+    return out
+
+
+def _check_group(act, g):
+    """Returns a list of mismatch strings (empty = the group's expectations hold)."""
+    if not isinstance(g, dict):
+        raise _SpecError("each expect group must be an object")
+    bad = set(g) - _GROUP_KEYS
+    if bad:
+        raise _SpecError(f"unknown expect key(s) {sorted(bad)}")
+    for k in ("totalVolume", "totalVolumeTol", "bodyCount"):
+        if k in g and (isinstance(g[k], bool) or not isinstance(g[k], (int, float))):
+            raise _SpecError(f"'{k}' must be a number")
+    for k in ("features", "bodies", "sketches", "params", "construction"):
+        if k in g and not isinstance(g[k], dict):
+            raise _SpecError(f"'{k}' must be an object")
+    if act.error:
+        return [act.error]
+    out = [f"parameter error {k}: {e}" for k, e in act.param_errors.items()]
+    feats = g.get("features") or {}
+    for fid, spec in feats.items():
+        if fid != "*":
+            out += _check_feature(act, fid, spec)
+    if "*" in feats:
+        for fid in act.order:
+            if fid not in feats:
+                out += _check_feature(act, fid, feats["*"])
+    bodies = g.get("bodies") or {}
+    for bid, spec in bodies.items():
+        if bid != "*":
+            out += _check_body(act, bid, spec)
+    if "*" in bodies:
+        for bid in act.body_ids:
+            out += _check_body(act, bid, bodies["*"])
+    if "totalVolume" in g:
+        try:
+            tv = sum(act.stat(bid, "volume") for bid in act.body_ids)
+        except Exception as exc:  # noqa: BLE001
+            tv = float("nan")
+            out.append(f"totalVolume: measuring failed: {exc}")
+        e, tol = float(g["totalVolume"]), float(g.get("totalVolumeTol", 1e-3))
+        if not abs(tv - e) <= tol * max(abs(e), 1.0):
+            out.append(f"totalVolume {tv:.4f} != {e:g} (rel tol {tol:g})")
+    if "bodyCount" in g and len(act.body_ids) != int(g["bodyCount"]):
+        out.append(f"bodyCount {len(act.body_ids)} != {g['bodyCount']} (bodies: {', '.join(act.body_ids) or 'none'})")
+    for sid, spec in (g.get("sketches") or {}).items():
+        sk = act.sketches.get(sid)
+        if sk is None:
+            out.append(f"sketch {sid} was not solved")
+            continue
+        sv = sk.get("solved", {})
+        if not isinstance(spec, dict):
+            raise _SpecError(f"sketch '{sid}': expectation must be an object")
+        for k, e in spec.items():
+            if k not in ("dof", "ok", "regions"):
+                raise _SpecError(f"sketch '{sid}': unknown key '{k}'")
+            got = len(sk.get("regions", [])) if k == "regions" else sv.get(k)
+            if got != e:
+                out.append(f"sketch {sid}: {k} {got!r} != {e!r}")
+    for cid, spec in (g.get("construction") or {}).items():
+        out += _check_construction(act, cid, spec)
+    if "anyOf" in g:
+        alts = g["anyOf"]
+        if not isinstance(alts, list) or not alts:
+            raise _SpecError("'anyOf' must be a non-empty list of expectation objects")
+        results = []
+        for alt in alts:
+            if not isinstance(alt, dict):
+                raise _SpecError("'anyOf' alternatives must be objects")
+            if {"name", "xfail", "params"} & set(alt):
+                raise _SpecError("'anyOf' alternatives may not set name/xfail/params")
+            results.append(_check_group(act, alt))
+        if all(results):
+            out.append("no anyOf alternative holds: " + " || ".join("; ".join(r) for r in results))
+    return out
+
+
+def _with_params(proj, params):
+    import copy
+    if not params:
+        return proj
+    p = copy.deepcopy(proj)
+    for k, v in params.items():
+        if k not in p.get("parameters", {}):
+            raise _SpecError(f"params: '{k}' is not a parameter of this project")
+        p["parameters"][k] = dict(p["parameters"][k], expr=str(v))
+    return p
+
+
+def _collect(paths):
+    files = []
+    for s in paths:
+        p = Path(s)
+        if not p.is_absolute() and not p.exists():
+            p = ROOT / p
+        if p.is_dir():
+            files += sorted(p.rglob("*.cadproj.json"))
+        elif p.exists():
+            files.append(p)
+        else:
+            raise FileNotFoundError(s)
+    seen, out = set(), []
+    for f in files:
+        if f.resolve() not in seen:
+            seen.add(f.resolve())
+            out.append(f)
+    return out
+
+
+def cmd_test(a):
+    import faulthandler
+    import time
+    from cad.service import load_project
+
+    try:
+        files = _collect(a.paths)
+    except FileNotFoundError as exc:
+        print(f"no such file or directory: {exc}")
+        return 2
+    rx = re.compile(a.pattern, re.I) if a.pattern else None
+    counts = {"PASS": 0, "FAIL": 0, "XFAIL": 0, "XPASS": 0}
+    skipped, nfiles, t0 = [], 0, time.time()
+    failures, xpasses = [], []
+    for f in files:
+        stem = f.name[: -len(".cadproj.json")] if f.name.endswith(".cadproj.json") else f.stem
+        try:
+            proj = load_project(f)
+        except Exception as exc:  # noqa: BLE001
+            if rx and not rx.search(stem):
+                continue
+            print(f"{stem:<44} FAIL (cannot load: {exc})")
+            nfiles += 1
+            counts["FAIL"] += 1
+            failures.append(stem)
+            continue
+        exp = proj.get("expect")
+        if exp is not None and not isinstance(exp, (list, dict)):
+            exp = [exp]  # reported below as a malformed group
+        groups = exp if isinstance(exp, list) else ([exp] if isinstance(exp, dict) else [])
+        named = []
+        for i, g in enumerate(groups):
+            nm = (g.get("name") if isinstance(g, dict) else None) or ("expect" if len(groups) == 1 else f"#{i + 1}")
+            named.append((nm, g))
+        if rx:
+            named = [(n, g) for n, g in named if rx.search(stem) or rx.search(n)]
+            if not named and not rx.search(stem):
+                continue
+        if not named:
+            skipped.append(stem)
+            continue
+        nfiles += 1
+        print(f"{stem:<44}", end=" ", flush=True)
+        faulthandler.dump_traceback_later(a.timeout, exit=True)
+        tf = time.time()
+        builds, lines, details = {}, [], []
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            for nm, g in named:
+                xf = None
+                try:
+                    if not isinstance(g, dict):
+                        raise _SpecError("each expect group must be an object")
+                    xf = g.get("xfail")
+                    if xf is not None and not (isinstance(xf, str) and xf.strip()):
+                        raise _SpecError("'xfail' must be a non-empty reason string")
+                    params = g.get("params") or {}
+                    key = json.dumps(params, sort_keys=True)
+                    if key not in builds:
+                        builds[key] = _Actual(_with_params(proj, params))
+                    act = builds[key]
+                    mism = _check_group(act, g)
+                    hard = bool(act.error)  # rebuild() itself crashed: never an expected failure
+                except _SpecError as exc:
+                    mism, hard = [f"bad expect block: {exc}"], True
+                except Exception as exc:  # noqa: BLE001  (e.g. a non-numeric value in the expect block)
+                    mism, hard = [f"harness error: {exc.__class__.__name__}: {exc}"], True
+                if mism:
+                    outcome = "XFAIL" if xf and not hard else "FAIL"
+                else:
+                    outcome = "XPASS" if xf else "PASS"
+                counts[outcome] += 1
+                lines.append(f"{outcome} {nm}")
+                if outcome == "FAIL":
+                    failures.append(f"{stem}::{nm}")
+                if outcome == "XPASS":
+                    xpasses.append(f"{stem}::{nm}")
+                show = outcome == "FAIL" or (a.verbose and outcome == "XFAIL")
+                if show or outcome == "XPASS":
+                    hdr = f"    {nm}: {outcome}" + (f"  [xfail: {xf}]" if xf else "")
+                    if outcome == "XPASS":
+                        hdr += "  <- now passes: if the fix is intended, remove the xfail marker"
+                    details.append(hdr)
+                if show:
+                    details += [f"      - {m}" for m in mism]
+        faulthandler.cancel_dump_traceback_later()
+        print(" | ".join(lines) + f"  ({time.time() - tf:.1f}s)")
+        if a.verbose:
+            for key, act in builds.items():
+                tag = "" if key == "{}" else f" params={key}"
+                for fid in getattr(act, "order", []):
+                    st = act.statuses[fid]
+                    if st["status"] != "ok" or st.get("message"):
+                        details.append(f"    feature {fid}{tag}: {st['status']} {(st.get('message') or '')[:200]}")
+                for bid in getattr(act, "body_ids", []):
+                    try:
+                        details.append(f"    {act.describe(bid)}{tag}")
+                    except Exception as exc:  # noqa: BLE001
+                        details.append(f"    body {bid}{tag}: cannot measure ({exc})")
+            details += [f"    python warning: {str(w.message)[:200]}" for w in caught]
+        for d in details:
+            print(d)
+    dt = time.time() - t0
+    if skipped:
+        print(f"skipped (no expect block): {', '.join(skipped)}")
+    total = sum(counts.values())
+    print(f"== {nfiles} files, {total} checks: {counts['PASS']} passed, {counts['FAIL']} failed, "
+          f"{counts['XFAIL']} xfailed (known bugs), {counts['XPASS']} xpassed in {dt:.1f}s ==")
+    if failures:
+        print("FAILED: " + ", ".join(failures))
+    if xpasses:
+        print("XPASSED (stale xfail markers): " + ", ".join(xpasses))
+    if total == 0:
+        print("no test cases collected")
+        return 1
+    return 1 if counts["FAIL"] or (a.strict and counts["XPASS"]) else 0
+
+
+def _post(url):
+    req = urllib.request.Request(url, method="POST")
+    with urllib.request.urlopen(req, timeout=5) as r:
+        return r.read().decode()
+
+
+def cmd_open(a):
+    p, _ = _load(a.project)
+    rel = str(p.relative_to(ROOT)).replace("\\", "/") if p.is_relative_to(ROOT) else str(p)
+    print(_post(f"http://127.0.0.1:{a.port}/api/open?path={urllib.request.quote(rel)}"))
+    return 0
+
+
+def cmd_new(a):
+    from cad.service import PROJECTS, new_project, save_project
+    p = PROJECTS / f"{a.name}.cadproj.json"
+    if p.exists():
+        print("exists:", p)
+        return 1
+    save_project(p, new_project(a.name))
+    print("created", p)
+    return 0
+
+
+def main():
+    for stream in (sys.stdout, sys.stderr):  # messages contain '−', '⌀', '…': don't crash on a cp1252 console
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    b = sub.add_parser("build"); b.add_argument("project"); b.add_argument("-v", "--verbose", action="store_true")
+    e = sub.add_parser("export"); e.add_argument("project"); e.add_argument("-f", "--format", default="stl")
+    e.add_argument("-o", "--out"); e.add_argument("--bodies", nargs="*"); e.add_argument("--tolerance", type=float, default=0.01)
+    e.add_argument("--separate", action="store_true")
+    r = sub.add_parser("render"); r.add_argument("project"); r.add_argument("-o", "--out"); r.add_argument("--view", default="all")
+    r.add_argument("--size", default="1400x1000")
+    s = sub.add_parser("sketch"); s.add_argument("project"); s.add_argument("sketch")
+    o = sub.add_parser("open"); o.add_argument("project"); o.add_argument("--port", type=int, default=8765)
+    n = sub.add_parser("new"); n.add_argument("name")
+    t = sub.add_parser("test", help="regression test: rebuild projects and check their 'expect' blocks")
+    t.add_argument("paths", nargs="*", default=["tests/regress"], help="project files and/or directories (default tests/regress)")
+    t.add_argument("-k", dest="pattern", help="only cases whose file stem or group name matches this regex (case-insensitive)")
+    t.add_argument("-v", "--verbose", action="store_true", help="show mismatch details for XFAIL too, and actual body stats")
+    t.add_argument("--strict", action="store_true", help="XPASS counts as a failure (an xfail marker is stale)")
+    t.add_argument("--timeout", type=float, default=120.0, help="abort the run if one file takes longer than this (s)")
+    a = ap.parse_args()
+    fn = {"build": cmd_build, "export": cmd_export, "render": cmd_render, "sketch": cmd_sketch, "open": cmd_open, "new": cmd_new,
+          "test": cmd_test}[a.cmd]
+    sys.exit(fn(a))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,26 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_rib_no_body",
+ "comment": "Baseline (working behaviour, must PASS): rib with no body errors cleanly (B06).",
+ "source": "audit-revolve-sweep-loft/B06",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "rs",
+    "type": "sketch",
+    "plane": "XZ",
+    "points": {"a": [-16, 20], "b": [10, 4]},
+    "entities": [{"id": "l1", "type": "line", "p1": "a", "p2": "b"}],
+    "constraints": []
+  },
+  {"id": "rib", "type": "rib", "sketch": "rs", "thickness": 3}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"rib": {"status": "error", "msg~": "(?i)body"}}, "bodyCount": 0}
+ ]
+}

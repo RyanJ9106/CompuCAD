@@ -1,0 +1,24 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "combine_missing_target",
+ "comment": "Audit modify: combine without a target fails with the raw KeyError text \"'target'\". Correct (1G): clean 'Select a target body' error.",
+ "source": "audit-shell-draft-split t_cb",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "sp", "type": "sphere", "diameter": 20, "position": [20, 0, 20], "operation": "new"},
+  {"id": "c", "type": "combine", "tools": ["sp"], "operation": "join"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "fails", "features": {"c": "error"}, "bodyCount": 2},
+  {
+    "name": "clean_message",
+    "features": {"c": {"status": "error", "msg~": "(?i)target", "msg!~": "^'\\w+'$"}}
+  }
+ ]
+}

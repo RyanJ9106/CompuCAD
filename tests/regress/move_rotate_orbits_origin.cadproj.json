@@ -1,0 +1,23 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "move_rotate_orbits_origin",
+ "comment": "Audit pattern t17: a cube at x=50 rotated 90 deg about 'Z' orbits the world origin to (0,50) instead of spinning in place. Correct (1H): default rotate pivot = body bbox centre, so the cube stays at x 45..55.",
+ "source": "audit-pattern-mirror-move/t17_move_axis",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b", "type": "box", "size": [10, 10, 10], "position": [50, 0, 0], "operation": "new"},
+  {"id": "mv", "type": "move", "bodies": ["b"], "rotate": {"axis": "Z", "angle": "90"}}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "in_place",
+    "features": {"mv": "ok"},
+    "bodies": {"b": {"min": [45, -5, 0], "max": [55, 5, 10]}}
+  }
+ ]
+}

@@ -1,0 +1,75 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "hole_tapped_cosmetic",
+ "comment": "2E: tapped M5 hole with Modeled off = tap drill only (4.2) + a cosmetic thread in the status.",
+ "source": "stage2/2E",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "bx",
+   "type": "box",
+   "size": [
+    "40",
+    "40",
+    "10"
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "h1",
+   "type": "hole",
+   "placement": "face",
+   "face": {
+    "ref": "face",
+    "point": [
+     0,
+     0,
+     10
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "points3d": [
+    [
+     0,
+     0,
+     10
+    ]
+   ],
+   "holeType": "simple",
+   "tapType": "tapped",
+   "threadSize": "M5",
+   "threadModeled": false,
+   "extent": "distance",
+   "depth": 8,
+   "drillPoint": "flat"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "bx": {
+     "volume": 15889.164611308,
+     "valid": true
+    }
+   }
+  }
+ ]
+}

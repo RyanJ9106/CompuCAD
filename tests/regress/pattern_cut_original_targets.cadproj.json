@@ -1,0 +1,107 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pattern_cut_original_targets",
+ "comment": "1H: a feature pattern acts on the bodies the original feature changed (state.tools[fid]['affected']): the auto-target cut of 'plate' patterned along +X skips the gap instance and does NOT cut the separate body plateB; both instances are reported as having no effect.",
+ "source": "1H",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "plate",
+   "type": "box",
+   "size": [
+    60,
+    40,
+    5
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "plateB",
+   "type": "box",
+   "size": [
+    20,
+    40,
+    5
+   ],
+   "position": [
+    60,
+    0,
+    0
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "skh",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": "5"
+   },
+   "points": {
+    "c": [
+     20,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 2
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "h",
+   "type": "extrude",
+   "sketch": "skh",
+   "profiles": "auto",
+   "extent": "all",
+   "flip": true,
+   "operation": "cut"
+  },
+  {
+   "id": "pr",
+   "type": "pattern_rect",
+   "features": [
+    "h"
+   ],
+   "dir1": "X",
+   "count1": "3",
+   "spacing1": "20"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "only_original_body",
+   "features": {
+    "plate": "ok",
+    "plateB": "ok",
+    "skh": "ok",
+    "h": "ok",
+    "pr": {
+     "status": "warning",
+     "msg~": "Instance 2 had no effect.*Instance 3 had no effect"
+    }
+   },
+   "bodyCount": 2,
+   "bodies": {
+    "plate": {
+     "volume": 11937.168,
+     "tol": 0.0001
+    },
+    "plateB": {
+     "volume": 4000,
+     "tol": 1e-06
+    }
+   }
+  }
+ ]
+}

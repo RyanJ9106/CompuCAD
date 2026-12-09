@@ -1,0 +1,470 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "sweep_guide_rail",
+ "comment": "2B: 'Path + Guide Rail' sweep. The rail turns the profile about the path (it keeps pointing at the rail) and Profile Scaling sets the size: scale (both directions with the path-rail distance), stretch (towards the rail only), none. Path pz = Z line 0..100, rail rl = line (10,0,0)->(20,0,100): the distance grows 10 -> 20, so a r5 circle scales to r10 (frustum 18326 mm3), stretch turns a 10x4 rect into 20x4 (6000 mm3). A rail that does not reach along the whole path or no rail = error; twist with a rail = warning.",
+ "source": "2B sweep advanced spec",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "pz",
+   "type": "sketch",
+   "plane": "XZ",
+   "points": {
+    "a": [
+     0,
+     0
+    ],
+    "b": [
+     0,
+     100
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "rl",
+   "type": "sketch",
+   "plane": "XZ",
+   "points": {
+    "a": [
+     10,
+     0
+    ],
+    "b": [
+     20,
+     100
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "rect",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "p1": [
+     -5.0,
+     -2.0
+    ],
+    "p2": [
+     5.0,
+     -2.0
+    ],
+    "p3": [
+     5.0,
+     2.0
+    ],
+    "p4": [
+     -5.0,
+     2.0
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "p1",
+     "p2": "p2"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "p2",
+     "p2": "p3"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "p3",
+     "p2": "p4"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "p4",
+     "p2": "p1"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "circ",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "c": [
+     0,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 5
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "pb",
+   "type": "sketch",
+   "plane": "XZ",
+   "points": {
+    "a": [
+     0,
+     0
+    ],
+    "b": [
+     0,
+     40
+    ],
+    "c": [
+     20,
+     60
+    ],
+    "d": [
+     60,
+     60
+    ],
+    "k": [
+     20,
+     40
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "a1",
+     "type": "arc",
+     "c": "k",
+     "p1": "c",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "rb",
+   "type": "sketch",
+   "plane": {
+    "ref": "XZ",
+    "offset": -8
+   },
+   "points": {
+    "a": [
+     0,
+     0
+    ],
+    "b": [
+     0,
+     40
+    ],
+    "c": [
+     20,
+     60
+    ],
+    "d": [
+     60,
+     60
+    ],
+    "k": [
+     20,
+     40
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "a1",
+     "type": "arc",
+     "c": "k",
+     "p1": "c",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "type": "sweep",
+   "sketch": "circ",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "sketch": "pz",
+    "entities": [
+     "l1"
+    ]
+   },
+   "sweepType": "rail",
+   "rail": {
+    "sketch": "rl",
+    "entities": [
+     "l1"
+    ]
+   },
+   "id": "r_scale"
+  },
+  {
+   "type": "sweep",
+   "sketch": "circ",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "sketch": "pz",
+    "entities": [
+     "l1"
+    ]
+   },
+   "sweepType": "rail",
+   "rail": {
+    "sketch": "rl",
+    "entities": [
+     "l1"
+    ]
+   },
+   "profileScaling": "none",
+   "id": "r_none"
+  },
+  {
+   "type": "sweep",
+   "sketch": "rect",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "sketch": "pz",
+    "entities": [
+     "l1"
+    ]
+   },
+   "sweepType": "rail",
+   "rail": {
+    "sketch": "rl",
+    "entities": [
+     "l1"
+    ]
+   },
+   "profileScaling": "stretch",
+   "id": "r_stretch"
+  },
+  {
+   "type": "sweep",
+   "sketch": "rect",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "sketch": "pb",
+    "entities": [
+     "l1",
+     "a1",
+     "l2"
+    ]
+   },
+   "sweepType": "rail",
+   "rail": {
+    "sketch": "rb",
+    "entities": [
+     "l1",
+     "a1",
+     "l2"
+    ]
+   },
+   "profileScaling": "none",
+   "id": "r_bent"
+  },
+  {
+   "type": "sweep",
+   "sketch": "circ",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "sketch": "pz",
+    "entities": [
+     "l1"
+    ]
+   },
+   "sweepType": "single",
+   "rail": {
+    "sketch": "rl",
+    "entities": [
+     "l1"
+    ]
+   },
+   "id": "r_ignored"
+  },
+  {
+   "type": "sweep",
+   "sketch": "rect",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "sketch": "pb",
+    "entities": [
+     "l1",
+     "a1",
+     "l2"
+    ]
+   },
+   "sweepType": "rail",
+   "rail": {
+    "sketch": "pz",
+    "entities": [
+     "l1"
+    ]
+   },
+   "id": "e_short"
+  },
+  {
+   "type": "sweep",
+   "sketch": "rect",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "sketch": "pb",
+    "entities": [
+     "l1",
+     "a1",
+     "l2"
+    ]
+   },
+   "sweepType": "rail",
+   "id": "e_norail"
+  },
+  {
+   "type": "sweep",
+   "sketch": "circ",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "sketch": "pz",
+    "entities": [
+     "l1"
+    ]
+   },
+   "sweepType": "rail",
+   "rail": {
+    "sketch": "rl",
+    "entities": [
+     "l1"
+    ]
+   },
+   "twist": "45",
+   "id": "w_twist"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "rail",
+   "features": {
+    "*": "ok",
+    "e_short": {
+     "status": "error",
+     "msg~": "guide rail does not run along the whole path"
+    },
+    "e_norail": {
+     "status": "error",
+     "msg~": "Select a guide rail"
+    },
+    "w_twist": {
+     "status": "warning",
+     "msg~": "not used with a guide rail"
+    }
+   },
+   "bodies": {
+    "r_scale": {
+     "volume": 18326,
+     "bbox": [
+      20,
+      20,
+      100
+     ],
+     "valid": true,
+     "solids": 1
+    },
+    "r_none": {
+     "volume": 7854,
+     "bbox": [
+      10,
+      10,
+      100
+     ],
+     "valid": true
+    },
+    "r_stretch": {
+     "volume": 6000,
+     "bbox": [
+      20,
+      4,
+      100
+     ],
+     "valid": true
+    },
+    "r_bent": {
+     "volume": 4457,
+     "tol": 0.005,
+     "bbox": [
+      65,
+      4,
+      65
+     ],
+     "valid": true
+    },
+    "r_ignored": {
+     "volume": 7854,
+     "bbox": [
+      10,
+      10,
+      100
+     ]
+    },
+    "w_twist": {
+     "volume": 18326
+    }
+   }
+  }
+ ]
+}

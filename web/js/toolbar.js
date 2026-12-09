@@ -1,0 +1,112 @@
+// Solid / Inspect toolbar and command palette as one data table: one row per command.
+//   name   command id (runTool) — usually a feature type with a dialog schema
+//   group  toolbar group; groups are shown in SOLID_GROUPS / INSPECT_GROUPS order, rows in table order
+//   title  button tooltip
+//   label  command-palette name (rows without a label are not in the palette)
+//   icon   icon name (default: name)
+//   more   only listed in the group's ▾ menu, not as a button
+//   preset {feature, values}: open that feature's dialog with preset values instead of `name`
+// The Sketch tab has its own table (SKETCH_TOOLS in sketcher.js).
+export const COMMANDS = [
+  { name: 'sketch_new', group: 'CREATE', title: 'Create Sketch (S)', label: 'Create Sketch', icon: 'sketch' },
+  { name: 'extrude', group: 'CREATE', title: 'Extrude (E) — sketch profiles or body faces', label: 'Extrude' },
+  { name: 'revolve', group: 'CREATE', title: 'Revolve', label: 'Revolve' },
+  { name: 'sweep', group: 'CREATE', title: 'Sweep', label: 'Sweep' },
+  { name: 'loft', group: 'CREATE', title: 'Loft', label: 'Loft' },
+  { name: 'rib', group: 'CREATE', title: 'Rib', label: 'Rib', more: true },
+  { name: 'thicken', group: 'CREATE', title: 'Thicken', label: 'Thicken', more: true },
+  { name: 'hole', group: 'CREATE', title: 'Hole (H)', label: 'Hole' },
+  { name: 'thread', group: 'CREATE', title: 'Thread', label: 'Thread' },
+  { name: 'coil', group: 'CREATE', title: 'Coil / Spring', label: 'Coil / Spring', more: true },
+  { name: 'text', group: 'CREATE', title: 'Text (emboss / engrave)', label: 'Text', more: true },
+  { name: 'box', group: 'CREATE', title: 'Box', label: 'Box' },
+  { name: 'cylinder', group: 'CREATE', title: 'Cylinder', label: 'Cylinder' },
+  { name: 'sphere', group: 'CREATE', title: 'Sphere', label: 'Sphere', more: true },
+  { name: 'torus', group: 'CREATE', title: 'Torus', label: 'Torus', more: true },
+  { name: 'cone', group: 'CREATE', title: 'Cone', label: 'Cone', more: true },
+  { name: 'press_pull', group: 'MODIFY', title: 'Press Pull / Offset Face (Q)', label: 'Press Pull / Offset Face' },
+  { name: 'fillet', group: 'MODIFY', title: 'Fillet (F)', label: 'Fillet' },
+  { name: 'chamfer', group: 'MODIFY', title: 'Chamfer', label: 'Chamfer' },
+  { name: 'shell', group: 'MODIFY', title: 'Shell', label: 'Shell' },
+  { name: 'draft', group: 'MODIFY', title: 'Draft', label: 'Draft', more: true },
+  { name: 'delete_face', group: 'MODIFY', title: 'Delete Face', label: 'Delete Face', more: true },
+  { name: 'split_body', group: 'MODIFY', title: 'Split Body', label: 'Split Body', more: true },
+  { name: 'split_face', group: 'MODIFY', title: 'Split Face', label: 'Split Face', more: true },
+  { name: 'scale', group: 'MODIFY', title: 'Scale', label: 'Scale', more: true },
+  { name: 'combine', group: 'MODIFY', title: 'Combine', label: 'Combine' },
+  { name: 'move', group: 'MODIFY', title: 'Move / Copy (M)', label: 'Move / Copy' },
+  { name: 'align', group: 'MODIFY', title: 'Align — move bodies so one face / edge / point lands on another', label: 'Align', more: true },
+  { name: 'remove', group: 'MODIFY', title: 'Remove Body', label: 'Remove Body', more: true },
+  { name: 'params', group: 'MODIFY', title: 'Change Parameters', label: 'Change Parameters' },
+  { name: 'pattern_rect', group: 'PATTERN', title: 'Rectangular Pattern', label: 'Rectangular Pattern' },
+  { name: 'pattern_circ', group: 'PATTERN', title: 'Circular Pattern', label: 'Circular Pattern' },
+  { name: 'pattern_path', group: 'PATTERN', title: 'Pattern on Path', label: 'Pattern on Path' },
+  { name: 'mirror', group: 'PATTERN', title: 'Mirror', label: 'Mirror' },
+  // Construct (2H): the usual command list; each opens the plane / axis / point dialog with its Type preset and
+  // nothing picked yet (the dialog asks for the selections in order)
+  { name: 'plane', group: 'CONSTRUCT', title: 'Offset Plane', label: 'Offset Plane', preset: { feature: 'plane', values: { mode: 'offset', base: null, offset: '10' } } },
+  { name: 'plane_angle', group: 'CONSTRUCT', title: 'Plane at Angle', label: 'Plane at Angle', more: true, preset: { feature: 'plane', values: { mode: 'angle', axis: null, angle: '45', offset: undefined } } },
+  { name: 'plane_tangent', group: 'CONSTRUCT', title: 'Tangent Plane', label: 'Tangent Plane', more: true, preset: { feature: 'plane', values: { mode: 'tangent', face: null, angle: '0', offset: undefined } } },
+  { name: 'plane_mid', group: 'CONSTRUCT', title: 'Midplane', label: 'Midplane', more: true, preset: { feature: 'plane', values: { mode: 'midplane', base: null, base2: null, offset: undefined } } },
+  { name: 'plane_2edges', group: 'CONSTRUCT', title: 'Plane Through Two Edges', label: 'Plane Through Two Edges', more: true, preset: { feature: 'plane', values: { mode: 'two_edges', edge1: null, edge2: null, offset: undefined } } },
+  { name: 'plane_3pt', group: 'CONSTRUCT', title: 'Plane Through Three Points', label: 'Plane Through Three Points', more: true, preset: { feature: 'plane', values: { mode: 'points', p1: null, p2: null, p3: null, offset: undefined } } },
+  { name: 'plane_tanpt', group: 'CONSTRUCT', title: 'Plane Tangent to Face at Point', label: 'Plane Tangent to Face at Point', more: true, preset: { feature: 'plane', values: { mode: 'tangent_at_point', face: null, offset: undefined } } },
+  { name: 'plane_path', group: 'CONSTRUCT', title: 'Plane Along Path', label: 'Plane Along Path', more: true, preset: { feature: 'plane', values: { mode: 'along_path', path: null, extentType: 'proportional', distance: '0.5', offset: undefined } } },
+  { name: 'axis', group: 'CONSTRUCT', title: 'Axis Through Cylinder/Cone/Torus or Edge', label: 'Axis Through Cylinder/Cone/Torus', preset: { feature: 'axis', values: { mode: 'ref', ref: null } } },
+  { name: 'axis_perp', group: 'CONSTRUCT', title: 'Axis Perpendicular at Point', label: 'Axis Perpendicular at Point', more: true, preset: { feature: 'axis', values: { mode: 'perp_at_point', face: null } } },
+  { name: 'axis_2planes', group: 'CONSTRUCT', title: 'Axis Through Two Planes', label: 'Axis Through Two Planes', more: true, preset: { feature: 'axis', values: { mode: 'two_planes', base: null, base2: null } } },
+  { name: 'axis_2pt', group: 'CONSTRUCT', title: 'Axis Through Two Points', label: 'Axis Through Two Points', more: true, preset: { feature: 'axis', values: { mode: 'points', p1: null, p2: null } } },
+  { name: 'axis_edge', group: 'CONSTRUCT', title: 'Axis Through Edge', label: 'Axis Through Edge', more: true, preset: { feature: 'axis', values: { mode: 'ref', ref: null } } },
+  { name: 'axis_ptface', group: 'CONSTRUCT', title: 'Axis Perpendicular to Face at Point', label: 'Axis Perpendicular to Face at Point', more: true, preset: { feature: 'axis', values: { mode: 'point_face', face: null, point: null } } },
+  { name: 'cpoint', group: 'CONSTRUCT', title: 'Point at Vertex', label: 'Point at Vertex', preset: { feature: 'point', values: { mode: 'at', point: null } } },
+  { name: 'point_2edges', group: 'CONSTRUCT', title: 'Point Through Two Edges', label: 'Point Through Two Edges', more: true, preset: { feature: 'point', values: { mode: 'two_edges', edge1: null, edge2: null } } },
+  { name: 'point_3planes', group: 'CONSTRUCT', title: 'Point Through Three Planes', label: 'Point Through Three Planes', more: true, preset: { feature: 'point', values: { mode: 'three_planes', base: null, base2: null, base3: null } } },
+  { name: 'point_center', group: 'CONSTRUCT', title: 'Point at Center of Circle/Sphere/Torus', label: 'Point at Center of Circle/Sphere/Torus', more: true, preset: { feature: 'point', values: { mode: 'center', point: null } } },
+  { name: 'point_edgeplane', group: 'CONSTRUCT', title: 'Point at Edge and Plane', label: 'Point at Edge and Plane', more: true, preset: { feature: 'point', values: { mode: 'edge_plane', edge: null, plane: null } } },
+  { name: 'point_path', group: 'CONSTRUCT', title: 'Point Along Path', label: 'Point Along Path', more: true, preset: { feature: 'point', values: { mode: 'along_path', path: null, extentType: 'proportional', distance: '0.5' } } },
+  { name: 'script', group: 'ADVANCED', title: 'Script feature (CadQuery Python)', label: 'Script (CadQuery)' },
+  { name: 'import', group: 'ADVANCED', title: 'Import STEP', label: 'Import STEP' },
+  { name: 'export', group: 'MAKE', title: 'Export STL / 3MF / STEP', label: 'Export STL / 3MF / STEP' },
+  { name: 'palette', group: 'SEARCH', title: 'Command search (Ctrl+K or /)' },
+  { name: 'measure', group: 'INSPECT', title: 'Measure (I)', label: 'Measure' },
+  { name: 'section', group: 'INSPECT', title: 'Section Analysis', label: 'Section Analysis' },
+  { name: 'overhang', group: 'INSPECT', title: 'Overhang Analysis (3D printing)', label: 'Overhang Analysis' },
+  { name: 'interference', group: 'INSPECT', title: 'Interference check', label: 'Interference Check' },
+  { name: 'com', group: 'INSPECT', title: 'Centre of Mass', label: 'Centre of Mass' },
+  // PRINT tab (web/js/print.js): the model laid out on the printer bed, print orientation per body (model unchanged)
+  { name: 'print_setup', group: 'SETUP', title: 'Printer & slicer setup', label: 'Print: Printer & Slicer Setup' },
+  { name: 'print_orient', group: 'ORIENT', title: 'Auto orient all bodies (least support, flat base, fits the bed)', label: 'Print: Auto Orient' },
+  { name: 'print_flat', group: 'ORIENT', title: 'Lay flat: click a face to put it on the bed (F)', label: 'Print: Lay Flat on Face' },
+  { name: 'print_check', group: 'CHECK', title: 'Printability check: bed fit, overhangs, thin walls, small holes, first layer', label: 'Print: Printability Check' },
+  { name: 'print_fits', group: 'CHECK', title: 'Add fit clearance parameters (press / snug / slip / loose, holes, magnets)', label: 'Print: Add Fit Parameters' },
+  { name: 'print_send', group: 'OUTPUT', title: 'Send to slicer (opens the laid-out plate in your slicer)', label: 'Print: Send to Slicer' },
+  { name: 'print_3mf', group: 'OUTPUT', title: 'Download the print layout as 3MF', label: 'Print: Download 3MF' },
+];
+
+export const SOLID_GROUPS = ['CREATE', 'MODIFY', 'PATTERN', 'CONSTRUCT', 'ADVANCED', 'MAKE', 'SEARCH'];
+export const INSPECT_GROUPS = ['INSPECT'];
+export const PRINT_GROUPS = ['SETUP', 'ORIENT', 'CHECK', 'OUTPUT'];
+
+// toolbar groups in the [{group, tools: [[name, title, icon?], ...]}] shape used by renderToolbar
+const toolGroups = (groups) => groups.map((group) => ({
+  group, tools: COMMANDS.filter((c) => c.group === group).map((c) => (c.icon ? [c.name, c.title, c.icon] : [c.name, c.title])),
+}));
+export const SOLID_TOOLS = toolGroups(SOLID_GROUPS);
+export const INSPECT_TOOLS = toolGroups(INSPECT_GROUPS);
+export const PRINT_TOOLS = toolGroups(PRINT_GROUPS);
+// tools listed here only appear in the group's ▾ dropdown (keeps the toolbar compact)
+export const MORE_TOOLS = new Set(COMMANDS.filter((c) => c.more).map((c) => c.name));
+export const COMMAND_PRESETS = Object.fromEntries(COMMANDS.filter((c) => c.preset).map((c) => [c.name, c.preset]));
+export const COMMAND_LABELS = Object.fromEntries(COMMANDS.filter((c) => c.label).map((c) => [c.name, c.label]));
+// open construct dialog -> the toolbar command to light up: {type: {mode: command}} (2H)
+export const CONSTRUCT_MODE_TOOLS = {};
+for (const c of COMMANDS) {
+  const p = c.preset;
+  if (!p || !['plane', 'axis', 'point'].includes(p.feature)) continue;
+  const m = CONSTRUCT_MODE_TOOLS[p.feature] || (CONSTRUCT_MODE_TOOLS[p.feature] = {});
+  if (!m[p.values.mode]) m[p.values.mode] = c.name;
+}
+
+// default feature names (Extrude1, ...) and ids (ex1, ...) per feature type
+export const TYPE_NAMES = { sketch: 'Sketch', extrude: 'Extrude', revolve: 'Revolve', sweep: 'Sweep', loft: 'Loft', hole: 'Hole', fillet: 'Fillet', chamfer: 'Chamfer', shell: 'Shell', box: 'Box', cylinder: 'Cylinder', sphere: 'Sphere', torus: 'Torus', cone: 'Cone', thread: 'Thread', pattern_rect: 'RectPattern', pattern_circ: 'CircPattern', pattern_path: 'PathPattern', mirror: 'Mirror', align: 'Align', combine: 'Combine', move: 'Move', remove: 'Remove', plane: 'Plane', axis: 'Axis', point: 'Point', script: 'Script', import: 'Import', press_pull: 'PressPull', draft: 'Draft', split_body: 'Split', scale: 'Scale', coil: 'Coil', text: 'Text', delete_face: 'DeleteFace', rib: 'Rib', split_face: 'SplitFace', thicken: 'Thicken' };
+export const ID_PREFIXES = { sketch: 'sk', extrude: 'ex', revolve: 'rv', fillet: 'fl', chamfer: 'ch', hole: 'ho', press_pull: 'pp', delete_face: 'df', split_body: 'sp', draft: 'dr', split_face: 'sf', thicken: 'tk' };

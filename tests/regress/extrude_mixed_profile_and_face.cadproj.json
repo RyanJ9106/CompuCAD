@@ -1,0 +1,54 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "extrude_mixed_profile_and_face",
+ "comment": "Audit extrude mixed_profile_face (T2): join of the top face plus a detached sketch rectangle leaves body ex1 with solids=2. Correct (F1): every body has exactly one solid.",
+ "source": "audit-extrude/mixed_profile_face",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk1",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"a": [0, 0], "b": [40, 0], "c": [40, 30], "d": [0, 30]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {"id": "ex1", "type": "extrude", "sketch": "sk1", "profiles": "auto", "distance": 10, "operation": "new"},
+  {
+    "id": "sk2",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"qa": [50, 0], "qb": [60, 0], "qc": [60, 10], "qd": [50, 10]},
+    "entities": [
+      {"id": "ql0", "type": "line", "p1": "qa", "p2": "qb"},
+      {"id": "ql1", "type": "line", "p1": "qb", "p2": "qc"},
+      {"id": "ql2", "type": "line", "p1": "qc", "p2": "qd"},
+      {"id": "ql3", "type": "line", "p1": "qd", "p2": "qa"}
+    ],
+    "constraints": []
+  },
+  {
+    "id": "ex2",
+    "type": "extrude",
+    "sketch": "sk2",
+    "profiles": [[55, 5]],
+    "faces": {"items": [{"p": [20, 15, 10], "n": [0, 0, 1]}]},
+    "distance": "5",
+    "operation": "join"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "material", "features": {"*": "ok"}, "totalVolume": 18500},
+  {"name": "one_solid_per_body", "bodies": {"*": {"solids": 1}}}
+ ]
+}

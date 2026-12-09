@@ -1,0 +1,26 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "shell_filleted_body",
+ "comment": "2F: OCCT cannot build sharp (intersection) shell joins next to tangent faces, so Shell on a filleted box used to fail with 'too large'. Now it falls back to rounded joins: inside on a box (no concave edges) = same geometry, no warning; outside rounds the convex corners and says so.",
+ "source": "2F",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "f1", "type": "fillet", "radius": 4, "edges": {"selector": ">Z", "body": "b1"}},
+  {"id": "sh", "type": "shell", "thickness": 2, "faces": {"items": [{"p": [0, 0, 0], "n": [0, 0, -1]}]}},
+  {"id": "b2", "type": "box", "size": [40, 30, 20], "position": [100, 0, 0], "centered": true, "operation": "new"},
+  {"id": "f2", "type": "fillet", "radius": 4, "edges": {"selector": ">Z", "body": "b2"}},
+  {"id": "sh2", "type": "shell", "thickness": 2, "direction": "outside", "faces": {"items": [{"p": [100, 0, 0], "n": [0, 0, -1]}]}}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "filleted",
+   "features": {"b1": "ok", "f1": "ok", "sh": "ok", "b2": "ok", "f2": "ok", "sh2": {"status": "warning", "msg~": "rounded"}},
+   "bodies": {"b1": {"volume": 6799.22, "valid": true, "solids": 1, "bbox": [40, 30, 20]},
+              "b2": {"valid": true, "solids": 1, "bbox": [44, 34, 22]}}}
+ ]
+}

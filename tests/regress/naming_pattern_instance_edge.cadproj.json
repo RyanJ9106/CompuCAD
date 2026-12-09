@@ -1,0 +1,150 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "naming_pattern_instance_edge",
+ "comment": "Stage 3: a fillet on the rim of pattern instance 2 (ft [plate/top, cut1/side/c1@pr:2.0]) follows the instance when the spacing changes from 20 to 38 mm (tests/naming_test.py checks the blend position).",
+ "source": "stage3/3.0",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "s": {
+   "expr": "20"
+  }
+ },
+ "features": [
+  {
+   "id": "plate",
+   "type": "box",
+   "size": [
+    120,
+    40,
+    5
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "skh",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "c": [
+     -40,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 4
+    }
+   ],
+   "constraints": [
+    {
+     "type": "fix",
+     "p": "c"
+    },
+    {
+     "type": "radius",
+     "e": "c1",
+     "value": 5
+    }
+   ]
+  },
+  {
+   "id": "cut1",
+   "type": "extrude",
+   "sketch": "skh",
+   "profiles": "auto",
+   "extent": "all",
+   "operation": "cut"
+  },
+  {
+   "id": "pr",
+   "type": "pattern_rect",
+   "features": [
+    "cut1"
+   ],
+   "dir1": "X",
+   "count1": 3,
+   "spacing1": "s"
+  },
+  {
+   "id": "f1",
+   "type": "fillet",
+   "edges": {
+    "items": [
+     {
+      "ft": [
+       "plate/top",
+       "cut1/side/c1@pr:2.0"
+      ],
+      "m": [
+       -5.0,
+       -0.0,
+       5.0
+      ],
+      "t": "circle",
+      "len": 31.415927,
+      "body": "plate",
+      "f1": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "f2": [
+       1.0,
+       -0.0,
+       0.0
+      ],
+      "r": 5.0,
+      "convex": true
+     }
+    ]
+   },
+   "radius": 1
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "recorded",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "plate": {
+     "volume": 22814.86,
+     "solids": 1,
+     "valid": true,
+     "faces": 10
+    }
+   }
+  },
+  {
+   "name": "spacing_38",
+   "params": {
+    "s": 38
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "plate": {
+     "volume": 22814.86,
+     "solids": 1,
+     "valid": true,
+     "faces": 10
+    }
+   }
+  }
+ ]
+}

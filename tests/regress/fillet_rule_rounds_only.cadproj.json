@@ -1,0 +1,34 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "fillet_rule_rounds_only",
+ "comment": "2D acceptance: Rule Fillet on an L-bracket (40x30x5 base + 5x30x30 wall). Rule All Edges on the body with Rounds Only rounds every convex edge and leaves the concave inside corner sharp (volume 9659.204; with the inside corner filleted as well it is 9665.867). Fillets Only fillets just the inside corner (+ (1-pi/4)*30 = 6.438). Rule Between Faces fillets only the edge where the base top meets the wall's inner face.",
+ "source": "2D spec (rule fillet)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 5], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "w1", "type": "box", "size": [5, 30, 30], "position": [-17.5, 0, 0], "centered": true, "operation": "join", "targets": ["b1"]},
+  {"id": "b2", "type": "box", "size": [40, 30, 5], "position": [0, 100, 0], "centered": true, "operation": "new"},
+  {"id": "w2", "type": "box", "size": [5, 30, 30], "position": [-17.5, 100, 0], "centered": true, "operation": "join", "targets": ["b2"]},
+  {"id": "b3", "type": "box", "size": [40, 30, 5], "position": [0, 200, 0], "centered": true, "operation": "new"},
+  {"id": "w3", "type": "box", "size": [5, 30, 30], "position": [-17.5, 200, 0], "centered": true, "operation": "join", "targets": ["b3"]},
+  {"id": "b4", "type": "box", "size": [40, 30, 5], "position": [0, 300, 0], "centered": true, "operation": "new"},
+  {"id": "w4", "type": "box", "size": [5, 30, 30], "position": [-17.5, 300, 0], "centered": true, "operation": "join", "targets": ["b4"]},
+  {"id": "fl1", "type": "fillet", "filletType": "rule", "rule": "all", "bodies": ["b1"], "edgeFilter": "rounds", "radius": "1"},
+  {"id": "fl2", "type": "fillet", "filletType": "rule", "rule": "all", "bodies": ["b2"], "edgeFilter": "fillets", "radius": "1"},
+  {"id": "fl3", "type": "fillet", "filletType": "rule", "rule": "all", "bodies": ["b3"], "edgeFilter": "both", "radius": "1"},
+  {"id": "fl4", "type": "fillet", "filletType": "rule", "rule": "between", "faces": {"items": [{"p": [2.5, 300, 5], "n": [0, 0, 1]}]},
+   "faces2": {"items": [{"p": [-15, 300, 17.5], "n": [1, 0, 0]}]}, "edgeFilter": "both", "radius": "1"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "rounds_only_concave_sharp", "features": {"*": "ok"},
+   "bodies": {"b1": {"volume": 9659.204, "solids": 1, "valid": true, "bbox": [40, 30, 30]},
+              "b2": {"volume": 9756.438, "solids": 1, "faces": 9, "valid": true},
+              "b3": {"volume": 9665.867, "solids": 1, "valid": true},
+              "b4": {"volume": 9756.438, "solids": 1, "faces": 9, "valid": true}}}
+ ]
+}

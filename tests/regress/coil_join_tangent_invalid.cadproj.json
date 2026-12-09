@@ -1,0 +1,22 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "coil_join_tangent_invalid",
+ "comment": "Audit coil: a D20 coil (section 2) joined onto an 18 mm cylinder - the coil is tangent to the surface. Status ok but the resulting body is valid=False. Correct (1D): a valid result or a clean error.",
+ "source": "audit-hole-thread (coil tangent join)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "cy", "type": "cylinder", "diameter": 18, "height": 30},
+  {"id": "co", "type": "coil", "diameter": 20, "section": 2, "pitch": 5, "turns": 4, "position": [0, 0, 3], "operation": "join"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "valid_or_error",
+    "anyOf": [{"features": {"co": "error"}}, {"features": {"co": ["ok", "warning"]}, "bodies": {"cy": {"valid": true, "solids": 1}}}]
+  }
+ ]
+}

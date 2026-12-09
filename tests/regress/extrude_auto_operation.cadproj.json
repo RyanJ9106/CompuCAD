@@ -1,0 +1,192 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "extrude_auto_operation",
+ "comment": "1A: operation 'auto' resolves from contact. A circle on the top face extruded up (d=5) touches the block -> Join; extruded down (d=-5) lies inside it -> Cut; a circle far from every body -> New Body.",
+ "source": "stage1/1A",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "d": {
+   "expr": "5"
+  }
+ },
+ "features": [
+  {
+   "id": "sk1",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "a": [
+     0,
+     0
+    ],
+    "b": [
+     40,
+     0
+    ],
+    "c": [
+     40,
+     30
+    ],
+    "d": [
+     0,
+     30
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "ex1",
+   "type": "extrude",
+   "sketch": "sk1",
+   "profiles": "auto",
+   "distance": 10,
+   "operation": "new"
+  },
+  {
+   "id": "sk2",
+   "type": "sketch",
+   "plane": {
+    "ref": "face",
+    "point": [
+     20,
+     15,
+     10
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "points": {
+    "cc": [
+     20,
+     15
+    ]
+   },
+   "entities": [
+    {
+     "id": "c",
+     "type": "circle",
+     "c": "cc",
+     "r": 4
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "ex2",
+   "type": "extrude",
+   "sketch": "sk2",
+   "distance": "d",
+   "operation": "auto"
+  },
+  {
+   "id": "sk3",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": 100
+   },
+   "points": {
+    "cc": [
+     200,
+     200
+    ]
+   },
+   "entities": [
+    {
+     "id": "c",
+     "type": "circle",
+     "c": "cc",
+     "r": 4
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "ex3",
+   "type": "extrude",
+   "sketch": "sk3",
+   "distance": 5,
+   "operation": "auto"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "up_joins",
+   "features": {
+    "*": "ok"
+   },
+   "bodyCount": 2,
+   "bodies": {
+    "ex1": {
+     "volume": 12251.327412287183,
+     "solids": 1,
+     "valid": true,
+     "bbox": [
+      40,
+      30,
+      15
+     ]
+    },
+    "ex3": {
+     "volume": 251.32741228718345
+    }
+   }
+  },
+  {
+   "name": "down_cuts",
+   "params": {
+    "d": "-5"
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodyCount": 2,
+   "bodies": {
+    "ex1": {
+     "volume": 11748.672587712817,
+     "bbox": [
+      40,
+      30,
+      10
+     ]
+    },
+    "ex3": {
+     "volume": 251.32741228718345
+    }
+   }
+  }
+ ]
+}

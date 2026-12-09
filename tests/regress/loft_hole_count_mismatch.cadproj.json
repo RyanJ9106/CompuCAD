@@ -1,0 +1,89 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "loft_hole_count_mismatch",
+ "comment": "1F: a section with a hole lofted to a section without one cannot keep the hole: clean error instead of silently dropping it.",
+ "source": "1F",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "s1",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "c": [
+     0,
+     0
+    ],
+    "h": [
+     4,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 10
+    },
+    {
+     "id": "c2",
+     "type": "circle",
+     "c": "h",
+     "r": 2
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "s2",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": 20
+   },
+   "points": {
+    "c": [
+     0,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 8
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "lf",
+   "type": "loft",
+   "sections": [
+    {
+     "sketch": "s1"
+    },
+    {
+     "sketch": "s2"
+    }
+   ]
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "features": {
+    "lf": {
+     "status": "error",
+     "msg~": "(?i)same number of holes"
+    }
+   }
+  }
+ ]
+}

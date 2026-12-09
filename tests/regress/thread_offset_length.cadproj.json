@@ -1,0 +1,76 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "thread_offset_length",
+ "comment": "2E: modelled thread with offset 5 / length 8 (handle-driven inputs) cuts less than the full-length one.",
+ "source": "stage2/2E",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "cy",
+   "type": "cylinder",
+   "diameter": 8,
+   "height": 20,
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "direction": [
+    0,
+    0,
+    1
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "t1",
+   "type": "thread",
+   "face": {
+    "items": [
+     {
+      "p": [
+       4,
+       0,
+       10
+      ],
+      "n": [
+       1,
+       0,
+       0
+      ],
+      "t": "cylinder",
+      "r": 4,
+      "axis": [
+       0,
+       0,
+       1
+      ]
+     }
+    ]
+   },
+   "fullLength": false,
+   "offset": 5,
+   "length": 8
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "cy": {
+     "volume<": 1004.309648,
+     "volume>": 875.31,
+     "valid": true,
+     "solids": 1
+    }
+   }
+  }
+ ]
+}

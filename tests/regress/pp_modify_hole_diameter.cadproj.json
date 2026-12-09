@@ -1,0 +1,105 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pp_modify_hole_diameter",
+ "comment": "3A: Modify on a hole wall: +0.5 mm (adds material) makes the hole diameter 6 -> 5.",
+ "source": "stage3/3A",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    40,
+    30,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "h1",
+   "type": "hole",
+   "placement": "face",
+   "face": {
+    "ref": "face",
+    "point": [
+     0,
+     0,
+     10
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "points3d": [
+    [
+     0,
+     0,
+     10
+    ]
+   ],
+   "diameter": 6,
+   "depth": 5
+  },
+  {
+   "id": "pp",
+   "type": "press_pull",
+   "faces": {
+    "items": [
+     {
+      "p": [
+       3,
+       0,
+       7.5
+      ],
+      "n": [
+       -1,
+       0,
+       0
+      ]
+     }
+    ]
+   },
+   "distance": 0.5,
+   "offsetType": "modify"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "modify",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 11901.825,
+     "bbox": [
+      40.0,
+      30.0,
+      10.0
+     ],
+     "min": [
+      -20.0,
+      -15.0,
+      0.0
+     ],
+     "solids": 1,
+     "valid": true
+    }
+   },
+   "comment": "equals editing the feature: h1 diameter 6 → 5 mm"
+  }
+ ]
+}

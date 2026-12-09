@@ -1,0 +1,64 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "fillet_edge_rebind_after_param",
+ "comment": "Audit fillet t6 (critical, T3): fillet item m=[5,5,10] picks the inner concave corner of an L extrusion at t=5, dep=20. After t=12, dep=60 the item resolves to an outer bottom edge (status ok, wrong edge rounded). Correct: warn/error 'reference lost' (F2) or fillet the inner corner (Stage 3): 41760 + 0.2146*9*60 = 41875.9.",
+ "source": "audit-fillet-chamfer/t6_param_a + t6_param_b",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"w": {"expr": "40"}, "h": {"expr": "30"}, "t": {"expr": "5"}, "dep": {"expr": "20"}},
+ "features": [
+  {
+    "id": "sk1",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"a": [0, 0], "b": [40, 0], "c": [40, 5], "d": [5, 5], "e": [5, 30], "f": [0, 30]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "e"},
+      {"id": "l5", "type": "line", "p1": "e", "p2": "f"},
+      {"id": "l6", "type": "line", "p1": "f", "p2": "a"}
+    ],
+    "constraints": [
+      {"type": "coincident", "a": "a", "b": "O"},
+      {"type": "horizontal", "e": "l1"},
+      {"type": "vertical", "e": "l2"},
+      {"type": "horizontal", "e": "l3"},
+      {"type": "vertical", "e": "l4"},
+      {"type": "horizontal", "e": "l5"},
+      {"type": "vertical", "e": "l6"},
+      {"type": "length", "e": "l1", "value": "w"},
+      {"type": "length", "e": "l6", "value": "h"},
+      {"type": "length", "e": "l2", "value": "t"},
+      {"type": "length", "e": "l5", "value": "t"}
+    ]
+  },
+  {
+    "id": "ex1",
+    "type": "extrude",
+    "sketch": "sk1",
+    "profiles": "auto",
+    "extent": "distance",
+    "distance": "dep",
+    "operation": "new"
+  },
+  {"id": "fl1", "type": "fillet", "edges": {"items": [{"m": [5, 5, 10], "t": "line"}]}, "radius": "3"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "recorded",
+    "features": {"*": "ok"},
+    "sketches": {"sk1": {"dof": 0}},
+    "bodies": {"ex1": {"volume": 6538.628, "solids": 1, "valid": true}}
+  },
+  {
+    "name": "after_param_change",
+    "params": {"t": 12, "dep": 60},
+    "anyOf": [{"features": {"fl1": ["warning", "error"]}}, {"features": {"fl1": "ok"}, "bodies": {"ex1": {"volume": 41875.885}}}]
+  }
+ ]
+}

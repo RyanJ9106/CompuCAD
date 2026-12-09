@@ -1,0 +1,218 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pattern_input_errors",
+ "comment": "1H: invalid pattern / mirror inputs give clean errors instead of silent or raw failures.",
+ "source": "1H",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "plate",
+   "type": "box",
+   "size": [
+    60,
+    40,
+    5
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "skb",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": "5"
+   },
+   "points": {
+    "c": [
+     -20,
+     -10
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 3
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "boss",
+   "type": "extrude",
+   "sketch": "skb",
+   "profiles": "auto",
+   "distance": "6",
+   "operation": "join"
+  },
+  {
+   "id": "e1",
+   "type": "pattern_rect",
+   "features": [
+    "boss"
+   ],
+   "dir1": "X",
+   "count1": "2",
+   "spacing1": "20",
+   "dir2": "-X",
+   "count2": "2",
+   "spacing2": "20"
+  },
+  {
+   "id": "e2",
+   "type": "pattern_rect",
+   "features": [
+    "boss"
+   ],
+   "dir1": "X",
+   "count1": "2",
+   "spacing1": "0"
+  },
+  {
+   "id": "e3",
+   "type": "pattern_rect",
+   "features": [
+    "boss"
+   ],
+   "dir1": null,
+   "count1": "2",
+   "spacing1": "10"
+  },
+  {
+   "id": "e4",
+   "type": "pattern_rect",
+   "features": [
+    "boss"
+   ],
+   "patternType": "components",
+   "dir1": "X",
+   "count1": "2",
+   "spacing1": "10"
+  },
+  {
+   "id": "e5",
+   "type": "pattern_circ",
+   "features": [
+    "boss"
+   ],
+   "axis": null,
+   "count": "3"
+  },
+  {
+   "id": "e6",
+   "type": "pattern_circ",
+   "features": [
+    "boss"
+   ],
+   "axis": {
+    "world": "Z"
+   },
+   "extentType": "angle",
+   "count": "2",
+   "angle": "400"
+  },
+  {
+   "id": "e7",
+   "type": "pattern_circ",
+   "features": [
+    "skb"
+   ],
+   "axis": {
+    "world": "Z"
+   },
+   "count": "3"
+  },
+  {
+   "id": "e8",
+   "type": "pattern_rect",
+   "features": [
+    "e8"
+   ],
+   "dir1": "X",
+   "count1": "2",
+   "spacing1": "10"
+  },
+  {
+   "id": "e9",
+   "type": "mirror",
+   "features": [
+    "boss"
+   ],
+   "plane": null
+  },
+  {
+   "id": "e10",
+   "type": "pattern_rect",
+   "patternType": "bodies",
+   "features": [
+    "boss"
+   ],
+   "bodies": [],
+   "dir1": "X",
+   "count1": "2",
+   "spacing1": "10"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "errors",
+   "features": {
+    "plate": "ok",
+    "skb": "ok",
+    "boss": "ok",
+    "e1": {
+     "status": "error",
+     "msg~": "parallel"
+    },
+    "e2": {
+     "status": "error",
+     "msg~": "Spacing 1 is zero"
+    },
+    "e3": {
+     "status": "error",
+     "msg~": "Select Direction 1"
+    },
+    "e4": {
+     "status": "error",
+     "msg~": "Unknown pattern type"
+    },
+    "e5": {
+     "status": "error",
+     "msg~": "Select an axis"
+    },
+    "e6": {
+     "status": "error",
+     "msg~": "between -360 and 360"
+    },
+    "e7": {
+     "status": "error",
+     "msg~": "no tool body|cannot be patterned"
+    },
+    "e8": {
+     "status": "error",
+     "msg~": "cannot pattern itself"
+    },
+    "e9": {
+     "status": "error",
+     "msg~": "Select a mirror plane"
+    },
+    "e10": {
+     "status": "error",
+     "msg~": "Select bodies to pattern"
+    }
+   },
+   "bodies": {
+    "plate": {
+     "volume": 12169.646,
+     "tol": 0.0001
+    }
+   }
+  }
+ ]
+}

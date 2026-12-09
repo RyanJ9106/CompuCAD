@@ -1,0 +1,23 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "shell_far_face_item",
+ "comment": "Audit modify (T3): shell with a face item at [500,500,500] still succeeds by shelling some other face (8192 mm3) - resolve_faces has no distance cut-off. Correct (F2): error 'Face reference lost'.",
+ "source": "audit-shell-draft-split t_shell (far-away face item)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "s", "type": "shell", "faces": {"items": [{"p": [500, 500, 500], "n": [0, 0, 1]}]}, "thickness": 2}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "errors",
+    "features": {"s": "error"},
+    "bodies": {"b1": {"volume": 24000}}
+  }
+ ]
+}

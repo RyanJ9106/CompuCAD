@@ -1,0 +1,61 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_construction_planes_axes",
+ "comment": "Baseline (working behaviour, must PASS): offset+tilt, midplane, at-angle planes; axis from an edge; sketch+extrude on an angled plane (t10). Collinear points and coincident axis points give clean errors.",
+ "source": "audit-pattern-mirror-move/t10_planes",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "plate", "type": "box", "size": [60, 40, 5], "operation": "new"},
+  {"id": "pl1", "type": "plane", "mode": "offset", "base": "XY", "offset": "10", "angle": "30"},
+  {
+    "id": "pl2",
+    "type": "plane",
+    "mode": "midplane",
+    "base": "XY",
+    "base2": {"ref": "face", "point": [30, 0, 2.5], "normal": [1, 0, 0]}
+  },
+  {"id": "pl3", "type": "plane", "mode": "angle", "base": "XY", "axis": {"edge": {"m": [0, -20, 5]}}, "angle": "45"},
+  {"id": "pl4", "type": "plane", "mode": "points", "p1": [0, 0, 0], "p2": [1, 0, 0], "p3": [2, 0, 0]},
+  {"id": "ax1", "type": "axis", "mode": "ref", "ref": {"edge": {"m": [30, 20, 2.5]}}},
+  {"id": "ax2", "type": "axis", "mode": "points", "p1": [0, 0, 0], "p2": [0, 0, 0]},
+  {
+    "id": "skp",
+    "type": "sketch",
+    "plane": {"ref": "plane", "id": "pl1"},
+    "points": {"a": [0, 0]},
+    "entities": [{"id": "c1", "type": "circle", "c": "a", "r": 3}],
+    "constraints": []
+  },
+  {
+    "id": "skp2",
+    "type": "sketch",
+    "plane": {"ref": "plane", "id": "pl3"},
+    "points": {"a": [0, 5]},
+    "entities": [{"id": "c1", "type": "circle", "c": "a", "r": 3}],
+    "constraints": []
+  },
+  {"id": "e2", "type": "extrude", "sketch": "skp2", "profiles": "auto", "distance": "5", "operation": "new"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "features": {
+      "plate": "ok",
+      "pl1": "ok",
+      "pl2": "ok",
+      "pl3": "ok",
+      "ax1": "ok",
+      "skp": "ok",
+      "skp2": "ok",
+      "e2": "ok",
+      "pl4": {"status": "error", "msg~": "collinear"},
+      "ax2": {"status": "error", "msg~": "(?i)coincide"}
+    },
+    "bodies": {"e2": {"volume": 141.372, "solids": 1, "valid": true}}
+  }
+ ]
+}

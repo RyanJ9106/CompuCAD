@@ -1,0 +1,179 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "coil_types",
+ "comment": "2E: coil types. revHeight 5 rev / 25 high, revPitch 4 rev x 6, heightPitch 30 / 5 (6 rev), spiral 3 rev pitch 4 (flat), taper 10 deg.",
+ "source": "stage2/2E",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "c1",
+   "type": "coil",
+   "diameter": 20,
+   "section": 2,
+   "shape": "circle",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "direction": [
+    0,
+    0,
+    1
+   ],
+   "operation": "new",
+   "coilType": "revHeight",
+   "turns": 5,
+   "height": 25
+  },
+  {
+   "id": "c2",
+   "type": "coil",
+   "diameter": 20,
+   "section": 2,
+   "shape": "circle",
+   "position": [
+    60,
+    0,
+    0
+   ],
+   "direction": [
+    0,
+    0,
+    1
+   ],
+   "operation": "new",
+   "coilType": "revPitch",
+   "turns": 4,
+   "pitch": 6
+  },
+  {
+   "id": "c3",
+   "type": "coil",
+   "diameter": 20,
+   "section": 2,
+   "shape": "circle",
+   "position": [
+    120,
+    0,
+    0
+   ],
+   "direction": [
+    0,
+    0,
+    1
+   ],
+   "operation": "new",
+   "coilType": "heightPitch",
+   "height": 30,
+   "pitch": 5
+  },
+  {
+   "id": "c4",
+   "type": "coil",
+   "diameter": 20,
+   "section": 2,
+   "shape": "circle",
+   "position": [
+    0,
+    80,
+    0
+   ],
+   "direction": [
+    0,
+    0,
+    1
+   ],
+   "operation": "new",
+   "coilType": "spiral",
+   "turns": 3,
+   "pitch": 4
+  },
+  {
+   "id": "c5",
+   "type": "coil",
+   "diameter": 20,
+   "section": 2,
+   "shape": "circle",
+   "position": [
+    80,
+    80,
+    0
+   ],
+   "direction": [
+    0,
+    0,
+    1
+   ],
+   "operation": "new",
+   "coilType": "revHeight",
+   "turns": 4,
+   "height": 20,
+   "angle": 10
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "c1": {
+     "bbox": [
+      22,
+      22,
+      27
+     ],
+     "bboxTol": 0.3,
+     "valid": true,
+     "solids": 1
+    },
+    "c2": {
+     "bbox": [
+      22,
+      22,
+      26
+     ],
+     "bboxTol": 0.3,
+     "valid": true
+    },
+    "c3": {
+     "bbox": [
+      22,
+      22,
+      32
+     ],
+     "bboxTol": 0.3,
+     "valid": true
+    },
+    "c4": {
+     "bbox": [
+      null,
+      null,
+      2
+     ],
+     "bboxTol": 0.05,
+     "valid": true,
+     "solids": 1,
+     "volume": 947.5,
+     "tol": 0.003,
+     "comment": "analytic: section pi x 1^2 times the spiral length (about 2 pi x 16 mean radius x 3 turns)"
+    },
+    "c5": {
+     "valid": true,
+     "solids": 1,
+     "max": [
+      null,
+      null,
+      21
+     ]
+    }
+   }
+  }
+ ]
+}

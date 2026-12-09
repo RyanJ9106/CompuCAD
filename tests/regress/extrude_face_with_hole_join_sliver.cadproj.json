@@ -1,0 +1,53 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "extrude_face_with_hole_join_sliver",
+ "comment": "Audit extrude face_hole_join: the top face of a block with a through hole is extruded 5 up (join). The hole wall is split into 3 faces including a 0.03 mm2 sliver cylinder at z=10 (1 um overlap hack). Correct (1A): the hole wall stays one cylindrical face (7 faces total).",
+ "source": "audit-extrude/face_hole_join",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk1",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"a": [0, 0], "b": [40, 0], "c": [40, 30], "d": [0, 30]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {"id": "ex1", "type": "extrude", "sketch": "sk1", "profiles": "auto", "distance": 10, "operation": "new"},
+  {
+    "id": "sk2",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"cc": [10, 10]},
+    "entities": [{"id": "c", "type": "circle", "c": "cc", "r": 4}],
+    "constraints": []
+  },
+  {"id": "ex2", "type": "extrude", "sketch": "sk2", "extent": "all", "operation": "cut"},
+  {
+    "id": "ex3",
+    "type": "extrude",
+    "faces": {"items": [{"p": [20.437, 15.219, 10.0], "n": [0, 0, 1]}]},
+    "profiles": "none",
+    "distance": "5",
+    "operation": "join"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "joined",
+    "features": {"*": "ok"},
+    "bodies": {"ex1": {"solids": 1, "valid": true, "bbox": [40, 30, 15], "volume": 17246.018}}
+  },
+  {"name": "no_sliver", "bodies": {"ex1": {"faces": 7}}}
+ ]
+}

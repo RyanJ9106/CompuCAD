@@ -1,0 +1,20 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "split_tool_body_keep_above",
+ "comment": "1G: split by a tool body honours keep 'above' (above = outside the tool, below = inside). Piece ids are deterministic: the outside piece keeps the body id, the next piece gets the feature id. The tool body stays.",
+ "source": "1G",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {"id": "sp", "type": "sphere", "diameter": 20, "position": [40, 15, 10], "operation": "new"},
+  {"id": "sb", "type": "split_body", "bodies": ["bx"], "toolBody": "sp", "keep": "above"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "keep", "features": {"sb": "ok"}, "bodies": {"bx": {"volume": 21905.6, "faces": 8}, "sb": null, "sp": {"volume": 4188.79}}}
+ ]
+}

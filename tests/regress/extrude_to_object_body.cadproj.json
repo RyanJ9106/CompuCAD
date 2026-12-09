@@ -1,0 +1,248 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "extrude_to_object_body",
+ "comment": "2A To Object = a body (To Body / Through Body). A slab sits at z 20..30; squares on XY extruded To Body stop at z=20, Through Body at z=30. A profile that starts inside the target body with To Body = error.",
+ "source": "2A",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "slab",
+   "type": "box",
+   "size": [
+    60,
+    30,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    20
+   ]
+  },
+  {
+   "id": "sk",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "a": [
+     -25,
+     -5
+    ],
+    "b": [
+     -15,
+     -5
+    ],
+    "c": [
+     -15,
+     5
+    ],
+    "d": [
+     -25,
+     5
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "to",
+   "type": "extrude",
+   "sketch": "sk",
+   "profiles": "auto",
+   "extent": "to",
+   "toObject": {
+    "kind": "body",
+    "body": "slab"
+   },
+   "operation": "new"
+  },
+  {
+   "id": "sk2",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "a": [
+     15,
+     -5
+    ],
+    "b": [
+     25,
+     -5
+    ],
+    "c": [
+     25,
+     5
+    ],
+    "d": [
+     15,
+     5
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "thru",
+   "type": "extrude",
+   "sketch": "sk2",
+   "profiles": "auto",
+   "extent": "to",
+   "toObject": {
+    "kind": "body",
+    "body": "slab"
+   },
+   "toExtend": "through",
+   "operation": "new"
+  },
+  {
+   "id": "sk3",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": "25"
+   },
+   "points": {
+    "a": [
+     -5,
+     -5
+    ],
+    "b": [
+     5,
+     -5
+    ],
+    "c": [
+     5,
+     5
+    ],
+    "d": [
+     -5,
+     5
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "inside",
+   "type": "extrude",
+   "sketch": "sk3",
+   "profiles": "auto",
+   "extent": "to",
+   "toObject": {
+    "kind": "body",
+    "body": "slab"
+   },
+   "operation": "new"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "to_and_through",
+   "features": {
+    "*": "ok",
+    "inside": {
+     "status": "error",
+     "msg~": "(?i)inside"
+    }
+   },
+   "bodies": {
+    "to": {
+     "volume": 2000,
+     "bbox": [
+      10,
+      10,
+      20
+     ]
+    },
+    "thru": {
+     "volume": 3000,
+     "bbox": [
+      10,
+      10,
+      30
+     ]
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,171 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "fillet_rule_between_features",
+ "comment": "3C: rule fillet with feature sets ('Between Faces/Features'). rf1: between features [ex1] and [b1] = only the circle where boss ex1 meets the plate (boss ex2 and the plate edges stay sharp), r 2. rf2: rule all on features [ex2] with Rounds only = only ex2's top circle, r 1. Volumes match a direct OCCT fillet of exactly those edges, also after the boss radius R changes.",
+ "source": "stage3/3C",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "R": {
+   "expr": "6"
+  }
+ },
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    80,
+    40,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "sk1",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": "10"
+   },
+   "points": {
+    "c": [
+     -20,
+     0
+    ],
+    "d": [
+     20,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 6
+    },
+    {
+     "id": "c2",
+     "type": "circle",
+     "c": "d",
+     "r": 6
+    }
+   ],
+   "constraints": [
+    {
+     "type": "fix",
+     "p": "c"
+    },
+    {
+     "type": "fix",
+     "p": "d"
+    },
+    {
+     "type": "radius",
+     "e": "c1",
+     "value": "R"
+    },
+    {
+     "type": "radius",
+     "e": "c2",
+     "value": "R"
+    }
+   ]
+  },
+  {
+   "id": "ex1",
+   "type": "extrude",
+   "sketch": "sk1",
+   "profiles": [
+    [
+     -20,
+     0
+    ]
+   ],
+   "extent": "distance",
+   "distance": 8,
+   "operation": "join"
+  },
+  {
+   "id": "ex2",
+   "type": "extrude",
+   "sketch": "sk1",
+   "profiles": [
+    [
+     20,
+     0
+    ]
+   ],
+   "extent": "distance",
+   "distance": 5,
+   "operation": "join"
+  },
+  {
+   "id": "rf1",
+   "type": "fillet",
+   "filletType": "rule",
+   "rule": "between",
+   "features": [
+    "ex1"
+   ],
+   "features2": [
+    "b1"
+   ],
+   "radius": 2
+  },
+  {
+   "id": "rf2",
+   "type": "fillet",
+   "filletType": "rule",
+   "rule": "all",
+   "features": [
+    "ex2"
+   ],
+   "edgeFilter": "rounds",
+   "radius": 1
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "R6",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 33497.247,
+     "faces": 12,
+     "solids": 1,
+     "valid": true
+    }
+   }
+  },
+  {
+   "name": "R9",
+   "params": {
+    "R": 9
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 35347.214,
+     "faces": 12,
+     "solids": 1,
+     "valid": true
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,21 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "hole_extent_to_missing_face",
+ "comment": "Hole extent 'to' without a toFace must be a clean error, not a silent distance hole (1D).",
+ "source": "audit-hole-thread/h08_extent_to",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 40, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "h1", "type": "hole", "placement": "face",
+   "face": {"ref": "face", "point": [0, 0, 10], "normal": [0, 0, 1], "body": "bx"},
+   "points3d": [[0, 0, 10]], "diameter": 5, "extent": "to"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "errors", "features": {"h1": {"status": "error", "msg~": "(?i)face"}}, "bodies": {"bx": {"volume": 16000}}}
+ ]
+}

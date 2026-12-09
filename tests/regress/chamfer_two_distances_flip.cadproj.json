@@ -1,0 +1,24 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "chamfer_two_distances_flip",
+ "comment": "1C acceptance (t3_chamfer2): a two-distance chamfer (d1=1, d2=4) on a top edge measures `distance` on the deterministic face 1 (the most vertical face: the top) and `flip` swaps the sides. Each chamfered box is intersected with a 1 x 4 mm slab along the edge (y -15..-14, z 6..10) to see which side got which distance: 80 mm3 left when d1=1 is on the top, 125 mm3 when flipped (d1=1 on the side).",
+ "source": "audit-fillet-chamfer/t3_chamfer2",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "b2", "type": "box", "size": [40, 30, 10], "position": [0, 100, 0], "centered": true, "operation": "new"},
+  {"id": "ch1", "type": "chamfer", "edges": {"items": [{"m": [0, -15, 10], "t": "line"}]}, "chamferType": "two", "distance": "1", "distance2": "4"},
+  {"id": "ch2", "type": "chamfer", "edges": {"items": [{"m": [0, 85, 10], "t": "line"}]}, "chamferType": "two", "distance": "1", "distance2": "4", "flip": true},
+  {"id": "pr1", "type": "box", "size": [40, 1, 4], "position": [0, -14.5, 6], "centered": true, "operation": "intersect", "targets": ["b1"]},
+  {"id": "pr2", "type": "box", "size": [40, 1, 4], "position": [0, 85.5, 6], "centered": true, "operation": "intersect", "targets": ["b2"]}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "flip_swaps_sides", "features": {"*": "ok"},
+   "bodies": {"b1": {"volume": 80, "valid": true}, "b2": {"volume": 125, "valid": true}}}
+ ]
+}

@@ -1,0 +1,22 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "split_face_then_draft_half",
+ "comment": "2F acceptance: split the front face of a box with the YZ plane, then draft only its +X half by 5 deg about XY. Split keeps the volume (more faces); the draft removes a 5 deg wedge (20*0.5*20*20*tan5 = 349.95) only on that half, with a small step face at the split line.",
+ "source": "roadmap 2F",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "sf", "type": "split_face", "faces": {"items": [{"p": [0, -15, 10], "n": [0, -1, 0]}]}, "tool": "YZ"},
+  {"id": "d", "type": "draft", "faces": {"items": [{"p": [10, -15, 10], "n": [0, -1, 0]}]}, "plane": "XY", "angle": 5}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "draft_half",
+   "features": {"*": "ok"},
+   "bodies": {"b1": {"volume": 23650.05, "tol": 0.0005, "solids": 1, "valid": true, "faces": 8, "bbox": [40, 30, 20]}}}
+ ]
+}

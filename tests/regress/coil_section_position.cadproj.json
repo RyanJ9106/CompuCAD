@@ -1,0 +1,24 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "coil_section_position",
+ "comment": "1D: sectionPosition inside | center | outside puts a circle section inside, on or outside the coil diameter (D20, section 2 -> outer size 20 / 22 / 24); an unknown position is a clean error.",
+ "source": "audit-hole-thread (coil missing inputs)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "ci", "type": "coil", "diameter": 20, "pitch": 5, "turns": 3, "section": 2, "sectionPosition": "inside", "position": [0, 0, 0], "operation": "new"},
+  {"id": "cc", "type": "coil", "diameter": 20, "pitch": 5, "turns": 3, "section": 2, "sectionPosition": "center", "position": [40, 0, 0], "operation": "new"},
+  {"id": "co", "type": "coil", "diameter": 20, "pitch": 5, "turns": 3, "section": 2, "sectionPosition": "outside", "position": [80, 0, 0], "operation": "new"},
+  {"id": "bad", "type": "coil", "diameter": 20, "pitch": 5, "turns": 3, "section": 2, "sectionPosition": "middle", "position": [120, 0, 0], "operation": "new"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "positions", "features": {"ci": "ok", "cc": "ok", "co": "ok"},
+   "bodies": {"ci": {"bbox": [20, 20, 17], "valid": true, "solids": 1}, "cc": {"bbox": [22, 22, 17], "valid": true},
+              "co": {"bbox": [24, 24, 17], "valid": true}}},
+  {"name": "unknown_position_errors", "features": {"bad": {"status": "error", "msg~": "(?i)section position"}}}
+ ]
+}

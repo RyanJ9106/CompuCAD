@@ -1,0 +1,34 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_sweep_closed_path",
+ "comment": "Baseline (working behaviour, must PASS): circle r3 swept around a closed r20 circle = torus 2*pi^2*20*9 (S06).",
+ "source": "audit-revolve-sweep-loft/S06",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "pth",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"c": [0, 0]},
+    "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 20}],
+    "constraints": []
+  },
+  {
+    "id": "prof",
+    "type": "sketch",
+    "plane": "XZ",
+    "points": {"c": [20, 0]},
+    "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 3}],
+    "constraints": []
+  },
+  {"id": "sw", "type": "sweep", "sketch": "prof", "path": {"sketch": "pth", "entities": ["c1"]}}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"*": "ok"}, "bodies": {"sw": {"volume": 3553.058, "tol": 0.002, "solids": 1, "valid": true}}}
+ ]
+}

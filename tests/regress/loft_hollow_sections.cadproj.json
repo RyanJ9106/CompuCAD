@@ -1,0 +1,35 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "loft_hollow_sections",
+ "comment": "Audit loft L04: annulus sections (r10/6 -> r6/3, 30 apart). Inner loops are silently dropped: solid frustum 6157.5 mm3. Correct (1F): hollow loft pi*10*(196-63) = 4178.3 mm3.",
+ "source": "audit-revolve-sweep-loft/L04",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "s1",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"c": [0, 0]},
+    "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 10}, {"id": "c2", "type": "circle", "c": "c", "r": 6}],
+    "constraints": []
+  },
+  {
+    "id": "s2",
+    "type": "sketch",
+    "plane": {"ref": "XY", "offset": 30},
+    "points": {"c": [0, 0]},
+    "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 6}, {"id": "c2", "type": "circle", "c": "c", "r": 3}],
+    "constraints": []
+  },
+  {"id": "lf", "type": "loft", "sections": [{"sketch": "s1"}, {"sketch": "s2"}]}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "builds", "features": {"lf": "ok"}, "bodies": {"lf": {"solids": 1, "valid": true}}},
+  {"name": "hollow", "bodies": {"lf": {"volume": 4178.318}}}
+ ]
+}

@@ -1,0 +1,139 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "rib_one_side_thickness",
+ "comment": "1F: one-side thickness puts the 3 mm on the +normal side of the XZ sketch plane (normal -Y): rib spans y -3..0; a second rib on the plane offset -5 (y=+5) with flipThickness spans y 5..8 (a 1 mm slot cut at y 9..10 trims the bracket). Gusset 0.5*26*16*3 = 624 each.",
+ "source": "1F",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    40,
+    20,
+    4
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "b2",
+   "type": "box",
+   "size": [
+    4,
+    20,
+    40
+   ],
+   "position": [
+    -18,
+    0,
+    0
+   ],
+   "operation": "join"
+  },
+  {
+   "id": "rs",
+   "type": "sketch",
+   "plane": "XZ",
+   "points": {
+    "a": [
+     -16,
+     20
+    ],
+    "b": [
+     10,
+     4
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "rib",
+   "type": "rib",
+   "sketch": "rs",
+   "thickness": 3,
+   "thicknessSide": "one"
+  },
+  {
+   "id": "cut",
+   "type": "box",
+   "size": [
+    40,
+    1,
+    40
+   ],
+   "position": [
+    0,
+    9.5,
+    0
+   ],
+   "operation": "cut"
+  },
+  {
+   "id": "rs2",
+   "type": "sketch",
+   "plane": {
+    "ref": "XZ",
+    "offset": -5
+   },
+   "points": {
+    "a": [
+     -16,
+     20
+    ],
+    "b": [
+     10,
+     4
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "rib2",
+   "type": "rib",
+   "sketch": "rs2",
+   "thickness": 3,
+   "thicknessSide": "one",
+   "flipThickness": true
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "solids": 1,
+     "valid": true,
+     "volume": 7024.0,
+     "tol": 0.002
+    }
+   }
+  }
+ ]
+}

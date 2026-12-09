@@ -1,0 +1,223 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "sweep_profile_placement",
+ "comment": "1E: where the profile sits. At the path end (plane y=50 contains the end point) -> the whole path; in the middle of the path (plane x=20 crosses the path inside the circle) -> swept both ways over the whole path; offset in the plane of the start (circle centre 5 mm off the path) -> an offset tube, same volume (Pappus with the offset on the outside of the bend), starts at x=0.",
+ "source": "1E sweep spec",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "pth",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "p0": [
+     0,
+     0
+    ],
+    "p1": [
+     40,
+     0
+    ],
+    "p2": [
+     50,
+     10
+    ],
+    "p3": [
+     50,
+     50
+    ],
+    "ac": [
+     40,
+     10
+    ]
+   },
+   "entities": [
+    {
+     "id": "e1",
+     "type": "line",
+     "p1": "p0",
+     "p2": "p1"
+    },
+    {
+     "id": "e2",
+     "type": "arc",
+     "c": "ac",
+     "p1": "p1",
+     "p2": "p2"
+    },
+    {
+     "id": "e3",
+     "type": "line",
+     "p1": "p2",
+     "p2": "p3"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "pe",
+   "type": "sketch",
+   "plane": {
+    "ref": "XZ",
+    "offset": -50
+   },
+   "points": {
+    "c": [
+     50,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 3
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "pm",
+   "type": "sketch",
+   "plane": {
+    "ref": "YZ",
+    "offset": 20
+   },
+   "points": {
+    "c": [
+     0,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 3
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "po",
+   "type": "sketch",
+   "plane": "YZ",
+   "points": {
+    "c": [
+     -5,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 3
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "atend",
+   "type": "sweep",
+   "sketch": "pe",
+   "profiles": "auto",
+   "path": {
+    "sketch": "pth",
+    "entities": [
+     "e1",
+     "e2",
+     "e3"
+    ]
+   },
+   "operation": "new"
+  },
+  {
+   "id": "mid",
+   "type": "sweep",
+   "sketch": "pm",
+   "profiles": "auto",
+   "path": {
+    "sketch": "pth",
+    "entities": [
+     "e1",
+     "e2",
+     "e3"
+    ]
+   },
+   "operation": "new"
+  },
+  {
+   "id": "offset",
+   "type": "sweep",
+   "sketch": "po",
+   "profiles": "auto",
+   "path": {
+    "sketch": "pth",
+    "entities": [
+     "e1",
+     "e2",
+     "e3"
+    ]
+   },
+   "operation": "new"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "placement",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "atend": {
+     "volume": 2706.079,
+     "solids": 1,
+     "valid": true,
+     "min": [
+      0,
+      -3,
+      -3
+     ],
+     "max": [
+      53,
+      50,
+      3
+     ]
+    },
+    "mid": {
+     "volume": 2706.079,
+     "solids": 1,
+     "valid": true,
+     "min": [
+      0,
+      -3,
+      -3
+     ],
+     "max": [
+      53,
+      50,
+      3
+     ]
+    },
+    "offset": {
+     "solids": 1,
+     "valid": true,
+     "min": [
+      0,
+      -8,
+      -3
+     ]
+    }
+   }
+  }
+ ]
+}

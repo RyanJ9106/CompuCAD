@@ -1,0 +1,35 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pattern_join_merges_bodies",
+ "comment": "Audit pattern t05: a boss joined to 'plate' patterned 5x at 20 mm. Result: ONE body with solids=3 - the separate body plate2 is absorbed and the instance at x=40 (in the gap) floats inside the body. Correct (1H): instances join only the boss's target body; plate2 stays a separate one-solid body (4000 mm3, or 4169.6 if the x=60 instance is allowed to join it); the gap instance is skipped with a warning.",
+ "source": "audit-pattern-mirror-move/t05_join_crossbody",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "plate", "type": "box", "size": [60, 40, 5], "operation": "new"},
+  {"id": "plate2", "type": "box", "size": [20, 40, 5], "position": [60, 0, 0], "operation": "new"},
+  {
+    "id": "skb",
+    "type": "sketch",
+    "plane": {"ref": "XY", "offset": "5"},
+    "points": {"c": [-20, -10]},
+    "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 3}],
+    "constraints": []
+  },
+  {"id": "boss", "type": "extrude", "sketch": "skb", "profiles": "auto", "distance": "6", "operation": "join"},
+  {"id": "pr", "type": "pattern_rect", "features": ["boss"], "dir1": "X", "count1": "5", "spacing1": "20"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "separate_bodies",
+    "features": {"pr": {"status": "warning", "msg~": "Instance 4 had no effect .it does not touch"}},
+    "bodyCount": 2,
+    "bodies": {"plate": {"solids": 1}, "plate2": {"solids": 1}},
+    "anyOf": [{"bodies": {"plate2": {"volume": 4000}}}, {"bodies": {"plate2": {"volume": 4169.646}}}]
+  }
+ ]
+}

@@ -1,0 +1,38 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_fillet_corner_and_circle",
+ "comment": "Baseline (working behaviour, must PASS): three edges meeting at a vertex r3 (t10); circular edge fillet r2 + chamfer of the bottom circle (t7).",
+ "source": "audit-fillet-chamfer/t10_corner, t7_circle",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [20, 20, 20], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {
+    "id": "fl1",
+    "type": "fillet",
+    "edges": {"items": [{"m": [0, -10, 20]}, {"m": [10, 0, 20]}, {"m": [10, -10, 10]}]},
+    "radius": "3"
+  },
+  {
+    "id": "cy_c",
+    "type": "cylinder",
+    "diameter": "20",
+    "height": "10",
+    "position": [50, 0, 0],
+    "direction": [0, 0, 1],
+    "operation": "new"
+  },
+  {"id": "fl1_c", "type": "fillet", "edges": {"items": [{"m": [40, 0, 10], "t": "circle"}]}, "radius": "2"},
+  {"id": "ch1_c", "type": "chamfer", "edges": {"selector": "<Z", "body": "cy_c"}, "distance": "1"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "features": {"*": "ok"},
+    "bodies": {"b1": {"volume": 7888.635, "solids": 1, "valid": true}, "cy_c": {"volume": 3059.698, "solids": 1, "valid": true}}
+  }
+ ]
+}

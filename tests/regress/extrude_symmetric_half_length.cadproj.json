@@ -1,0 +1,127 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "extrude_symmetric_half_length",
+ "comment": "1A: symmetric extent with halfLength: distance is measured per side (5 -> 10 mm total, from z=-5 to z=5); a symmetric taper tapers both halves.",
+ "source": "stage1/1A",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "t": {
+   "expr": "0"
+  }
+ },
+ "features": [
+  {
+   "id": "sk1",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "a": [
+     0,
+     0
+    ],
+    "b": [
+     40,
+     0
+    ],
+    "c": [
+     40,
+     30
+    ],
+    "d": [
+     0,
+     30
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "ex1",
+   "type": "extrude",
+   "sketch": "sk1",
+   "extent": "symmetric",
+   "halfLength": true,
+   "distance": 5,
+   "taper": "t",
+   "operation": "new"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "half_length",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "ex1": {
+     "volume": 12000,
+     "bbox": [
+      40,
+      30,
+      10
+     ],
+     "min": [
+      0,
+      0,
+      -5
+     ]
+    }
+   }
+  },
+  {
+   "name": "half_length_taper",
+   "params": {
+    "t": "10"
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "ex1": {
+     "volume<": 11990,
+     "bbox": [
+      40,
+      30,
+      10
+     ],
+     "min": [
+      0,
+      0,
+      -5
+     ],
+     "solids": 1,
+     "valid": true
+    }
+   }
+  }
+ ]
+}

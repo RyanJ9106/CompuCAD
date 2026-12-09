@@ -1,0 +1,567 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "revolve_to_object",
+ "comment": "2B: Revolve extent To Object (body, face, plane or vertex). Profile x 5..10 on XZ, axis world Z. Vertex / a plane through the axis -> exact angle; a box body in quadrant II -> split, ends on the box face (90 deg the short way, auto direction; flip true forces the long way to the box's other face, 180 deg); a cylinder face -> ends on the curved face; errors for a vertex on the axis, a target never reached, a profile inside the target body, no target. Flip is relative to the automatic (shorter) direction: flip false (what the dialog stores) = auto; a vertex at +90 deg flipped = 270 deg the other way. A 4 x 4 box at radius 8..12 only stops the outer part of the r 5..10 profile -> error (the To object must bound the whole profile), not a notched ring.",
+ "source": "2B revolve/sweep advanced",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "sk",
+   "type": "sketch",
+   "plane": "XZ",
+   "points": {
+    "a": [
+     5,
+     0
+    ],
+    "b": [
+     10,
+     0
+    ],
+    "c": [
+     10,
+     20
+    ],
+    "d": [
+     5,
+     20
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "bx",
+   "type": "box",
+   "size": [
+    15,
+    15,
+    20
+   ],
+   "position": [
+    -7.5,
+    7.5,
+    0
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "cyl",
+   "type": "cylinder",
+   "radius": 4,
+   "height": 20,
+   "position": [
+    0,
+    -9,
+    0
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "v90",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "world": "Z"
+   },
+   "operation": "new",
+   "extent": "to",
+   "toObject": {
+    "kind": "vertex",
+    "p": [
+     0,
+     12,
+     3
+    ]
+   }
+  },
+  {
+   "id": "vneg",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "world": "Z"
+   },
+   "operation": "new",
+   "extent": "to",
+   "toObject": {
+    "kind": "vertex",
+    "p": [
+     0,
+     -12,
+     3
+    ]
+   }
+  },
+  {
+   "id": "pl",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "world": "Z"
+   },
+   "operation": "new",
+   "extent": "to",
+   "toObject": {
+    "kind": "plane",
+    "name": "YZ"
+   }
+  },
+  {
+   "id": "tobox",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "world": "Z"
+   },
+   "operation": "new",
+   "extent": "to",
+   "toObject": {
+    "kind": "body",
+    "body": "bx"
+   }
+  },
+  {
+   "id": "tobox_flip",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "world": "Z"
+   },
+   "operation": "new",
+   "extent": "to",
+   "toObject": {
+    "kind": "body",
+    "body": "bx"
+   },
+   "flip": true
+  },
+  {
+   "id": "tobox_false",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "world": "Z"
+   },
+   "operation": "new",
+   "extent": "to",
+   "toObject": {
+    "kind": "body",
+    "body": "bx"
+   },
+   "flip": false
+  },
+  {
+   "id": "v90_flip",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "world": "Z"
+   },
+   "operation": "new",
+   "extent": "to",
+   "toObject": {
+    "kind": "vertex",
+    "p": [
+     0,
+     12,
+     3
+    ]
+   },
+   "flip": true
+  },
+  {
+   "id": "notch",
+   "type": "box",
+   "size": [
+    4,
+    4,
+    20
+   ],
+   "position": [
+    0,
+    -10,
+    0
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "partial",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "world": "Z"
+   },
+   "operation": "new",
+   "extent": "to",
+   "toObject": {
+    "kind": "body",
+    "body": "notch"
+   }
+  },
+  {
+   "id": "toface",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "world": "Z"
+   },
+   "operation": "new",
+   "extent": "to",
+   "toObject": {
+    "kind": "face",
+    "body": "bx",
+    "p": [
+     -7.5,
+     0,
+     10
+    ],
+    "n": [
+     0,
+     -1,
+     0
+    ],
+    "t": "plane"
+   }
+  },
+  {
+   "id": "tocyl",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "world": "Z"
+   },
+   "operation": "new",
+   "extent": "to",
+   "toObject": {
+    "kind": "face",
+    "body": "cyl",
+    "p": [
+     4,
+     -9,
+     10
+    ],
+    "q": [
+     4,
+     -9,
+     10
+    ],
+    "n": [
+     1,
+     0,
+     0
+    ],
+    "t": "cylinder",
+    "r": 4
+   }
+  },
+  {
+   "id": "onaxis",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "world": "Z"
+   },
+   "operation": "new",
+   "extent": "to",
+   "toObject": {
+    "kind": "vertex",
+    "p": [
+     0,
+     0,
+     5
+    ]
+   }
+  },
+  {
+   "id": "far",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "world": "Z"
+   },
+   "operation": "new",
+   "extent": "to",
+   "toObject": {
+    "kind": "plane",
+    "name": "XY"
+   }
+  },
+  {
+   "id": "notarget",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "world": "Z"
+   },
+   "operation": "new",
+   "extent": "to"
+  },
+  {
+   "id": "sk2",
+   "type": "sketch",
+   "plane": {
+    "ref": "XZ",
+    "offset": -5
+   },
+   "points": {
+    "a": [
+     -12,
+     2
+    ],
+    "b": [
+     -8,
+     2
+    ],
+    "c": [
+     -8,
+     6
+    ],
+    "d": [
+     -12,
+     6
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "inside",
+   "type": "revolve",
+   "sketch": "sk2",
+   "profiles": "auto",
+   "axis": {
+    "world": "Z"
+   },
+   "operation": "new",
+   "extent": "to",
+   "toObject": {
+    "kind": "body",
+    "body": "bx"
+   }
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "to_object",
+   "features": {
+    "sk": "ok",
+    "sk2": "ok",
+    "bx": "ok",
+    "cyl": "ok",
+    "v90": "ok",
+    "vneg": "ok",
+    "pl": "ok",
+    "tobox": "ok",
+    "tobox_flip": "ok",
+    "toface": "ok",
+    "tocyl": "ok",
+    "onaxis": {
+     "status": "error",
+     "msg~": "(?i)on the revolve axis",
+     "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero|object has no"
+    },
+    "far": {
+     "status": "error",
+     "msg~": "(?i)never reaches",
+     "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero|object has no"
+    },
+    "notarget": {
+     "status": "error",
+     "msg~": "(?i)select",
+     "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero|object has no"
+    },
+    "inside": {
+     "status": "error",
+     "msg~": "(?i)inside the target body",
+     "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero|object has no"
+    },
+    "tobox_false": "ok",
+    "v90_flip": "ok",
+    "notch": "ok",
+    "partial": {
+     "status": "error",
+     "msg~": "(?i)only part of the profile",
+     "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero|object has no"
+    }
+   },
+   "bodies": {
+    "v90": {
+     "volume": 1178.097,
+     "min": [
+      0,
+      0,
+      0
+     ],
+     "max": [
+      10,
+      10,
+      20
+     ]
+    },
+    "vneg": {
+     "volume": 1178.097,
+     "min": [
+      0,
+      -10,
+      0
+     ],
+     "max": [
+      10,
+      0,
+      20
+     ]
+    },
+    "pl": {
+     "volume": 1178.097
+    },
+    "tobox": {
+     "volume": 1178.097,
+     "valid": true,
+     "solids": 1,
+     "min": [
+      0,
+      0,
+      0
+     ],
+     "max": [
+      10,
+      10,
+      20
+     ]
+    },
+    "tobox_flip": {
+     "volume": 2356.194,
+     "valid": true,
+     "solids": 1,
+     "min": [
+      -10,
+      -10,
+      0
+     ],
+     "max": [
+      10,
+      0,
+      20
+     ]
+    },
+    "toface": {
+     "volume": 2356.194,
+     "valid": true
+    },
+    "tocyl": {
+     "valid": true,
+     "solids": 1,
+     "volume": 868.651,
+     "min": [
+      0,
+      -9.167,
+      0
+     ],
+     "max": [
+      10,
+      0,
+      20
+     ]
+    },
+    "tobox_false": {
+     "volume": 1178.097,
+     "valid": true,
+     "solids": 1,
+     "min": [
+      0,
+      0,
+      0
+     ],
+     "max": [
+      10,
+      10,
+      20
+     ]
+    },
+    "v90_flip": {
+     "volume": 3534.292,
+     "valid": true,
+     "min": [
+      -10,
+      -10,
+      0
+     ],
+     "max": [
+      10,
+      10,
+      20
+     ]
+    }
+   }
+  }
+ ]
+}

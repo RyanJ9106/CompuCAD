@@ -1,0 +1,156 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "naming_pocket_floor_swallowed",
+ "comment": "1B open issue (Stage 3): press pull D pushes the top down; at D=-3 the 2 mm pocket is swallowed. The later press pull of the pocket floor (tag pk/bottom) used to re-attach silently to the top face 1 mm away; the name shows the floor is gone, so the reference is lost (error).",
+ "source": "stage3/3.0",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "D": {
+   "expr": "-1"
+  }
+ },
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    40,
+    30,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "pk",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    2
+   ],
+   "position": [
+    0,
+    0,
+    8
+   ],
+   "centered": true,
+   "operation": "cut"
+  },
+  {
+   "id": "pp",
+   "type": "press_pull",
+   "faces": {
+    "items": [
+     {
+      "tag": "b1/top",
+      "p": [
+       0.0,
+       -0.0,
+       10.0
+      ],
+      "n": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "t": "plane",
+      "a": 1100.0,
+      "body": "b1",
+      "q": [
+       12.0,
+       0.0,
+       10.0
+      ]
+     }
+    ]
+   },
+   "distance": "D"
+  },
+  {
+   "id": "pf",
+   "type": "press_pull",
+   "faces": {
+    "items": [
+     {
+      "tag": "pk/bottom",
+      "p": [
+       -0.0,
+       0.0,
+       8.0
+      ],
+      "n": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "t": "plane",
+      "a": 100.0,
+      "body": "b1",
+      "q": [
+       2.0,
+       2.0,
+       8.0
+      ]
+     }
+    ]
+   },
+   "distance": 0.5
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "pocket_kept",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 10750,
+     "solids": 1,
+     "valid": true,
+     "bbox": [
+      40,
+      30,
+      9
+     ]
+    }
+   }
+  },
+  {
+   "name": "pocket_swallowed",
+   "params": {
+    "D": -3
+   },
+   "features": {
+    "pp": "ok",
+    "pf": {
+     "status": "error",
+     "msg~": "(?i)reference lost.*removed"
+    }
+   },
+   "bodies": {
+    "b1": {
+     "volume": 8400,
+     "solids": 1,
+     "valid": true,
+     "bbox": [
+      40,
+      30,
+      7
+     ],
+     "faces": 6
+    }
+   }
+  }
+ ]
+}

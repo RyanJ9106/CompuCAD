@@ -1,0 +1,162 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "chamfer_features_pocket_sets",
+ "comment": "3C: chamfer set 1 = the pocket feature pk1 (all 12 rim / wall / floor edges, 1 mm), set 2 (row `features`) = pattern pt1 (only the patterned boss copy, 0.5 mm; the original boss ex1 stays sharp). Volumes checked against a direct OCCT chamfer of exactly those 14 edges; they follow when the pocket width W changes.",
+ "source": "stage3/3C",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "W": {
+   "expr": "16"
+  }
+ },
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    80,
+    40,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "sk1",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": "10"
+   },
+   "points": {
+    "c": [
+     -20,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 5
+    }
+   ],
+   "constraints": [
+    {
+     "type": "fix",
+     "p": "c"
+    },
+    {
+     "type": "radius",
+     "e": "c1",
+     "value": "5"
+    }
+   ]
+  },
+  {
+   "id": "ex1",
+   "type": "extrude",
+   "sketch": "sk1",
+   "profiles": "auto",
+   "extent": "distance",
+   "distance": 6,
+   "operation": "join"
+  },
+  {
+   "id": "pt1",
+   "type": "pattern_rect",
+   "features": [
+    "ex1"
+   ],
+   "dir1": "Y",
+   "count1": 2,
+   "spacing1": 12
+  },
+  {
+   "id": "pk1",
+   "type": "box",
+   "size": [
+    "W",
+    12,
+    4
+   ],
+   "position": [
+    20,
+    0,
+    6
+   ],
+   "centered": true,
+   "operation": "cut",
+   "targets": [
+    "b1"
+   ]
+  },
+  {
+   "id": "ch1",
+   "type": "chamfer",
+   "edges": {
+    "items": []
+   },
+   "features": [
+    "pk1"
+   ],
+   "chamferType": "equal",
+   "distance": "1",
+   "sets": [
+    {
+     "edges": {
+      "items": []
+     },
+     "features": [
+      "pt1"
+     ],
+     "chamferType": "equal",
+     "distance": "0.5"
+    }
+   ]
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "W16",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 32181.406,
+     "faces": 37,
+     "solids": 1,
+     "valid": true
+    }
+   }
+  },
+  {
+   "name": "W30",
+   "params": {
+    "W": 30
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 31509.406,
+     "faces": 37,
+     "solids": 1,
+     "valid": true
+    }
+   }
+  }
+ ]
+}

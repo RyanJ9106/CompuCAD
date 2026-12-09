@@ -1,0 +1,248 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "loft_centerline",
+ "comment": "2C: Centerline guide (Guide Type = Centerline): circle r6 on XY at the origin -> square 8 on a YZ plane at x=40, z=40, guided by a centreline that runs past both sections (line, quarter arc R40, line). The loft follows the arc (bbox x 46, z 44, like a bent tube; the plain loft cuts the corner with less volume) and is trimmed to the sections. Sections given in reverse order work the same; no centerline is an error.",
+ "source": "2C",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "cl",
+   "type": "sketch",
+   "plane": "XZ",
+   "points": {
+    "c": [
+     40,
+     0
+    ],
+    "a": [
+     0,
+     -10
+    ],
+    "b": [
+     50,
+     40
+    ],
+    "a0": [
+     0,
+     0
+    ],
+    "b0": [
+     40,
+     40
+    ]
+   },
+   "entities": [
+    {
+     "id": "a1",
+     "type": "arc",
+     "c": "c",
+     "p1": "b0",
+     "p2": "a0"
+    },
+    {
+     "id": "e1",
+     "type": "line",
+     "p1": "a",
+     "p2": "a0"
+    },
+    {
+     "id": "e2",
+     "type": "line",
+     "p1": "b0",
+     "p2": "b"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "ca",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "c": [
+     0,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 6
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "cb",
+   "type": "sketch",
+   "plane": {
+    "ref": "YZ",
+    "offset": 40
+   },
+   "points": {
+    "a": [
+     -4.0,
+     36.0
+    ],
+    "b": [
+     4.0,
+     36.0
+    ],
+    "c": [
+     4.0,
+     44.0
+    ],
+    "d": [
+     -4.0,
+     44.0
+    ]
+   },
+   "entities": [
+    {
+     "id": "l0",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "lf",
+   "type": "loft",
+   "guide": "centerline",
+   "centerline": {
+    "sketch": "cl"
+   },
+   "sections": [
+    {
+     "sketch": "ca"
+    },
+    {
+     "sketch": "cb"
+    }
+   ]
+  },
+  {
+   "id": "rev",
+   "type": "loft",
+   "guide": "centerline",
+   "centerline": [
+    {
+     "path": {
+      "sketch": "cl"
+     }
+    }
+   ],
+   "sections": [
+    {
+     "sketch": "cb"
+    },
+    {
+     "sketch": "ca"
+    }
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "plain",
+   "type": "loft",
+   "sections": [
+    {
+     "sketch": "ca"
+    },
+    {
+     "sketch": "cb"
+    }
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "nocl",
+   "type": "loft",
+   "guide": "centerline",
+   "sections": [
+    {
+     "sketch": "ca"
+    },
+    {
+     "sketch": "cb"
+    }
+   ]
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "features": {
+    "lf": "ok",
+    "rev": "ok",
+    "plain": "ok",
+    "nocl": {
+     "status": "error",
+     "msg~": "(?i)select the centerline"
+    }
+   },
+   "bodies": {
+    "lf": {
+     "solids": 1,
+     "valid": true,
+     "bbox": [
+      46,
+      12,
+      44
+     ],
+     "bboxTol": 0.1,
+     "min": [
+      -6,
+      -6,
+      0
+     ],
+     "volume>": 5000,
+     "volume<": 6000
+    },
+    "rev": {
+     "solids": 1,
+     "valid": true,
+     "bbox": [
+      46,
+      12,
+      44
+     ],
+     "bboxTol": 0.1,
+     "volume>": 5000,
+     "volume<": 6000
+    },
+    "plain": {
+     "solids": 1,
+     "valid": true,
+     "volume<": 4000
+    }
+   }
+  }
+ ]
+}

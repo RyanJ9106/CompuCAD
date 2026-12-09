@@ -1,0 +1,28 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "face_ref_rebind_press_pull",
+ "comment": "V1 (critical, T3): a press-pull face reference {p,n} recorded at L=40 re-binds to the wrong face after the parameter change L=120 (nearest-centroid matching, no rejection): the x=0 side face is pulled (125x30x10) and the status is ok. Correct: pull the top face (Stage 3) or fail with a 'reference lost' error (F2).",
+ "source": "verify.py V1; audit-extrude/param_face_40 + param_face_120",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"L": {"expr": "40"}},
+ "features": [
+  {"id": "b1", "type": "box", "size": ["L", 30, 10], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {"id": "pp", "type": "press_pull", "faces": {"items": [{"p": [20, 15, 10], "n": [0, 0, 1]}]}, "distance": 5}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "recorded_L40",
+    "features": {"*": "ok"},
+    "bodies": {"b1": {"volume": 18000, "bbox": [40, 30, 15], "solids": 1, "valid": true}}
+  },
+  {
+    "name": "L120_top_face",
+    "params": {"L": 120},
+    "anyOf": [{"features": {"pp": "error"}}, {"features": {"pp": "ok"}, "bodies": {"b1": {"volume": 54000, "bbox": [120, 30, 15]}}}]
+  }
+ ]
+}

@@ -1,0 +1,22 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "shell_drops_extra_lump",
+ "comment": "Audit modify (T2): combine-join two disjoint boxes (one body, 2 solids, 25000 mm3), then shell the top of the big box: the result has 1 solid (7152) and the small box is silently lost (f_shell uses _solids()[0]). Correct (1G/F1): both lumps survive, 7152 + 1000 mm3 in total. Since F1 the combine keeps the disjoint box as its own body (warning), so both survive.",
+ "source": "audit-shell-draft-split t_shell (combine disjoint then shell)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "b2", "type": "box", "size": [10, 10, 10], "position": [60, 0, 0], "centered": true, "operation": "new"},
+  {"id": "c", "type": "combine", "target": "b1", "tools": ["b2"], "operation": "join"},
+  {"id": "s", "type": "shell", "faces": {"items": [{"p": [0, 0, 20], "n": [0, 0, 1]}]}, "thickness": 2}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "shelled", "comment": "F1: a combine-join of disjoint bodies keeps them as separate bodies (warning), so no multi-lump body reaches the shell", "features": {"b1": "ok", "b2": "ok", "c": {"status": "warning", "msg~": "(?i)does not touch"}, "s": "ok"}, "bodyCount": 2},
+  {"name": "lump_kept", "totalVolume": 8152}
+ ]
+}

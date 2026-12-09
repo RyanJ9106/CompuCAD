@@ -1,0 +1,32 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_scale",
+ "comment": "Baseline (working behaviour, must PASS): uniform x2 about the origin (192000), 0.5 about a point, copy keeps the original.",
+ "source": "audit-shell-draft-split t_sc",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "s", "type": "scale", "bodies": ["b1"], "factor": 2},
+  {"id": "b2", "type": "box", "size": [40, 30, 20], "position": [100, 0, 0], "centered": false, "operation": "new"},
+  {"id": "s2", "type": "scale", "bodies": ["b2"], "factor": 0.5, "origin": [100, 0, 0]},
+  {"id": "b3", "type": "box", "size": [10, 10, 10], "position": [0, 100, 0], "centered": false, "operation": "new"},
+  {"id": "s3", "type": "scale", "bodies": ["b3"], "factor": 1.5, "copy": true},
+  {"id": "s0", "type": "scale", "bodies": ["b3"], "factor": 0}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "features": {"s": "ok", "s2": "ok", "s3": "ok", "s0": {"status": "error", "msg~": "(?i)positive"}},
+    "bodies": {
+      "b1": {"volume": 192000, "bbox": [80, 60, 40]},
+      "b2": {"volume": 3000, "min": [100, 0, 0], "max": [120, 15, 10]},
+      "b3": {"volume": 1000},
+      "s3": {"volume": 3375}
+    }
+  }
+ ]
+}

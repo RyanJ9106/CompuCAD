@@ -1,0 +1,159 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "sweep_body_edge_path",
+ "comment": "1E: a body edge as the path and a flat body face as the profile. Box 20x20x10; a r2 circle on the plane x=-10 centred on the start of the bottom front edge (y=-10, z=0) is swept along that edge -> a full r2 cylinder 20 long (new body). Then the box's +Y face swept along a 15 mm line in +Y makes a 20x15x10 block.",
+ "source": "1E sweep spec",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "bx",
+   "type": "box",
+   "size": [
+    20,
+    20,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "prof",
+   "type": "sketch",
+   "plane": {
+    "ref": "YZ",
+    "offset": -10
+   },
+   "points": {
+    "c": [
+     -10,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 2
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "alongedge",
+   "type": "sweep",
+   "sketch": "prof",
+   "profiles": "auto",
+   "path": {
+    "edges": {
+     "items": [
+      {
+       "m": [
+        0,
+        -10,
+        0
+       ],
+       "t": "line"
+      }
+     ]
+    }
+   },
+   "operation": "new"
+  },
+  {
+   "id": "ln",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "a": [
+     0,
+     10
+    ],
+    "b": [
+     0,
+     25
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "fsw",
+   "type": "sweep",
+   "profiles": "none",
+   "faces": {
+    "items": [
+     {
+      "p": [
+       0,
+       10,
+       5
+      ],
+      "n": [
+       0,
+       1,
+       0
+      ]
+     }
+    ]
+   },
+   "path": {
+    "sketch": "ln",
+    "entities": [
+     "l1"
+    ]
+   },
+   "operation": "new"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "edge_and_face",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "alongedge": {
+     "volume": 251.327,
+     "solids": 1,
+     "valid": true,
+     "bbox": [
+      20,
+      4,
+      4
+     ]
+    },
+    "fsw": {
+     "volume": 3000,
+     "solids": 1,
+     "valid": true,
+     "min": [
+      -10,
+      10,
+      0
+     ],
+     "max": [
+      10,
+      25,
+      10
+     ]
+    }
+   }
+  }
+ ]
+}

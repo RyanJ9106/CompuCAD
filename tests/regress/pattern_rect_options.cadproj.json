@@ -1,0 +1,268 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pattern_rect_options",
+ "comment": "1H: rectangular pattern options on a body pattern (new bodies, positions checked): symmetric, extent + flip, any axis spec as direction (edge, vector), two directions, fractional count rounded with a warning.",
+ "source": "1H",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "b",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "p1",
+   "type": "pattern_rect",
+   "bodies": [
+    "b"
+   ],
+   "operation": "new",
+   "dir1": {
+    "world": "X"
+   },
+   "count1": "2",
+   "spacing1": "20",
+   "symmetric1": true
+  },
+  {
+   "id": "p2",
+   "type": "pattern_rect",
+   "bodies": [
+    "b"
+   ],
+   "operation": "new",
+   "dir1": "Y",
+   "count1": "3",
+   "spacing1": "80",
+   "distribution1": "extent",
+   "flip1": true
+  },
+  {
+   "id": "p3",
+   "type": "pattern_rect",
+   "bodies": [
+    "b"
+   ],
+   "operation": "new",
+   "dir1": {
+    "edge": {
+     "m": [
+      5,
+      -5,
+      5
+     ],
+     "t": "line"
+    }
+   },
+   "count1": "2",
+   "spacing1": "30",
+   "symmetric1": true
+  },
+  {
+   "id": "p4",
+   "type": "pattern_rect",
+   "bodies": [
+    "b"
+   ],
+   "operation": "new",
+   "dir1": [
+    1,
+    1,
+    0
+   ],
+   "count1": "2",
+   "spacing1": "100"
+  },
+  {
+   "id": "p5",
+   "type": "pattern_rect",
+   "bodies": [
+    "b"
+   ],
+   "operation": "new",
+   "dir1": "-X",
+   "count1": "1.6",
+   "spacing1": "200",
+   "dir2": "-Y",
+   "count2": "2",
+   "spacing2": "200"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "positions",
+   "features": {
+    "*": "ok",
+    "p5": {
+     "status": "warning",
+     "msg~": "(?i)count 1 1.6 was rounded to 2"
+    }
+   },
+   "bodyCount": 11,
+   "bodies": {
+    "*": {
+     "solids": 1,
+     "volume": 1000
+    },
+    "p1": {
+     "min": [
+      15,
+      -5,
+      0
+     ],
+     "max": [
+      25,
+      5,
+      10
+     ]
+    },
+    "p1.2": {
+     "min": [
+      -25,
+      -5,
+      0
+     ],
+     "max": [
+      -15,
+      5,
+      10
+     ]
+    },
+    "p2": {
+     "min": [
+      -5,
+      -45,
+      0
+     ],
+     "max": [
+      5,
+      -35,
+      10
+     ]
+    },
+    "p2.2": {
+     "min": [
+      -5,
+      -85,
+      0
+     ],
+     "max": [
+      5,
+      -75,
+      10
+     ]
+    },
+    "p3": {
+     "bbox": [
+      10,
+      10,
+      10
+     ],
+     "min": [
+      -5,
+      -5,
+      null
+     ]
+    },
+    "p3.2": {
+     "bbox": [
+      10,
+      10,
+      10
+     ],
+     "min": [
+      -5,
+      -5,
+      null
+     ]
+    },
+    "p4": {
+     "min": [
+      65.711,
+      65.711,
+      0
+     ],
+     "max": [
+      75.711,
+      75.711,
+      10
+     ]
+    },
+    "p5": {
+     "min": [
+      -5,
+      -205,
+      0
+     ]
+    },
+    "p5.2": {
+     "min": [
+      -205,
+      -5,
+      0
+     ]
+    },
+    "p5.3": {
+     "min": [
+      -205,
+      -205,
+      0
+     ]
+    }
+   },
+   "anyOf": [
+    {
+     "bodies": {
+      "p3": {
+       "min": [
+        null,
+        null,
+        30
+       ]
+      },
+      "p3.2": {
+       "min": [
+        null,
+        null,
+        -30
+       ]
+      }
+     }
+    },
+    {
+     "bodies": {
+      "p3": {
+       "min": [
+        null,
+        null,
+        -30
+       ]
+      },
+      "p3.2": {
+       "min": [
+        null,
+        null,
+        30
+       ]
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

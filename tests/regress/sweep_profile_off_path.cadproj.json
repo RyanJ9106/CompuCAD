@@ -1,0 +1,43 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "sweep_profile_off_path",
+ "comment": "Audit sweep S05 (critical): profile on plane x=20, not touching the path. Status ok, but the result is garbage (crossing tubes, folded shell; BOPAlgo_ArgumentAnalyzer faulty). Correct (1E): the path is moved so it starts at the profile centre (standard/Onshape: the body starts at the profile) - a valid, non-self-intersecting sweep. 2B: the move is reported as a warning naming the distance.",
+ "source": "audit-revolve-sweep-loft/S05",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "pth",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"p0": [0, 0], "p1": [40, 0], "p2": [50, 10], "p3": [50, 50], "ac": [40, 10]},
+    "entities": [
+      {"id": "e1", "type": "line", "p1": "p0", "p2": "p1"},
+      {"id": "e2", "type": "arc", "c": "ac", "p1": "p1", "p2": "p2"},
+      {"id": "e3", "type": "line", "p1": "p2", "p2": "p3"}
+    ],
+    "constraints": []
+  },
+  {
+    "id": "prof",
+    "type": "sketch",
+    "plane": {"ref": "YZ", "offset": 20},
+    "points": {"c": [30, 10]},
+    "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 3}],
+    "constraints": []
+  },
+  {"id": "sw", "type": "sweep", "sketch": "prof", "path": {"sketch": "pth", "entities": ["e1", "e2", "e3"]}}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "valid_sweep",
+    "features": {"sw": {"status": "warning", "msg~": "not on the path.*moved 37.4 mm"}},
+    "bodyCount": 1,
+    "bodies": {"sw": {"solids": 1, "valid": true, "selfInter": false, "volume": 2706.079, "min": [20, 27, 7], "max": [73, 80, 13]}}
+  }
+ ]
+}

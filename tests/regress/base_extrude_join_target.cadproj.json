@@ -1,0 +1,63 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_extrude_join_target",
+ "comment": "Baseline (working behaviour, must PASS): join with explicit targets only fuses with that body (audit join_bridge_target).",
+ "source": "audit-extrude/join_bridge_target",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk1",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"a": [0, 0], "b": [40, 0], "c": [40, 30], "d": [0, 30]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {"id": "ex1", "type": "extrude", "sketch": "sk1", "distance": "10", "operation": "new"},
+  {
+    "id": "sk3",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"sa": [50, 0], "sb": [90, 0], "sc": [90, 30], "sd": [50, 30]},
+    "entities": [
+      {"id": "sl0", "type": "line", "p1": "sa", "p2": "sb"},
+      {"id": "sl1", "type": "line", "p1": "sb", "p2": "sc"},
+      {"id": "sl2", "type": "line", "p1": "sc", "p2": "sd"},
+      {"id": "sl3", "type": "line", "p1": "sd", "p2": "sa"}
+    ],
+    "constraints": []
+  },
+  {"id": "ex3", "type": "extrude", "sketch": "sk3", "distance": "10", "operation": "new"},
+  {
+    "id": "sk2",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"qa": [35, 10], "qb": [55, 10], "qc": [55, 20], "qd": [35, 20]},
+    "entities": [
+      {"id": "ql0", "type": "line", "p1": "qa", "p2": "qb"},
+      {"id": "ql1", "type": "line", "p1": "qb", "p2": "qc"},
+      {"id": "ql2", "type": "line", "p1": "qc", "p2": "qd"},
+      {"id": "ql3", "type": "line", "p1": "qd", "p2": "qa"}
+    ],
+    "constraints": []
+  },
+  {"id": "ex2", "type": "extrude", "sketch": "sk2", "distance": "5", "operation": "join", "targets": ["ex1"]}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "features": {"*": "ok"},
+    "bodyCount": 2,
+    "bodies": {"ex1": {"volume": 12750.0, "solids": 1}, "ex3": {"volume": 12000, "solids": 1}}
+  }
+ ]
+}

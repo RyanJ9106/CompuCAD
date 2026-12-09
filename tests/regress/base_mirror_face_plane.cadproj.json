@@ -1,0 +1,28 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_mirror_face_plane",
+ "comment": "Baseline (working behaviour, must PASS): mirror a body across the planar end face x=30 with join (t08: 2 x 12169.6).",
+ "source": "audit-pattern-mirror-move/t08_mirror_face",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "plate", "type": "box", "size": [60, 40, 5], "operation": "new"},
+  {
+    "id": "skb",
+    "type": "sketch",
+    "plane": {"ref": "XY", "offset": "5"},
+    "points": {"c": [-20, -10]},
+    "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 3}],
+    "constraints": []
+  },
+  {"id": "boss", "type": "extrude", "sketch": "skb", "profiles": "auto", "distance": "6", "operation": "join"},
+  {"id": "m", "type": "mirror", "bodies": ["plate"], "plane": {"ref": "face", "point": [30, 0, 2.5], "normal": [1, 0, 0]}}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"*": "ok"}, "bodyCount": 1, "bodies": {"plate": {"volume": 24339.292, "bbox": [120, 40, 11], "solids": 1}}}
+ ]
+}

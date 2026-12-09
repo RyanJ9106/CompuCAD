@@ -1,0 +1,32 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "extrude_symmetric_taper_ignored",
+ "comment": "Audit extrude sym_taper: extent symmetric with taper 10 deg gives a straight prism (12000 mm3) - the taper is silently dropped (model.py passes 0). Correct (1A): both halves tapered, volume < 12000, total height 10 (symmetric distance = full length).",
+ "source": "audit-extrude/sym_taper",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk1",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"a": [0, 0], "b": [40, 0], "c": [40, 30], "d": [0, 30]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {"id": "ex1", "type": "extrude", "sketch": "sk1", "extent": "symmetric", "distance": 10, "taper": 10, "operation": "new"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "height", "features": {"ex1": "ok"}, "bodies": {"ex1": {"solids": 1, "valid": true, "bbox": [null, null, 10]}}},
+  {"name": "tapered", "bodies": {"ex1": {"volume<": 11990}}}
+ ]
+}

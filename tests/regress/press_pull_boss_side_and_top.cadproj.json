@@ -1,0 +1,98 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "press_pull_boss_side_and_top",
+ "comment": "1B: offset face on a boss side (cylinder, R5 -> R7) and its top together: one true offset, +2 grows radius and height.",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    40,
+    30,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "bs",
+   "type": "cylinder",
+   "diameter": 10,
+   "height": 5,
+   "position": [
+    0,
+    0,
+    10
+   ],
+   "operation": "join"
+  },
+  {
+   "id": "pp",
+   "type": "press_pull",
+   "faces": {
+    "items": [
+     {
+      "p": [
+       0,
+       0,
+       12.5
+      ],
+      "q": [
+       5,
+       0,
+       12.5
+      ],
+      "n": [
+       1,
+       0,
+       0
+      ]
+     },
+     {
+      "p": [
+       0,
+       0,
+       15
+      ],
+      "n": [
+       0,
+       0,
+       1
+      ]
+     }
+    ]
+   },
+   "distance": 2
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 13077.566,
+     "bbox": [
+      40,
+      30,
+      17
+     ],
+     "faces": 8,
+     "valid": true
+    }
+   }
+  }
+ ]
+}

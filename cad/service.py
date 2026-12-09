@@ -1,0 +1,557 @@
+"""High-level operations shared by the web server and the CLI."""
+from __future__ import annotations
+
+import functools
+import json
+import math
+import os
+import tempfile
+import threading
+import time
+from collections import OrderedDict
+from pathlib import Path
+
+import cadquery as cq
+import numpy as np
+from OCP.BRep import BRep_Tool
+from OCP.BRepMesh import BRepMesh_IncrementalMesh
+from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED
+from OCP.TopExp import TopExp
+from OCP.TopLoc import TopLoc_Location
+from OCP.TopoDS import TopoDS
+from OCP.TopTools import TopTools_IndexedMapOfShape
+
+from .model import MATERIALS, body_stats, rebuild
+from .sketchgeo import Plane, compute_regions
+from .solver import check_constraints, solve_sketch
+from .core import naming
+from .tessellate import b64, mesh_face_simple, mesh_shape, triangulation_arrays
+from .params import resolve_parameters
+
+ROOT = Path(__file__).resolve().parent.parent
+PROJECTS = ROOT / "projects"
+EXPORTS = ROOT / "exports"
+
+_MESH_CACHE: "OrderedDict[str, dict]" = OrderedDict()
+_REGION_CACHE: "OrderedDict[str, list]" = OrderedDict()
+
+# OCCT / CadQuery (and pyparsing used by CadQuery selectors) are not thread-safe, and the
+# web server handles requests on a thread pool: serialise all geometry work.
+GEOM_LOCK = threading.RLock()
+
+
+def locked(fn):
+    @functools.wraps(fn)
+    def wrapper(*a, **k):
+        with GEOM_LOCK:
+            return fn(*a, **k)
+    return wrapper
+
+
+DEFAULT_COLORS = ["#8fa9c4", "#c49a6c", "#7fb38f", "#b884b8", "#c4c06c", "#6cbcc4", "#c47a7a", "#9a9a9a"]
+
+
+def new_project(name="Untitled"):
+    return {
+        "format": "cadproj", "version": 1, "name": name, "units": "mm",
+        "material": "PLA",
+        "parameters": {},
+        "features": [],
+        "bodies": {},
+        "rollback": None,
+    }
+
+
+def load_project(path) -> dict:
+    with open(path, "r", encoding="utf-8") as fh:
+        data = json.load(fh)
+    for k, v in new_project().items():
+        data.setdefault(k, v)
+    return data
+
+
+def save_project(path, project):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        json.dump(project, fh, indent=1)
+    os.replace(tmp, path)
+
+
+def _mesh_for(body):
+    key = body["key"]
+    if key in _MESH_CACHE:
+        _MESH_CACHE.move_to_end(key)
+        return _MESH_CACHE[key]
+    m = mesh_shape(body["shape"], tags=naming.primary_tags(body))
+    _MESH_CACHE[key] = m
+    if len(_MESH_CACHE) > 200:
+        _MESH_CACHE.popitem(last=False)
+    return m
+
+
+def _region_payload(regions):
+    out = []
+    for r in regions:
+        try:
+            m = mesh_face_simple(r["face"], max(r["face"].BoundingBox().DiagonalLength / 300, 0.01))
+        except Exception:  # noqa: BLE001
+            m = None
+        out.append({"sample": r["sample"], "area": r["area"], "centroid": r["centroid"], "depth": r["depth"], "mesh": m})
+    return out
+
+
+_SKETCH_PAYLOAD: "OrderedDict[int, tuple]" = OrderedDict()  # id(sketch state) -> (sketch state, payload)
+
+
+def _sketch_payload_cached(sk):
+    """`_sketch_payload` memoised per sketch state object. A sketch whose feature hash is unchanged comes
+    out of the rebuild cache as the very same dict, so its regions are not re-tessellated on every
+    rebuild (that was ~5-45 ms per payload on sketch-heavy parts). The entry keeps the state alive, so
+    its id cannot be reused by another object while cached."""
+    k = id(sk)
+    hit = _SKETCH_PAYLOAD.get(k)
+    if hit is not None and hit[0] is sk:
+        _SKETCH_PAYLOAD.move_to_end(k)
+        return hit[1]
+    out = _sketch_payload(sk)
+    _SKETCH_PAYLOAD[k] = (sk, out)
+    while len(_SKETCH_PAYLOAD) > 200:
+        _SKETCH_PAYLOAD.popitem(last=False)
+    return out
+
+
+def _sketch_payload(sk):
+    solved = sk["solved"]
+    return {
+        "plane": sk["plane"].to_dict(),
+        "points": solved.get("points"),
+        "entities": solved.get("entities"),
+        "ok": solved.get("ok"), "error": solved.get("error"), "dof": solved.get("dof"),
+        "pointConstrained": solved.get("pointConstrained", {}),
+        "entityConstrained": solved.get("entityConstrained", {}),
+        "conflicts": solved.get("conflicts", []),
+        "regions": _region_payload(sk["regions"]),
+        # Stage 4D: re-projected positions of linked projected / intersect entities (sketcher applies them on entry)
+        "linked": sk.get("linked"),
+    }
+
+
+_STATS: "OrderedDict" = OrderedDict()  # body key -> stats (volume/COM/validity are slow on big bodies)
+
+# --------------------------------------------------------------------------- timing log (2I)
+# Every build_payload() reports where its time went (`payload["timing"]`, milliseconds) and appends it to
+# TIMINGS, a ring of the last few hundred calls; `timing_summary()` gives p50/p95/max over them, split into
+# preview and plain rebuilds. Set FORGE_TIMING_LOG=<file> to also append one JSON line per call to a file.
+TIMINGS: "list[dict]" = []
+_TIMINGS_MAX = 500
+
+
+class _Timer:
+    def __init__(self):
+        self.t0 = self.t = time.perf_counter()
+        self.parts: dict = {}
+
+    def lap(self, name):
+        now = time.perf_counter()
+        self.parts[name] = self.parts.get(name, 0.0) + (now - self.t) * 1000.0
+        self.t = now
+
+    def done(self, **extra) -> dict:
+        out = {k: round(v, 1) for k, v in self.parts.items()}
+        out["total"] = round((time.perf_counter() - self.t0) * 1000.0, 1)
+        rec = {**out, **{k: v for k, v in extra.items() if v is not None}}
+        TIMINGS.append(rec)
+        del TIMINGS[:-_TIMINGS_MAX]
+        log = os.environ.get("FORGE_TIMING_LOG")
+        if log:
+            try:
+                with open(log, "a", encoding="utf-8") as fh:
+                    fh.write(json.dumps({"t": round(time.time(), 3), **rec}) + "\n")
+            except OSError:
+                pass
+        return out
+
+
+def _pct(vals, q):
+    vals = sorted(vals)
+    if not vals:
+        return None
+    k = min(len(vals) - 1, max(0, int(math.ceil(q / 100.0 * len(vals))) - 1))
+    return round(vals[k], 1)
+
+
+def timing_summary(records=None) -> dict:
+    """p50 / p95 / max of `total` over the timing log (or `records`), for previews and plain rebuilds."""
+    recs = TIMINGS if records is None else records
+    out = {}
+    for kind, sel in (("preview", [r for r in recs if r.get("preview")]), ("rebuild", [r for r in recs if not r.get("preview")])):
+        tot = [r["total"] for r in sel]
+        out[kind] = {"n": len(tot), "p50": _pct(tot, 50), "p95": _pct(tot, 95), "max": max(tot) if tot else None}
+    return out
+
+
+@locked
+def build_payload(project: dict, have=None, upto=None, preview=None) -> dict:
+    """Rebuild and package everything the viewer needs. `upto` limits the displayed (pickable) state.
+    `preview=<feature id>` adds `payload["preview"]` for a feature being edited in a dialog (see
+    `_preview_payload`); when `upto` excludes that feature, its real status is still reported."""
+    have = set(have or [])
+    tm = _Timer()
+    state, statuses, values, perrs = rebuild(project, upto=upto)
+    tm.lap("rebuild")
+    pv = None
+    if preview:
+        try:
+            pv = _preview_payload(project, preview, statuses, have, tm)
+        except Exception as exc:  # noqa: BLE001  (a preview problem must never break the rebuild)
+            pv = {"id": preview, "error": f"{exc.__class__.__name__}: {exc}"}
+        tm.lap("preview")
+    density = MATERIALS.get(project.get("material", "PLA"), 1.24)
+    appearance = project.get("bodies", {})
+    bodies = []
+    for i, b in enumerate(state.bodies):
+        ap = appearance.get(b["id"], {})
+        entry = {
+            "id": b["id"], "name": ap.get("name", b["name"]),
+            "color": ap.get("color", DEFAULT_COLORS[i % len(DEFAULT_COLORS)]),
+            "visible": ap.get("visible", True), "key": b["key"],
+        }
+        skey = (b["key"], density)
+        if skey in _STATS:
+            _STATS.move_to_end(skey)
+            entry["stats"] = _STATS[skey]
+        elif preview:
+            # a dialog preview (often one step of a handle drag): volume / area / COM are not shown while a
+            # dialog is open, so skip them (~20-90 ms per changed body); the rebuild after OK / Cancel fills them in
+            entry["stats"] = None
+            entry["statsDeferred"] = True
+        else:
+            try:
+                entry["stats"] = body_stats(b["shape"], density)
+                _STATS[skey] = entry["stats"]
+                if len(_STATS) > 500:
+                    _STATS.popitem(last=False)
+            except Exception as exc:  # noqa: BLE001
+                entry["stats"] = {"error": str(exc)}
+            tm.lap("stats")
+        if b["key"] not in have:
+            entry["mesh"] = _mesh_for(b)
+            tm.lap("mesh")
+        else:
+            entry["mesh"] = None
+        bodies.append(entry)
+    sketches = {}
+    for fid, sk in state.sketches.items():
+        try:
+            sketches[fid] = _sketch_payload_cached(sk)
+        except Exception as exc:  # noqa: BLE001
+            sketches[fid] = {"error": str(exc)}
+    planes, axes, points = _construction_payload(state)
+    tm.lap("sketches")
+    out = {
+        "params": values, "paramErrors": perrs, "features": statuses,
+        "bodies": bodies, "sketches": sketches, "planes": planes, "axes": axes, "points": points,
+        "materials": MATERIALS,
+    }
+    if preview:
+        out["preview"] = pv
+    out["timing"] = tm.done(preview=preview)
+    return out
+
+
+# --------------------------------------------------------------------------- construction geometry (2H)
+def _construction_payload(state):
+    """planes {fid: {origin, xDir, yDir, normal, center?, size?}}, axes {fid: {origin, dir, a?, b?}},
+    points {fid: [x, y, z]}. center / size = the drawn rectangle and a / b = the drawn segment, sized to the
+    reference geometry (cad/features/construct.py)."""
+    disp = getattr(state, "cdisplay", {}) or {}
+    planes = {fid: {**pl.to_dict(), **disp.get(fid, {})} for fid, pl in state.planes.items()}
+    axes = {fid: {"origin": [o.x, o.y, o.z], "dir": [d.x, d.y, d.z], **disp.get(fid, {})}
+            for fid, (o, d) in state.axes.items()}
+    points = {fid: [float(x) for x in p] for fid, p in (getattr(state, "points", {}) or {}).items()}
+    return planes, axes, points
+
+
+# --------------------------------------------------------------------------- feature preview
+_TOOL_MESH: "OrderedDict[int, tuple]" = OrderedDict()  # id(tool shape) -> (shape, mesh); shape kept so ids stay unique
+
+
+def _triangles(shape, tol, ang):
+    """(float32 positions (n, 3), uint32 indices) of `shape`'s triangulation: what cq's Shape.tessellate
+    returns, without its per-vertex Vector objects and shape-map iteration (3-5x faster on preview tools)."""
+    w = shape.wrapped
+    BRepMesh_IncrementalMesh(w, tol, False, ang, True)
+    fmap = TopTools_IndexedMapOfShape()
+    TopExp.MapShapes_s(w, TopAbs_FACE, fmap)
+    pos, idx, off = [], [], 0
+    for i in range(1, fmap.Extent() + 1):
+        face = TopoDS.Face_s(fmap.FindKey(i))
+        loc = TopLoc_Location()
+        tri = BRep_Tool.Triangulation_s(face, loc)
+        if tri is None:
+            continue
+        nb = tri.NbNodes()
+        pts, t = triangulation_arrays(tri, loc)
+        if face.Orientation() == TopAbs_REVERSED:
+            t = t[:, [0, 2, 1]]
+        pos.append(pts)
+        idx.append(t + off)
+        off += nb
+    P = np.concatenate(pos).astype(np.float32) if pos else np.zeros((0, 3), np.float32)
+    I = np.concatenate(idx).astype(np.uint32).reshape(-1) if idx else np.zeros(0, np.uint32)
+    return P, I
+
+
+def _mesh_only(shape) -> dict:
+    """Triangles only (no face/edge descriptors): preview geometry the viewer never picks."""
+    for k, (shp, m) in _TOOL_MESH.items():
+        if shp is shape:
+            _TOOL_MESH.move_to_end(k)
+            return m
+    bb = shape.BoundingBox()
+    tol = min(max(bb.DiagonalLength / 600.0, 0.01), 0.5)
+    pos, idx = _triangles(shape, tol, 0.3)
+    m = {"pos": b64(pos), "idx": b64(idx)}
+    _TOOL_MESH[id(shape)] = (shape, m)
+    while len(_TOOL_MESH) > 20:
+        _TOOL_MESH.popitem(last=False)
+    return m
+
+
+def _preview_payload(project: dict, fid: str, statuses: list, have: set, tm=None) -> dict | None:
+    """Preview of feature `fid` (the one open in a dialog).
+
+    The displayed (pickable) bodies are whatever `upto` produced. While a selection field is active the
+    client excludes the edited feature, so picks land on the geometry *before* it ('before' mode); the
+    result is then only shown here, as non-pickable preview meshes. Rebuilds just before and just after
+    the feature (both normally cached) and returns:
+      mode      'before' (displayed bodies exclude the feature) | 'after' (they already include it)
+      status    the feature's real status; in 'before' mode it is also patched into `statuses`
+                (which would otherwise say 'rolledback'), so the timeline and dialog show it
+      op        the tool body's operation (new/join/cut/intersect), or None for modify features
+                (fillet, shell, ...) that have no tool body
+      tool      mesh-only triangles {pos, idx} of the tool body (extrude, revolve, hole, ...), or None
+      handles   (optional) the tool entry's JSON `handles` frame for the dialog's drag handles (revolve)
+      bodies    'before' mode: result bodies the feature created or changed, [{id, name, color, key,
+                mesh|None}]: key = "pv:<body key>", mesh = triangles only ({pos, idx}, None when the client
+                already has that key). Sent for modify features
+                and cut/intersect; for new/join the tool body already shows the added material.
+      modified  'before' mode: ids of displayed bodies the feature changes or consumes (drawn ghosted)
+    """
+    feats = project.get("features", [])
+    i = next((k for k, f in enumerate(feats) if f.get("id") == fid), None)
+    if i is None:
+        return None
+    empty = {"id": fid, "mode": "after", "op": None, "tool": None, "bodies": [], "modified": []}
+    rb = project.get("rollback")
+    if rb is not None and rb <= i:
+        return {**empty, "status": "rolledback"}
+    before, _s, _v, _e = rebuild(project, upto=i)
+    after, st_after, _v, _e = rebuild(project, upto=i + 1)
+    if tm:
+        tm.lap("pv_rebuild")
+    fst = dict(st_after[i])
+    mode = "before" if statuses[i].get("status") == "rolledback" else "after"
+    if mode == "before":
+        statuses[i] = fst
+    tool = after.tools.get(fid) if fst.get("status") in ("ok", "warning") else None
+    op = tool.get("op") if tool else None
+    tmesh = None
+    if tool is not None and tool.get("shape") is not None:
+        try:
+            tmesh = _mesh_only(tool["shape"])
+        except Exception:  # noqa: BLE001  (no tool mesh is better than no preview)
+            tmesh = None
+        if tm:
+            tm.lap("pv_tool")
+    out = {**empty, "mode": mode, "status": fst.get("status"), "op": op, "tool": tmesh}
+    if tool is not None and tool.get("handles"):
+        out["handles"] = tool["handles"]  # JSON frame for the dialog's drag handles (e.g. revolve axis + ref)
+    if mode != "before" or fst.get("status") not in ("ok", "warning"):
+        return out
+    before_keys = {b["key"] for b in before.bodies}
+    after_by_id = {b["id"]: b for b in after.bodies}
+    out["modified"] = [b["id"] for b in before.bodies
+                       if b["id"] not in after_by_id or after_by_id[b["id"]]["key"] != b["key"]]
+    if tmesh is not None and op in ("new", "join"):
+        out["modified"] = []  # the original stays as it is; the tool shows what is added
+        return out
+    appearance = project.get("bodies", {})
+    for k, b in enumerate(after.bodies):
+        if b["key"] in before_keys:
+            continue
+        ap = appearance.get(b["id"], {})
+        # triangles only (3-5x cheaper than the pickable mesh with face / edge descriptors): preview bodies are
+        # never picked. Own key namespace, so the client never shows this mesh as a real (pickable) body.
+        pkey = "pv:" + b["key"]
+        out["bodies"].append({"id": b["id"], "name": ap.get("name", b["name"]),
+                              "color": ap.get("color", DEFAULT_COLORS[k % len(DEFAULT_COLORS)]), "key": pkey,
+                              "mesh": None if pkey in have else _mesh_only(b["shape"])})
+    if tm:
+        tm.lap("pv_bodies")
+    return out
+
+
+@locked
+def interference_payload(project: dict) -> dict:
+    from .model import interference
+    state, _st, _v, _e = rebuild(project)
+    names = {b["id"]: (project.get("bodies", {}).get(b["id"], {}).get("name") or b["name"]) for b in state.bodies}
+    res = interference(state)
+    for r in res:
+        r["aName"], r["bName"] = names.get(r["a"]), names.get(r["b"])
+    return {"pairs": res, "bodies": len(state.bodies)}
+
+
+_REGION_MS: dict = {}  # sketch id -> how long its last region (profile) computation took
+
+
+@locked
+def solve_payload(feature: dict, parameters: dict, plane: dict | None, drag=None, check=None) -> dict:
+    """Solve a sketch for the sketcher (/api/solve): solver result + regions (profiles).
+
+    During a drag the regions are only computed when they were cheap last time (< 20 ms for this sketch);
+    otherwise `regions` is [] with `regionsDeferred: true` and the release solve (no drag) brings them back.
+    check: constraint ids to test before keeping them -> `check: {id: ok|redundant|conflict}` (solver.check_constraints)."""
+    values, _ = resolve_parameters(parameters or {})
+    if check:
+        return {"check": check_constraints(feature, values, list(check))}
+    res = solve_sketch(feature, values, drag=drag)
+    if plane and res.get("points") is not None:
+        sid = feature.get("id")
+        if drag and _REGION_MS.get(sid, 0.0) > 20.0:
+            res["regions"] = []
+            res["regionsDeferred"] = True
+            return res
+        t0 = time.perf_counter()
+        try:
+            pl = Plane.from_dict(plane)
+            regions = compute_regions({"points": res["points"], "entities": res["entities"]}, pl)
+            res["regions"] = _region_payload(regions)
+        except Exception as exc:  # noqa: BLE001
+            res["regions"] = []
+            res["regionError"] = str(exc)
+        if len(_REGION_MS) > 64:
+            _REGION_MS.clear()
+        _REGION_MS[sid] = (time.perf_counter() - t0) * 1000
+    return res
+
+
+@locked
+def sketch_project_payload(project: dict, sketch_id: str, sources: list) -> dict:
+    """Stage 4D (sketcher Project / Intersect): 2D curves of `sources` (link refs, see features/sketch_link.py)
+    on sketch `sketch_id`'s plane, resolved against the model *before* that sketch."""
+    from .core.refs import _sketch_plane_from_feature
+    from .core.state import Ctx, FeatureError
+    from .features.sketch_link import project_sources
+    feats = project.get("features", [])
+    idx = next((i for i, f in enumerate(feats) if f.get("id") == sketch_id), None)
+    if idx is None:
+        raise ValueError(f"Sketch '{sketch_id}' not found")
+    state, _st, values, _e = rebuild(project, upto=idx)
+    try:
+        plane = _sketch_plane_from_feature(state, Ctx(values), feats[idx])
+    except FeatureError as exc:
+        return {"error": str(exc), "results": []}
+    return {"plane": plane.to_dict(), "results": project_sources(state, Ctx(values), plane, sources or [])}
+
+
+@locked
+def export_bodies(project: dict, fmt: str, out_path, body_ids=None, tolerance=0.01, angular=0.1, separate=False):
+    """Export bodies to STL / STEP / 3MF / BREP. Returns list of written paths."""
+    state, statuses, _, _ = rebuild(project)
+    appearance = project.get("bodies", {})
+    bodies = [b for b in state.bodies
+              if (body_ids is None and appearance.get(b["id"], {}).get("visible", True))
+              or (body_ids is not None and (b["id"] in body_ids or b["name"] in body_ids))]
+    if not bodies:
+        raise ValueError("No bodies to export")
+    fmt = fmt.lower().lstrip(".")
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    written = []
+    groups = [[b] for b in bodies] if separate else [bodies]
+    for g in groups:
+        p = out_path
+        if separate:
+            name = appearance.get(g[0]["id"], {}).get("name", g[0]["name"])
+            p = out_path.with_name(f"{out_path.stem}_{name}{out_path.suffix}")
+        shape = g[0]["shape"] if len(g) == 1 else cq.Compound.makeCompound([b["shape"] for b in g])
+        if fmt == "stl":
+            cq.exporters.export(shape, str(p), exportType="STL", tolerance=tolerance, angularTolerance=angular)
+        elif fmt in ("step", "stp"):
+            cq.exporters.export(shape, str(p), exportType="STEP")
+        elif fmt == "3mf":
+            cq.exporters.export(shape, str(p), exportType="3MF", tolerance=tolerance, angularTolerance=angular)
+        elif fmt == "brep":
+            shape.exportBrep(str(p))
+        else:
+            raise ValueError(f"Unsupported format {fmt}")
+        written.append(str(p))
+    return written
+
+
+# ------------------------------------------------------------------ 3D printing (cad/printing.py)
+
+@locked
+def print_layout(project: dict) -> dict:
+    from . import printing
+    state, _st, _v, _e = rebuild(project)
+    return printing.layout(project, state)
+
+
+@locked
+def print_orient(project: dict, mode: str, bodies=None, normal=None, axis=None, angle=90.0) -> dict:
+    """New print rotations {id: rot[9]} for `bodies` (default: every visible body). mode auto | flat (normal, one body) |
+    rotate (axis X/Y/Z, angle, about the print axes) | reset."""
+    from . import printing
+    import numpy as np
+    state, _st, _v, _e = rebuild(project)
+    pr = printing.printer_of(project)
+    sel = printing._bodies(project, state, bodies)
+    if not sel:
+        raise ValueError("No visible bodies")
+    out, info = {}, {}
+    for b in sel:
+        R = printing.rot_of(project, b["id"])
+        if mode == "auto":
+            R, m = printing.auto_orient(b["shape"], pr)
+            info[b["id"]] = m
+        elif mode == "flat":
+            if normal is None:
+                raise ValueError("Pick a face to lay flat")
+            R = printing.lay_flat(b["shape"], normal, pr)
+        elif mode == "rotate":
+            R = printing.rot_axis(str(axis or "Z").upper(), float(angle)) @ R
+        elif mode == "reset":
+            R = np.eye(3)
+        else:
+            raise ValueError(f"Unknown orient mode {mode}")
+        out[b["id"]] = printing.clean_rot(R)
+    return {"rot": out, "info": info}
+
+
+@locked
+def print_check(project: dict, bodies=None) -> dict:
+    from . import printing
+    state, _st, _v, _e = rebuild(project)
+    return printing.check(project, state, bodies)
+
+
+@locked
+def print_3mf(project: dict, out_path, bodies=None) -> dict:
+    from . import printing
+    state, _st, _v, _e = rebuild(project)
+    path, lay = printing.print_3mf(project, state, out_path, bodies)
+    return {"path": path, "layout": lay}
+
+
+def list_projects():
+    PROJECTS.mkdir(exist_ok=True)
+    out = []
+    for p in sorted(PROJECTS.glob("**/*.cadproj.json")):
+        out.append({"path": str(p.relative_to(ROOT)).replace("\\", "/"), "name": p.name[:-len(".cadproj.json")],
+                    "mtime": p.stat().st_mtime})
+    return out

@@ -1,0 +1,61 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_sweep_paths",
+ "comment": "Baseline (working behaviour, must PASS): circle r3 along line+arc+line (2706.1), the same path listed out of order, and an annulus profile (1503.4).",
+ "source": "audit-revolve-sweep-loft/S01, S02, S08",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "pth",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"p0": [0, 0], "p1": [40, 0], "p2": [50, 10], "p3": [50, 50], "ac": [40, 10]},
+    "entities": [
+      {"id": "e1", "type": "line", "p1": "p0", "p2": "p1"},
+      {"id": "e2", "type": "arc", "c": "ac", "p1": "p1", "p2": "p2"},
+      {"id": "e3", "type": "line", "p1": "p2", "p2": "p3"}
+    ],
+    "constraints": []
+  },
+  {
+    "id": "prof",
+    "type": "sketch",
+    "plane": "YZ",
+    "points": {"c": [0, 0]},
+    "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 3}],
+    "constraints": []
+  },
+  {"id": "sw", "type": "sweep", "sketch": "prof", "profiles": "auto", "path": {"sketch": "pth", "entities": ["e1", "e2", "e3"]}},
+  {"id": "sw_unordered", "type": "sweep", "sketch": "prof", "path": {"sketch": "pth", "entities": ["e3", "e1", "e2"]}},
+  {
+    "id": "prof2",
+    "type": "sketch",
+    "plane": "YZ",
+    "points": {"c": [0, 0]},
+    "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 3}, {"id": "c2", "type": "circle", "c": "c", "r": 2}],
+    "constraints": []
+  },
+  {
+    "id": "sw_hollow",
+    "type": "sweep",
+    "sketch": "prof2",
+    "profiles": "auto",
+    "path": {"sketch": "pth", "entities": ["e1", "e2", "e3"]}
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "features": {"*": "ok"},
+    "bodies": {
+      "sw": {"volume": 2706.079, "solids": 1, "valid": true},
+      "sw_unordered": {"volume": 2706.079, "solids": 1},
+      "sw_hollow": {"volume": 1503.377, "solids": 1, "valid": true}
+    }
+  }
+ ]
+}

@@ -1,0 +1,196 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "fillet_features_boss_live",
+ "comment": "3C: a fillet set that selects a feature (features: [ex1], 'select feature') fillets the sharp edges of every face that feature made: the boss top circle and the circle where it meets the plate. b2 is the same part filleted with the '%CIRCLE' selector; the feature selection follows the boss when R and the plate height change (both edges, nothing else).",
+ "source": "stage3/3C",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "R": {
+   "expr": "8"
+  },
+  "T": {
+   "expr": "10"
+  }
+ },
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    60,
+    40,
+    "T"
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "sk1",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": "T"
+   },
+   "points": {
+    "c": [
+     0,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 8
+    }
+   ],
+   "constraints": [
+    {
+     "type": "coincident",
+     "a": "c",
+     "b": "O"
+    },
+    {
+     "type": "radius",
+     "e": "c1",
+     "value": "R"
+    }
+   ]
+  },
+  {
+   "id": "ex1",
+   "type": "extrude",
+   "sketch": "sk1",
+   "profiles": "auto",
+   "extent": "distance",
+   "distance": 8,
+   "operation": "join"
+  },
+  {
+   "id": "b2",
+   "type": "box",
+   "size": [
+    60,
+    40,
+    "T"
+   ],
+   "position": [
+    0,
+    100,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "cy2",
+   "type": "cylinder",
+   "radius": "R",
+   "height": 8,
+   "position": [
+    0,
+    100,
+    "T"
+   ],
+   "operation": "join",
+   "targets": [
+    "b2"
+   ]
+  },
+  {
+   "id": "fl1",
+   "type": "fillet",
+   "edges": {
+    "items": []
+   },
+   "features": [
+    "ex1"
+   ],
+   "radius": "1.5"
+  },
+  {
+   "id": "fl2",
+   "type": "fillet",
+   "edges": {
+    "selector": "%CIRCLE",
+    "body": "b2"
+   },
+   "radius": "1.5"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "R8_T10",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 25610.528,
+     "faces": 10,
+     "solids": 1,
+     "valid": true
+    },
+    "b2": {
+     "volume": 25610.528,
+     "faces": 10,
+     "valid": true
+    }
+   }
+  },
+  {
+   "name": "R12_T6",
+   "params": {
+    "R": 12,
+    "T": 6
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 18021.148,
+     "faces": 10,
+     "valid": true
+    },
+    "b2": {
+     "volume": 18021.148,
+     "faces": 10,
+     "valid": true
+    }
+   }
+  },
+  {
+   "name": "R4_T20",
+   "params": {
+    "R": 4,
+    "T": 20
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 48404.157,
+     "faces": 10,
+     "valid": true
+    },
+    "b2": {
+     "volume": 48404.157,
+     "faces": 10,
+     "valid": true
+    }
+   }
+  }
+ ]
+}

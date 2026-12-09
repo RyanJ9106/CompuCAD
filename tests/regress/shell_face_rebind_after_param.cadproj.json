@@ -1,0 +1,24 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "shell_face_rebind_after_param",
+ "comment": "Audit modify (T3): box height h; shell item TOP recorded at h=20. At h=60 the FRONT face is removed instead (its centroid is now closer). Correct: error (F2) or shell the top (Stage 3): 72000 - 36*26*58 = 17712 mm3.",
+ "source": "audit-shell-draft-split t_misc (param change)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"h": {"expr": "20"}},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, "h"], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "s", "type": "shell", "faces": {"items": [{"p": [0, 0, 20], "n": [0, 0, 1]}]}, "thickness": 2}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "recorded_h20", "features": {"*": "ok"}, "bodies": {"b1": {"volume": 7152, "solids": 1, "valid": true}}},
+  {
+    "name": "h60_top_face",
+    "params": {"h": 60},
+    "anyOf": [{"features": {"s": "error"}}, {"features": {"s": "ok"}, "bodies": {"b1": {"volume": 17712}}}]
+  }
+ ]
+}

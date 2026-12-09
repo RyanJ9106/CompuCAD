@@ -1,0 +1,94 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "coil_type_errors",
+ "comment": "2E: coil type / taper errors are clean.",
+ "source": "stage2/2E",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "c1",
+   "type": "coil",
+   "diameter": 20,
+   "section": 2,
+   "shape": "circle",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "direction": [
+    0,
+    0,
+    1
+   ],
+   "operation": "new",
+   "coilType": "banana"
+  },
+  {
+   "id": "c2",
+   "type": "coil",
+   "diameter": 20,
+   "section": 2,
+   "shape": "circle",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "direction": [
+    0,
+    0,
+    1
+   ],
+   "operation": "new",
+   "coilType": "revHeight",
+   "turns": 4,
+   "height": 20,
+   "angle": -60
+  },
+  {
+   "id": "c3",
+   "type": "coil",
+   "diameter": 20,
+   "section": 2,
+   "shape": "circle",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "direction": [
+    0,
+    0,
+    1
+   ],
+   "operation": "new",
+   "coilType": "spiral",
+   "turns": 3,
+   "pitch": 1
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "features": {
+    "c1": {
+     "status": "error",
+     "msg~": "(?i)coil type"
+    },
+    "c2": {
+     "status": "error",
+     "msg~": "(?i)axis|angle"
+    },
+    "c3": {
+     "status": "error",
+     "msg~": "(?i)pitch"
+    }
+   }
+  }
+ ]
+}

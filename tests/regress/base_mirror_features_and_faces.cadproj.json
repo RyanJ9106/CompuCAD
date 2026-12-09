@@ -1,0 +1,28 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_mirror_features_and_faces",
+ "comment": "Baseline (working behaviour, must PASS): mirror of a boss feature across YZ (t07: 12339) and of a body across its own end face (t08: 2x).",
+ "source": "audit-pattern-mirror-move/t07_mirror",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "plate", "type": "box", "size": [60, 40, 5], "operation": "new"},
+  {
+    "id": "skb",
+    "type": "sketch",
+    "plane": {"ref": "XY", "offset": "5"},
+    "points": {"c": [-20, -10]},
+    "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 3}],
+    "constraints": []
+  },
+  {"id": "boss", "type": "extrude", "sketch": "skb", "profiles": "auto", "distance": "6", "operation": "join"},
+  {"id": "m1", "type": "mirror", "features": ["boss"], "plane": "YZ"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"*": "ok"}, "bodies": {"plate": {"volume": 12339.292, "solids": 1, "valid": true}}}
+ ]
+}

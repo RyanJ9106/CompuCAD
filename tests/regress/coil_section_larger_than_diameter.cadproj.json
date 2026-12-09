@@ -1,0 +1,18 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "coil_section_larger_than_diameter",
+ "comment": "Audit coil: section 4 > coil diameter 3 gives a self-crossing coil that is accepted (status ok). Correct (1D): validate section < diameter.",
+ "source": "audit-hole-thread (coil section 4 > diameter 3)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "co", "type": "coil", "diameter": 3, "section": 4, "pitch": 6, "turns": 3, "operation": "new"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "errors", "features": {"co": "error"}}
+ ]
+}

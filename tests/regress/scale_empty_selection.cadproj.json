@@ -1,0 +1,24 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "scale_empty_selection",
+ "comment": "Audit modify (T1): scale with no bodies silently scales only the LAST body. Correct (1G/1H): error 'Select bodies'.",
+ "source": "audit-shell-draft-split t_sc",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "c1", "type": "cylinder", "diameter": 20, "height": 30, "position": [50, 0, 0]},
+  {"id": "s", "type": "scale", "factor": 2}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "errors",
+    "features": {"s": "error"},
+    "bodies": {"b1": {"volume": 24000}, "c1": {"volume": 9424.778}}
+  }
+ ]
+}

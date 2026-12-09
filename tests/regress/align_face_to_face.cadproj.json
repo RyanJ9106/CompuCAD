@@ -1,0 +1,232 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "align_face_to_face",
+ "comment": "2G: Align command. Face to face mates the bottom face of the small box onto the top face of the big one (normals opposed, centroids together); edge to edge lines the edges up; flip reverses; no direction on one side only warns about flip.",
+ "source": "2G",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "a",
+   "type": "box",
+   "size": [
+    40,
+    20,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "b",
+   "type": "box",
+   "size": [
+    6,
+    6,
+    4
+   ],
+   "position": [
+    100,
+    0,
+    20
+   ],
+   "direction": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "id": "al",
+   "type": "align",
+   "bodies": [
+    "b"
+   ],
+   "from": {
+    "kind": "face",
+    "face": {
+     "p": [
+      100,
+      0,
+      20
+     ],
+     "n": [
+      0,
+      0,
+      -1
+     ],
+     "body": "b"
+    }
+   },
+   "to": {
+    "kind": "face",
+    "face": {
+     "p": [
+      0,
+      0,
+      10
+     ],
+     "n": [
+      0,
+      0,
+      1
+     ],
+     "body": "a"
+    }
+   }
+  },
+  {
+   "id": "c",
+   "type": "box",
+   "size": [
+    20,
+    2,
+    2
+   ],
+   "position": [
+    0,
+    100,
+    0
+   ]
+  },
+  {
+   "id": "al2",
+   "type": "align",
+   "bodies": [
+    "c"
+   ],
+   "from": {
+    "kind": "edge",
+    "edge": {
+     "m": [
+      0,
+      99,
+      0
+     ],
+     "t": "line",
+     "body": "c"
+    }
+   },
+   "to": {
+    "kind": "edge",
+    "edge": {
+     "m": [
+      -20,
+      -10,
+      5
+     ],
+     "t": "line",
+     "body": "a"
+    }
+   }
+  },
+  {
+   "id": "d",
+   "type": "box",
+   "size": [
+    2,
+    2,
+    2
+   ],
+   "position": [
+    0,
+    -100,
+    0
+   ]
+  },
+  {
+   "id": "al3",
+   "type": "align",
+   "bodies": [
+    "d"
+   ],
+   "flip": true,
+   "from": {
+    "kind": "vertex",
+    "p": [
+     -1,
+     -101,
+     0
+    ],
+    "body": "d",
+    "n": [
+     [
+      -1,
+      0,
+      0
+     ],
+     [
+      0,
+      -1,
+      0
+     ],
+     [
+      0,
+      0,
+      -1
+     ]
+    ]
+   },
+   "to": {
+    "kind": "origin"
+   }
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "align",
+   "features": {
+    "al3": {
+     "status": "warning",
+     "msg~": "Flip"
+    },
+    "*": "ok"
+   },
+   "bodies": {
+    "b": {
+     "min": [
+      -3,
+      -3,
+      10
+     ],
+     "max": [
+      3,
+      3,
+      14
+     ]
+    },
+    "c": {
+     "min": [
+      -22,
+      -10,
+      -5
+     ],
+     "max": [
+      -20,
+      -8,
+      15
+     ]
+    },
+    "d": {
+     "min": [
+      0,
+      0,
+      0
+     ],
+     "max": [
+      2,
+      2,
+      2
+     ]
+    }
+   }
+  }
+ ]
+}

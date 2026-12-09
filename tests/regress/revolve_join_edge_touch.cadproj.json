@@ -1,0 +1,40 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "revolve_join_edge_touch",
+ "comment": "Audit revolve R10 (T2): revolve about a box edge, joined to a box it only touches along a line -> body 'bx' has solids=2. Correct (F1): one solid per body (separate bodies plus a warning).",
+ "source": "audit-revolve-sweep-loft/R10",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [20, 20, 20], "position": [0, 0, 0]},
+  {
+    "id": "sk",
+    "type": "sketch",
+    "plane": "XZ",
+    "points": {"a": [10, 0], "b": [15, 0], "c": [15, 5], "d": [10, 5]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {
+    "id": "rv",
+    "type": "revolve",
+    "sketch": "sk",
+    "axis": {"edge": {"m": [10, -10, 10], "t": "line"}},
+    "angle": 90,
+    "operation": "join"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "builds", "features": {"*": "ok", "rv": {"status": "warning", "msg~": "(?i)touches"}}},
+  {"name": "one_solid_per_body", "bodyCount": 2, "bodies": {"*": {"solids": 1}}}
+ ]
+}

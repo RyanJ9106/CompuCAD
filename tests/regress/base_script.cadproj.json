@@ -1,0 +1,22 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_script",
+ "comment": "Baseline (working behaviour, must PASS): CadQuery script feature: hexagon prism with filleted vertical edges, driven by parameter n.",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"n": {"expr": "6"}},
+ "features": [
+  {
+    "id": "sc",
+    "type": "script",
+    "code": "result = cq.Workplane('XY').polygon(P['n'], 20).extrude(8).edges('|Z').fillet(1)",
+    "operation": "new"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"*": "ok"}, "bodies": {"sc": {"volume": 2075.881, "bbox": [19.691, 17.321, 8.0], "solids": 1, "valid": true}}}
+ ]
+}

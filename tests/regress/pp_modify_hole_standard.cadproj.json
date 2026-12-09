@@ -1,0 +1,108 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pp_modify_hole_standard",
+ "comment": "3A: Modify on the wall of an ISO clearance hole (M3, 3.4) changes the diameter offset (FDM allowance) so the standard size is kept: -0.2 mm -> diameterOffset 0.4 (3.8).",
+ "source": "stage3/3A",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    40,
+    30,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "h1",
+   "type": "hole",
+   "placement": "face",
+   "face": {
+    "ref": "face",
+    "point": [
+     0,
+     0,
+     10
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "points3d": [
+    [
+     0,
+     0,
+     10
+    ]
+   ],
+   "depth": 5,
+   "standard": {
+    "size": "M3",
+    "fit": "clearance"
+   }
+  },
+  {
+   "id": "pp",
+   "type": "press_pull",
+   "faces": {
+    "items": [
+     {
+      "p": [
+       1.7,
+       0,
+       7.5
+      ],
+      "n": [
+       -1,
+       0,
+       0
+      ]
+     }
+    ]
+   },
+   "distance": -0.2,
+   "offsetType": "modify"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "modify",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 11943.294,
+     "bbox": [
+      40.0,
+      30.0,
+      10.0
+     ],
+     "min": [
+      -20.0,
+      -15.0,
+      0.0
+     ],
+     "solids": 1,
+     "valid": true
+    }
+   },
+   "comment": "equals editing the feature: h1 diameter (offset) 3.4 → 3.8 mm"
+  }
+ ]
+}

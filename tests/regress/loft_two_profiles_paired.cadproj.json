@@ -1,0 +1,239 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "loft_two_profiles_paired",
+ "comment": "1F: sections with two profiles each loft profile-by-profile, paired by position (the second sketch draws them in the opposite order): two bodies, each a 10x10 -> 14x6 loft (prismatoid volume 1893.3).",
+ "source": "1F",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "s1",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "aa": [
+     -20,
+     -5
+    ],
+    "ab": [
+     -10,
+     -5
+    ],
+    "ac": [
+     -10,
+     5
+    ],
+    "ad": [
+     -20,
+     5
+    ],
+    "ba": [
+     10,
+     -5
+    ],
+    "bb": [
+     20,
+     -5
+    ],
+    "bc": [
+     20,
+     5
+    ],
+    "bd": [
+     10,
+     5
+    ]
+   },
+   "entities": [
+    {
+     "id": "al0",
+     "type": "line",
+     "p1": "aa",
+     "p2": "ab"
+    },
+    {
+     "id": "al1",
+     "type": "line",
+     "p1": "ab",
+     "p2": "ac"
+    },
+    {
+     "id": "al2",
+     "type": "line",
+     "p1": "ac",
+     "p2": "ad"
+    },
+    {
+     "id": "al3",
+     "type": "line",
+     "p1": "ad",
+     "p2": "aa"
+    },
+    {
+     "id": "bl0",
+     "type": "line",
+     "p1": "ba",
+     "p2": "bb"
+    },
+    {
+     "id": "bl1",
+     "type": "line",
+     "p1": "bb",
+     "p2": "bc"
+    },
+    {
+     "id": "bl2",
+     "type": "line",
+     "p1": "bc",
+     "p2": "bd"
+    },
+    {
+     "id": "bl3",
+     "type": "line",
+     "p1": "bd",
+     "p2": "ba"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "s2",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": 20
+   },
+   "points": {
+    "ca": [
+     8,
+     -3
+    ],
+    "cb": [
+     22,
+     -3
+    ],
+    "cc": [
+     22,
+     3
+    ],
+    "cd": [
+     8,
+     3
+    ],
+    "da": [
+     -22,
+     -3
+    ],
+    "db": [
+     -8,
+     -3
+    ],
+    "dc": [
+     -8,
+     3
+    ],
+    "dd": [
+     -22,
+     3
+    ]
+   },
+   "entities": [
+    {
+     "id": "cl0",
+     "type": "line",
+     "p1": "ca",
+     "p2": "cb"
+    },
+    {
+     "id": "cl1",
+     "type": "line",
+     "p1": "cb",
+     "p2": "cc"
+    },
+    {
+     "id": "cl2",
+     "type": "line",
+     "p1": "cc",
+     "p2": "cd"
+    },
+    {
+     "id": "cl3",
+     "type": "line",
+     "p1": "cd",
+     "p2": "ca"
+    },
+    {
+     "id": "dl0",
+     "type": "line",
+     "p1": "da",
+     "p2": "db"
+    },
+    {
+     "id": "dl1",
+     "type": "line",
+     "p1": "db",
+     "p2": "dc"
+    },
+    {
+     "id": "dl2",
+     "type": "line",
+     "p1": "dc",
+     "p2": "dd"
+    },
+    {
+     "id": "dl3",
+     "type": "line",
+     "p1": "dd",
+     "p2": "da"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "lf",
+   "type": "loft",
+   "sections": [
+    {
+     "sketch": "s1"
+    },
+    {
+     "sketch": "s2"
+    }
+   ]
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "features": {
+    "*": "ok"
+   },
+   "bodyCount": 2,
+   "bodies": {
+    "lf": {
+     "solids": 1,
+     "valid": true,
+     "bbox": [
+      14,
+      10,
+      20
+     ],
+     "volume": 1893.3333333333335
+    },
+    "lf.2": {
+     "solids": 1,
+     "valid": true,
+     "bbox": [
+      14,
+      10,
+      20
+     ],
+     "volume": 1893.3333333333335
+    }
+   }
+  }
+ ]
+}

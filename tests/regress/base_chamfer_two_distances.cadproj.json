@@ -1,0 +1,25 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_chamfer_two_distances",
+ "comment": "Baseline (working behaviour, must PASS): two-distance chamfer d1=1, d2=4 on two edges (t3): removes 2 * 0.5*1*4 * length.",
+ "source": "audit-fillet-chamfer/t3_chamfer2",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {
+    "id": "ch1",
+    "type": "chamfer",
+    "edges": {"items": [{"m": [0, -15, 10], "t": "line"}, {"m": [20, 0, 10], "t": "line"}]},
+    "distance": "1",
+    "distance2": "4"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"*": "ok"}, "bodies": {"b1": {"volume": 11865.333, "solids": 1, "valid": true, "volume<": 12000}}}
+ ]
+}

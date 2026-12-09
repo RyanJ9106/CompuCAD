@@ -1,0 +1,39 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_extrude_cut_through_all",
+ "comment": "Baseline (working behaviour, must PASS): circle cut 'all' through a plate, both sides.",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"a": [0, 0], "b": [40, 0], "c": [40, 30], "d": [0, 30]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {"id": "ex", "type": "extrude", "sketch": "sk", "distance": 10, "operation": "new"},
+  {
+    "id": "sk2",
+    "type": "sketch",
+    "plane": {"ref": "XY", "offset": 5},
+    "points": {"c": [20, 15]},
+    "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 5}],
+    "constraints": []
+  },
+  {"id": "cut", "type": "extrude", "sketch": "sk2", "extent": "all", "bothSides": true, "operation": "cut"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"*": "ok"}, "bodies": {"ex": {"volume": 11214.602, "faces": 7, "solids": 1, "valid": true}}}
+ ]
+}

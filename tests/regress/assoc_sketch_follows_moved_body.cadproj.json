@@ -1,0 +1,328 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "assoc_sketch_follows_moved_body",
+ "comment": "3D: a sketch on the top face (tag b1/top + picked area a) follows the body when an earlier Move translates (X) or rotates it (A, about Y; B, about Z = the face's own normal, recovered from the recorded boundary edge xe); a resize that changes the face's area (W) keeps the sketch at its model coordinates (sketch origin = projected model origin). Without following, the boss would land off the body (join error / separate body).",
+ "source": "stage3/3D",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "X": {
+   "expr": "0"
+  },
+  "A": {
+   "expr": "0"
+  },
+  "B": {
+   "expr": "0"
+  },
+  "W": {
+   "expr": "60"
+  }
+ },
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    "W",
+    40,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "mv",
+   "type": "move",
+   "bodies": [
+    "b1"
+   ],
+   "moveType": "free",
+   "translate": [
+    "X",
+    0,
+    0
+   ],
+   "angles": [
+    0,
+    "A",
+    "B"
+   ],
+   "pivot": "point",
+   "pivotPoint": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "sk",
+   "type": "sketch",
+   "plane": {
+    "ref": "face",
+    "tag": "b1/top",
+    "point": [
+     0,
+     0,
+     10
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "a": 2400,
+    "body": "b1",
+    "q": [
+     10,
+     5,
+     10
+    ],
+    "per": 200,
+    "xe": {
+     "ft": [
+      "b1/top",
+      "b1/right"
+     ],
+     "m": [
+      30,
+      0,
+      10
+     ],
+     "len": 40,
+     "d": [
+      0,
+      1,
+      0
+     ]
+    }
+   },
+   "points": {
+    "c": [
+     22,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 5
+    }
+   ],
+   "constraints": [
+    {
+     "type": "fix",
+     "p": "c"
+    },
+    {
+     "type": "radius",
+     "e": "c1",
+     "value": 5
+    }
+   ]
+  },
+  {
+   "id": "boss",
+   "type": "extrude",
+   "sketch": "sk",
+   "profiles": "auto",
+   "extent": "distance",
+   "distance": 5,
+   "operation": "join"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "recorded",
+   "features": {
+    "*": "ok",
+    "mv": [
+     "ok",
+     "warning"
+    ]
+   },
+   "sketches": {
+    "sk": {
+     "dof": 0
+    }
+   },
+   "bodyCount": 1,
+   "bodies": {
+    "b1": {
+     "volume": 24392.699,
+     "valid": true,
+     "solids": 1,
+     "bbox": [
+      60,
+      40,
+      15
+     ],
+     "min": [
+      -30,
+      -20,
+      0
+     ]
+    }
+   }
+  },
+  {
+   "name": "moved_X100",
+   "params": {
+    "X": "100"
+   },
+   "features": {
+    "*": "ok",
+    "mv": [
+     "ok",
+     "warning"
+    ]
+   },
+   "bodyCount": 1,
+   "bodies": {
+    "b1": {
+     "volume": 24392.699,
+     "bbox": [
+      60,
+      40,
+      15
+     ],
+     "min": [
+      70,
+      -20,
+      0
+     ],
+     "max": [
+      130,
+      20,
+      15
+     ]
+    }
+   }
+  },
+  {
+   "name": "rotated_A90",
+   "params": {
+    "A": "90"
+   },
+   "features": {
+    "*": "ok",
+    "mv": [
+     "ok",
+     "warning"
+    ]
+   },
+   "bodyCount": 1,
+   "bodies": {
+    "b1": {
+     "volume": 24392.699,
+     "bbox": [
+      15,
+      40,
+      60
+     ],
+     "min": [
+      0,
+      -20,
+      -30
+     ]
+    }
+   }
+  },
+  {
+   "name": "rotated_A17_B30",
+   "params": {
+    "A": "17",
+    "B": "30"
+   },
+   "features": {
+    "*": "ok",
+    "mv": [
+     "ok",
+     "warning"
+    ]
+   },
+   "bodyCount": 1,
+   "bodies": {
+    "b1": {
+     "volume": 24392.699,
+     "valid": true,
+     "solids": 1,
+     "min": [
+      -34.846,
+      -31.665,
+      -8.771
+     ],
+     "max": [
+      37.378,
+      33.127,
+      18.334
+     ],
+     "bboxTol": 0.002
+    }
+   }
+  },
+  {
+   "name": "turned_B90_about_face_normal",
+   "params": {
+    "B": "90"
+   },
+   "features": {
+    "*": "ok",
+    "mv": [
+     "ok",
+     "warning"
+    ]
+   },
+   "bodyCount": 1,
+   "bodies": {
+    "b1": {
+     "volume": 24392.699,
+     "bbox": [
+      40,
+      60,
+      15
+     ],
+     "min": [
+      -20,
+      -30,
+      0
+     ]
+    }
+   }
+  },
+  {
+   "name": "resized_W100_model_coords",
+   "params": {
+    "W": "100"
+   },
+   "features": {
+    "*": "ok",
+    "mv": [
+     "ok",
+     "warning"
+    ]
+   },
+   "bodyCount": 1,
+   "bodies": {
+    "b1": {
+     "volume": 40392.699,
+     "bbox": [
+      100,
+      40,
+      15
+     ]
+    }
+   }
+  }
+ ]
+}

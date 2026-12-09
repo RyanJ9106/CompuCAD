@@ -1,0 +1,144 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_legacy_new_features",
+ "comment": "Golden snapshot (statuses, volumes, sizes) of tests/new_features.cadproj.json. Update deliberately when a fix changes these values on purpose; any other change is a regression.",
+ "source": "tests/new_features.cadproj.json",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"w": {"expr": "40"}},
+ "features": [
+  {"id": "b1", "type": "box", "size": ["w", "30", "10"], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "fl1", "type": "fillet", "edges": {"selector": "|Z"}, "radius": "3"},
+  {
+    "id": "ex_face",
+    "type": "extrude",
+    "faces": {"items": [{"p": [20, 0, 5], "n": [1, 0, 0]}]},
+    "extent": "distance",
+    "distance": "5",
+    "operation": "join"
+  },
+  {"id": "pp1", "type": "press_pull", "faces": {"items": [{"p": [0, 0, 10], "n": [0, 0, 1]}]}, "distance": "4"},
+  {
+    "id": "ho1",
+    "type": "hole",
+    "placement": "face",
+    "face": {"ref": "face", "point": [0, 0, 14], "normal": [0, 0, 1]},
+    "points3d": [[-10, 0, 14], [10, 0, 14]],
+    "standard": {"size": "M4", "fit": "clearance"},
+    "holeType": "counterbore",
+    "extent": "all"
+  },
+  {"id": "pp2", "type": "press_pull", "faces": {"items": [{"p": [-10, 2.25, 7], "n": [0, -1, 0]}]}, "distance": "-0.5"},
+  {
+    "id": "tx1",
+    "type": "text",
+    "plane": {"ref": "XY", "offset": "14"},
+    "text": "FORGE",
+    "size": "6",
+    "depth": "0.6",
+    "position": ["0", "8"],
+    "operation": "cut"
+  },
+  {
+    "id": "co1",
+    "type": "coil",
+    "diameter": "12",
+    "pitch": "4",
+    "turns": "4",
+    "section": "1.5",
+    "position": ["40", "0", "0"],
+    "operation": "new"
+  },
+  {"id": "pl1", "type": "plane", "mode": "midplane", "base": "XY", "base2": {"ref": "XY", "offset": "14"}},
+  {"id": "ax1", "type": "axis", "mode": "points", "p1": [0, 0, 0], "p2": [0, 0, 1]},
+  {"id": "b2", "type": "cylinder", "diameter": "10", "height": "20", "position": ["-40", "0", "0"], "operation": "new"},
+  {"id": "sc1", "type": "scale", "bodies": ["b2"], "factor": "1.5", "origin": ["-40", "0", "0"]},
+  {"id": "sp1", "type": "split_body", "bodies": ["b2"], "plane": {"ref": "XY", "offset": "10"}},
+  {"id": "b3", "type": "box", "size": ["10", "10", "10"], "position": ["0", "-40", "0"], "operation": "new"},
+  {
+    "id": "ho2",
+    "type": "hole",
+    "placement": "face",
+    "face": {"ref": "face", "point": [0, -40, 10], "normal": [0, 0, 1]},
+    "points3d": [[0, -40, 10]],
+    "diameter": "4",
+    "extent": "all"
+  },
+  {"id": "df1", "type": "delete_face", "faces": {"items": [{"p": [0, -40, 5], "n": [0, 0, 0]}]}},
+  {
+    "id": "dr1",
+    "type": "draft",
+    "faces": {"items": [{"p": [5, -40, 5], "n": [1, 0, 0]}, {"p": [-5, -40, 5], "n": [-1, 0, 0]}]},
+    "plane": "XY",
+    "angle": "5"
+  },
+  {
+    "id": "fl_floor",
+    "type": "box",
+    "size": ["20", "20", "2"],
+    "position": ["-70", "-10", "0"],
+    "centered": false,
+    "operation": "new"
+  },
+  {
+    "id": "fl_wall",
+    "type": "box",
+    "size": ["2", "20", "20"],
+    "position": ["-70", "-10", "0"],
+    "centered": false,
+    "operation": "join"
+  },
+  {
+    "id": "sk_rib",
+    "type": "sketch",
+    "plane": "XZ",
+    "points": {"a": [-68, 14], "b": [-56, 2]},
+    "entities": [{"id": "l1", "type": "line", "p1": "a", "p2": "b"}],
+    "constraints": []
+  },
+  {"id": "rib1", "type": "rib", "sketch": "sk_rib", "thickness": "2"},
+  {"id": "pp3", "type": "press_pull", "faces": {"items": [{"p": [2.336305, -0.300473, 14], "n": [0, 0, 1]}]}, "distance": "3"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "golden",
+    "features": {
+      "b1": "ok",
+      "fl1": "ok",
+      "ex_face": "ok",
+      "pp1": "ok",
+      "ho1": "ok",
+      "pp2": "ok",
+      "tx1": "ok",
+      "co1": "ok",
+      "pl1": "ok",
+      "ax1": "ok",
+      "b2": "ok",
+      "sc1": "ok",
+      "sp1": "ok",
+      "b3": "ok",
+      "ho2": "ok",
+      "df1": "ok",
+      "dr1": "ok",
+      "fl_floor": "ok",
+      "fl_wall": "ok",
+      "sk_rib": "ok",
+      "rib1": "ok",
+      "pp3": "ok"
+    },
+    "bodyCount": 6,
+    "bodies": {
+      "b1": {"volume": 21038.486, "bbox": [45.0, 30.0, 17.0], "solids": 1, "valid": true},
+      "co1": {"volume": 266.479, "bbox": [13.5, 13.5, 17.5], "solids": 1, "valid": true},
+      "b2": {"volume": 3534.292, "bbox": [15.0, 15.0, 20.0], "solids": 1, "valid": true},
+      "sp1": {"volume": 1767.146, "bbox": [15.0, 15.0, 10.0], "solids": 1, "valid": true},
+      "b3": {"volume": 912.511, "bbox": [10.0, 10.0, 10.0], "solids": 1, "valid": true},
+      "fl_floor": {"volume": 1664.0, "bbox": [20.0, 20.0, 20.0], "solids": 1, "valid": true}
+    },
+    "sketches": {"sk_rib": {"dof": 4, "regions": 0}}
+  }
+ ]
+}

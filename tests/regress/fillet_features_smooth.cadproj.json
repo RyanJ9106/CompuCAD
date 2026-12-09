@@ -1,0 +1,164 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "fillet_features_smooth",
+ "comment": "3C: after f0 fillets every edge of bosses ex1 / ex2, selecting ex1 again has no sharp edge left: c1 errors with a clear message; c2 (set 1 = the plate's vertical edges, set 2 = feature ex2) chamfers set 1 and warns about set 2.",
+ "source": "stage3/3C",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    80,
+    40,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "sk1",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": "10"
+   },
+   "points": {
+    "c": [
+     -20,
+     0
+    ],
+    "d": [
+     20,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 6
+    },
+    {
+     "id": "c2",
+     "type": "circle",
+     "c": "d",
+     "r": 6
+    }
+   ],
+   "constraints": [
+    {
+     "type": "fix",
+     "p": "c"
+    },
+    {
+     "type": "fix",
+     "p": "d"
+    },
+    {
+     "type": "radius",
+     "e": "c1",
+     "value": "6"
+    },
+    {
+     "type": "radius",
+     "e": "c2",
+     "value": "6"
+    }
+   ]
+  },
+  {
+   "id": "ex1",
+   "type": "extrude",
+   "sketch": "sk1",
+   "profiles": [
+    [
+     -20,
+     0
+    ]
+   ],
+   "extent": "distance",
+   "distance": 8,
+   "operation": "join"
+  },
+  {
+   "id": "ex2",
+   "type": "extrude",
+   "sketch": "sk1",
+   "profiles": [
+    [
+     20,
+     0
+    ]
+   ],
+   "extent": "distance",
+   "distance": 5,
+   "operation": "join"
+  },
+  {
+   "id": "f0",
+   "type": "fillet",
+   "features": [
+    "ex1",
+    "ex2"
+   ],
+   "radius": 1
+  },
+  {
+   "id": "c1",
+   "type": "chamfer",
+   "features": [
+    "ex1"
+   ],
+   "distance": 0.5
+  },
+  {
+   "id": "c2",
+   "type": "chamfer",
+   "edges": {
+    "selector": "|Z"
+   },
+   "distance": 0.5,
+   "sets": [
+    {
+     "features": [
+      "ex2"
+     ],
+     "distance": 0.3
+    }
+   ]
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": {
+  "features": {
+   "*": "ok",
+   "c1": {
+    "status": "error",
+    "msg~": "no sharp edges are left.*nothing to chamfer"
+   },
+   "c2": {
+    "status": "warning",
+    "msg~": "Chamfer set 2: no sharp edges are left"
+   }
+  },
+  "bodies": {
+   "b1": {
+    "volume": 33466.47,
+    "faces": 18,
+    "solids": 1,
+    "valid": true
+   }
+  }
+ }
+}

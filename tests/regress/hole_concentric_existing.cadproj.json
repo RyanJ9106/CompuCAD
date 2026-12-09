@@ -1,0 +1,30 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "hole_concentric_existing",
+ "comment": "2E: a hole placed concentric with an existing hole (concentric snap): the centre lies inside the face's inner loop, not on the face. It must be accepted (counterbore an existing Ø4 drilling), while a centre outside the face's outer boundary is still an error.",
+ "source": "stage2/2E",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"x": {"expr": "5"}},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 30, 10], "operation": "new"},
+  {"id": "h1", "type": "hole", "placement": "face",
+   "face": {"ref": "face", "point": [0, 0, 10], "normal": [0, 0, 1]},
+   "points3d": [[5, 5, 10]], "tapType": "simple", "diameter": 4, "extent": "all"},
+  {"id": "h2", "type": "hole", "placement": "face",
+   "face": {"ref": "face", "point": [0, 0, 10], "normal": [0, 0, 1]},
+   "points3d": [["x", 5, 10]], "tapType": "simple", "holeType": "counterbore", "diameter": 4,
+   "cbDiameter": 8, "cbDepth": 3, "extent": "all"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "concentric_cbore",
+   "features": {"*": "ok"},
+   "bodies": {"bx": {"volume": 11761.24, "valid": true, "solids": 1}}},
+  {"name": "off_face_still_errors",
+   "params": {"x": "30"},
+   "features": {"h2": {"status": "error", "msg~": "not on the selected face"}}}
+ ]
+}

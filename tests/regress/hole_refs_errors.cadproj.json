@@ -1,0 +1,122 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "hole_refs_errors",
+ "comment": "2E: reference edges: parallel pair = error; >2 refs = error.",
+ "source": "stage2/2E",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "bx",
+   "type": "box",
+   "size": [
+    "40",
+    "40",
+    "10"
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "h1",
+   "type": "hole",
+   "placement": "face",
+   "face": {
+    "ref": "face",
+    "point": [
+     0,
+     0,
+     10
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "points3d": [
+    [
+     5,
+     5,
+     10
+    ]
+   ],
+   "holeType": "simple",
+   "diameter": 5,
+   "extent": "all",
+   "tapType": "simple",
+   "refs": [
+    {
+     "m": [
+      20,
+      0,
+      10
+     ],
+     "t": "line",
+     "dir": [
+      0,
+      1,
+      0
+     ],
+     "f1": [
+      0,
+      0,
+      1
+     ],
+     "f2": [
+      1,
+      0,
+      0
+     ],
+     "len": 40,
+     "distance": 5
+    },
+    {
+     "m": [
+      -20,
+      0,
+      10
+     ],
+     "t": "line",
+     "dir": [
+      0,
+      1,
+      0
+     ],
+     "f1": [
+      0,
+      0,
+      1
+     ],
+     "f2": [
+      -1,
+      0,
+      0
+     ],
+     "len": 40,
+     "distance": 5
+    }
+   ]
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "features": {
+    "bx": "ok",
+    "h1": {
+     "status": "error",
+     "msg~": "(?i)parallel"
+    }
+   }
+  }
+ ]
+}

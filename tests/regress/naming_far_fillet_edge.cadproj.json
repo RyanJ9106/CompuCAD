@@ -1,0 +1,105 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "naming_far_fillet_edge",
+ "comment": "Stage 3: a fillet on the vertical right-front edge (ft [b1/right, b1/front]) keeps that edge when the box grows from 10 to 80 mm: 192000 - (1 - pi/4)*9*80.",
+ "source": "stage3/3.0",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "H": {
+   "expr": "10"
+  }
+ },
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    60,
+    40,
+    "H"
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "f1",
+   "type": "fillet",
+   "edges": {
+    "items": [
+     {
+      "ft": [
+       "b1/right",
+       "b1/front"
+      ],
+      "m": [
+       30.0,
+       -20.0,
+       5.0
+      ],
+      "t": "line",
+      "len": 10.0,
+      "body": "b1",
+      "dir": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "f1": [
+       1.0,
+       0.0,
+       -0.0
+      ],
+      "f2": [
+       0.0,
+       -1.0,
+       -0.0
+      ],
+      "convex": true
+     }
+    ]
+   },
+   "radius": 3
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "recorded_H10",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 23980.686,
+     "solids": 1,
+     "valid": true
+    }
+   }
+  },
+  {
+   "name": "H80",
+   "params": {
+    "H": 80
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 191845.487,
+     "solids": 1,
+     "valid": true,
+     "faces": 7
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,38 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_pattern_rect",
+ "comment": "Baseline (working behaviour, must PASS): 3x2 rectangular pattern of a through cut on a 60x40x5 plate (t01: 12000 - 6*pi*4*5).",
+ "source": "audit-pattern-mirror-move/t01_rect_cut",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "plate", "type": "box", "size": [60, 40, 5], "operation": "new"},
+  {
+    "id": "skh",
+    "type": "sketch",
+    "plane": {"ref": "XY", "offset": "5"},
+    "points": {"c": [-20, -10]},
+    "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 2}],
+    "constraints": []
+  },
+  {"id": "cut1", "type": "extrude", "sketch": "skh", "profiles": "auto", "extent": "all", "operation": "cut", "bothSides": true},
+  {
+    "id": "pr",
+    "type": "pattern_rect",
+    "features": ["cut1"],
+    "dir1": "X",
+    "count1": "3",
+    "spacing1": "20",
+    "dir2": "Y",
+    "count2": "2",
+    "spacing2": "20"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"*": "ok"}, "bodies": {"plate": {"volume": 11623.009, "solids": 1, "valid": true, "faces": 12}}}
+ ]
+}

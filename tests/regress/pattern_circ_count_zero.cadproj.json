@@ -1,0 +1,38 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pattern_circ_count_zero",
+ "comment": "Audit pattern t03: circular pattern count 0 fails with the raw Python 'float division by zero'. Correct (1H): clean count validation error.",
+ "source": "audit-pattern-mirror-move/t03_circ",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "disc", "type": "cylinder", "diameter": "60", "height": "5", "operation": "new"},
+  {
+    "id": "skh",
+    "type": "sketch",
+    "plane": {"ref": "XY", "offset": "5"},
+    "points": {"c": [22, 0]},
+    "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 2}],
+    "constraints": []
+  },
+  {"id": "cut1", "type": "extrude", "sketch": "skh", "profiles": "auto", "extent": "all", "operation": "cut", "bothSides": true},
+  {"id": "pc0", "type": "pattern_circ", "features": ["cut1"], "axis": "Z", "count": "0", "angle": "360"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "fails", "features": {"pc0": "error"}},
+  {
+    "name": "clean_message",
+    "features": {
+      "pc0": {
+        "status": "error",
+        "msg~": "(?i)count|instances",
+        "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero"
+      }
+    }
+  }
+ ]
+}

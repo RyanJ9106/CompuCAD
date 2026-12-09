@@ -1,0 +1,44 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_extrude_two_sides_taper",
+ "comment": "Baseline (working behaviour, must PASS): extent two with taper / taper2 (audit two_taper2: 17552 mm3).",
+ "source": "audit-extrude/two_taper2",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk1",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"a": [0, 0], "b": [40, 0], "c": [40, 30], "d": [0, 30]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {
+    "id": "ex1",
+    "type": "extrude",
+    "sketch": "sk1",
+    "extent": "two",
+    "distance": "10",
+    "distance2": "5",
+    "taper": "5",
+    "taper2": "-5",
+    "operation": "new"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "features": {"*": "ok"},
+    "bodies": {"ex1": {"volume": 17551.892, "min": [null, null, -5], "max": [null, null, 10], "solids": 1, "valid": true}}
+  }
+ ]
+}

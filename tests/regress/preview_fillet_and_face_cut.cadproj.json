@@ -1,0 +1,31 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "preview_fillet_and_face_cut",
+ "comment": "F3 acceptance model (also used by tests/preview_payload.py and tests/ui_preview.py): a box, a fillet on one top edge and a face-sketch extrude cut. The dialog preview relies on the fillet error being a clean feature error (radius 50 -> red banner, OK disabled) and on the cut building a tool body.",
+ "source": "roadmap F3 acceptance",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"r": {"expr": "2"}},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "fl1", "type": "fillet", "edges": {"items": [{"m": [0, -15, 10], "t": "line"}]}, "radius": "r"},
+  {"id": "sk1", "type": "sketch", "plane": {"ref": "face", "point": [0, 0, 10], "normal": [0, 0, 1]},
+   "points": {"p1": [0, 0]}, "entities": [{"id": "c1", "type": "circle", "c": "p1", "r": 5}],
+   "constraints": [{"type": "coincident", "a": "p1", "b": "O"}, {"type": "radius", "e": "c1", "value": "5"}]},
+  {"id": "ex1", "type": "extrude", "sketch": "sk1", "profiles": "auto", "extent": "distance", "distance": 6, "flip": true, "operation": "cut"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "r2_ok",
+   "features": {"*": "ok"},
+   "sketches": {"sk1": {"dof": 0, "ok": true, "regions": 1}},
+   "bodyCount": 1,
+   "bodies": {"b1": {"volume": 11494.425, "solids": 1, "valid": true, "bbox": [40, 30, 10]}}},
+  {"name": "r50_fillet_error",
+   "params": {"r": "50"},
+   "features": {"fl1": "error", "b1": "ok", "sk1": "ok", "ex1": "ok"},
+   "bodyCount": 1}
+ ]
+}

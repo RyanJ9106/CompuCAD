@@ -1,0 +1,32 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "fillet_rule_errors",
+ "comment": "2D: Rule Fillet input errors are clean messages. No faces/bodies; Fillets Only on a box (no concave edges); Between with two faces that do not meet; unknown filter. A plain box with Rounds Only on its top face rounds the 4 top edges.",
+ "source": "2D spec (rule fillet)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "e1", "type": "fillet", "filletType": "rule", "radius": "1"},
+  {"id": "e2", "type": "fillet", "filletType": "rule", "bodies": ["b1"], "edgeFilter": "fillets", "radius": "1"},
+  {"id": "e3", "type": "fillet", "filletType": "rule", "rule": "between", "faces": {"items": [{"p": [0, 0, 10], "n": [0, 0, 1]}]},
+   "faces2": {"items": [{"p": [0, 0, 0], "n": [0, 0, -1]}]}, "radius": "1"},
+  {"id": "e4", "type": "fillet", "filletType": "rule", "bodies": ["b1"], "edgeFilter": "convex", "radius": "1"},
+  {"id": "e5", "type": "fillet", "filletType": "rule", "rule": "between", "faces": {"items": [{"p": [0, 0, 10], "n": [0, 0, 1]}]}, "radius": "1"},
+  {"id": "ok1", "type": "fillet", "filletType": "rule", "faces": {"items": [{"p": [0, 0, 10], "n": [0, 0, 1]}]}, "edgeFilter": "rounds", "radius": "2"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "errors",
+   "features": {"b1": "ok", "ok1": "ok",
+                "e1": {"status": "error", "msg~": "(?i)select the faces or bodies"},
+                "e2": {"status": "error", "msg~": "(?i)fillets only: .*no concave"},
+                "e3": {"status": "error", "msg~": "(?i)share no sharp edges"},
+                "e4": {"status": "error", "msg~": "(?i)unknown edge filter"},
+                "e5": {"status": "error", "msg~": "(?i)second set of faces"}},
+   "bodies": {"b1": {"volume": 11882.891, "faces": 10, "valid": true}}}
+ ]
+}

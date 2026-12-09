@@ -1,0 +1,256 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "sweep_edge_loop_chain",
+ "comment": "2B acceptance: an edge-path sweep along a box's top edge loop works (r2 circle on YZ at the front edge, 4 sharp corners -> closed square ring, pi*4*160 mm3). Chain selection: on a box with r5 filleted vertical edges one picked top edge with chain=true expands to the whole tangent loop (4x30 + 2*pi*5 = 151.4 mm), chain=false keeps just the edge (30 mm). Distance 0.5 of the chained loop joined to the box.",
+ "source": "2B sweep advanced spec",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "bx",
+   "type": "box",
+   "size": [
+    40,
+    40,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "prof",
+   "type": "sketch",
+   "plane": {
+    "ref": "YZ",
+    "offset": 0
+   },
+   "points": {
+    "c": [
+     -20,
+     10
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 2
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "type": "sweep",
+   "sketch": "prof",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "edges": {
+     "items": [
+      {
+       "m": [
+        0,
+        -20,
+        10
+       ],
+       "t": "line"
+      },
+      {
+       "m": [
+        20,
+        0,
+        10
+       ],
+       "t": "line"
+      },
+      {
+       "m": [
+        0,
+        20,
+        10
+       ],
+       "t": "line"
+      },
+      {
+       "m": [
+        -20,
+        0,
+        10
+       ],
+       "t": "line"
+      }
+     ]
+    }
+   },
+   "id": "loop"
+  },
+  {
+   "id": "bx2",
+   "type": "box",
+   "size": [
+    40,
+    40,
+    10
+   ],
+   "position": [
+    100,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "fl",
+   "type": "fillet",
+   "radius": 5,
+   "edges": {
+    "selector": "|Z",
+    "body": "bx2"
+   }
+  },
+  {
+   "id": "prof2",
+   "type": "sketch",
+   "plane": {
+    "ref": "YZ",
+    "offset": 100
+   },
+   "points": {
+    "c": [
+     -20,
+     10
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 2
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "type": "sweep",
+   "sketch": "prof2",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "edges": {
+     "items": [
+      {
+       "m": [
+        100,
+        -20,
+        10
+       ],
+       "t": "line"
+      }
+     ]
+    }
+   },
+   "chain": true,
+   "id": "chain_on"
+  },
+  {
+   "type": "sweep",
+   "sketch": "prof2",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "edges": {
+     "items": [
+      {
+       "m": [
+        100,
+        -20,
+        10
+       ],
+       "t": "line"
+      }
+     ]
+    }
+   },
+   "chain": false,
+   "id": "chain_off"
+  },
+  {
+   "type": "sweep",
+   "sketch": "prof2",
+   "profiles": "auto",
+   "operation": "join",
+   "path": {
+    "edges": {
+     "items": [
+      {
+       "m": [
+        100,
+        -20,
+        10
+       ],
+       "t": "line"
+      }
+     ]
+    }
+   },
+   "chain": true,
+   "distance": "0.5",
+   "targets": [
+    "bx2"
+   ],
+   "id": "chain_half_join"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "loop_chain",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "loop": {
+     "volume": 2010.6,
+     "bbox": [
+      44,
+      44,
+      4
+     ],
+     "solids": 1,
+     "valid": true
+    },
+    "chain_on": {
+     "volume": 1902.6,
+     "tol": 0.002,
+     "bbox": [
+      44,
+      44,
+      4
+     ],
+     "valid": true
+    },
+    "chain_off": {
+     "volume": 377.0,
+     "bbox": [
+      30,
+      4,
+      4
+     ],
+     "valid": true
+    },
+    "bx2": {
+     "volume>": 15785,
+     "valid": true,
+     "solids": 1
+    }
+   }
+  }
+ ]
+}

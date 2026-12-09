@@ -1,0 +1,401 @@
+"""FastAPI web server: serves the UI, runs rebuilds, watches project files for
+external edits (e.g. by a script or another editor) and pushes live reloads over a websocket."""
+from __future__ import annotations
+
+import asyncio
+import base64
+import json
+import os
+import time
+import traceback
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from . import service
+from .service import EXPORTS, PROJECTS, ROOT
+
+WEB = ROOT / "web"
+STATE_FILE = ROOT / ".cadstate.json"
+
+app = FastAPI(title="CompuCAD")
+
+
+class Hub:
+    def __init__(self):
+        self.clients: set[WebSocket] = set()
+        self.current: Path | None = None
+        self.own_write_mtime = 0.0
+        self.last_mtime = 0.0
+        self.pending: dict[str, asyncio.Future] = {}
+
+    async def broadcast(self, msg):
+        dead = []
+        for ws in list(self.clients):
+            try:
+                await ws.send_json(msg)
+            except Exception:  # noqa: BLE001
+                dead.append(ws)
+        for ws in dead:
+            self.clients.discard(ws)
+
+
+hub = Hub()
+
+
+def _resolve(path: str) -> Path:
+    p = Path(path)
+    if not p.is_absolute():
+        p = ROOT / p
+    if not p.name.endswith(".cadproj.json"):
+        p = p.with_name(p.name + ".cadproj.json") if not p.suffix else p
+    return p
+
+
+def _rel(p: Path) -> str:
+    try:
+        return str(p.relative_to(ROOT)).replace("\\", "/")
+    except ValueError:
+        return str(p)
+
+
+def _set_current(p: Path):
+    hub.current = p
+    hub.last_mtime = p.stat().st_mtime if p.exists() else 0
+    STATE_FILE.write_text(json.dumps({"current": _rel(p)}), encoding="utf-8")
+
+
+def _guard(fn):
+    try:
+        return fn()
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        return JSONResponse({"error": str(exc), "trace": traceback.format_exc(limit=4)}, status_code=500)
+
+
+# ------------------------------------------------------------------ engineering tables
+
+@app.get("/api/threads")
+def threads():
+    """ISO metric thread / clearance-hole table (cad/data/iso_metric.py) for the Hole and Thread dialogs."""
+    from .data.iso_metric import table
+    return table()
+
+
+# ------------------------------------------------------------------ project files
+
+@app.get("/api/projects")
+def projects():
+    return {"projects": service.list_projects(), "current": _rel(hub.current) if hub.current else None}
+
+
+@app.get("/api/project")
+def get_project(path: str | None = None):
+    p = _resolve(path) if path else hub.current
+    if p is None:
+        if STATE_FILE.exists():
+            cur = json.loads(STATE_FILE.read_text(encoding="utf-8")).get("current")
+            if cur and _resolve(cur).exists():
+                p = _resolve(cur)
+    if p is None:
+        lst = service.list_projects()
+        if lst:
+            p = _resolve(lst[-1]["path"])
+    if p is None:
+        p = PROJECTS / "Untitled.cadproj.json"
+        service.save_project(p, service.new_project("Untitled"))
+    if not p.exists():
+        raise HTTPException(404, f"{p} not found")
+    _set_current(p)
+    return {"path": _rel(p), "project": service.load_project(p)}
+
+
+class SaveReq(BaseModel):
+    path: str | None = None
+    project: dict
+
+
+@app.put("/api/project")
+def put_project(req: SaveReq):
+    p = _resolve(req.path) if req.path else hub.current
+    if p is None:
+        raise HTTPException(400, "No path")
+    service.save_project(p, req.project)
+    _set_current(p)
+    hub.own_write_mtime = p.stat().st_mtime
+    hub.last_mtime = hub.own_write_mtime
+    return {"path": _rel(p), "saved": time.time()}
+
+
+class NewReq(BaseModel):
+    name: str
+
+
+@app.post("/api/project/new")
+def new_project(req: NewReq):
+    safe = "".join(c for c in req.name if c.isalnum() or c in " -_").strip() or "Untitled"
+    p = PROJECTS / f"{safe}.cadproj.json"
+    k = 2
+    while p.exists():
+        p = PROJECTS / f"{safe} {k}.cadproj.json"
+        k += 1
+    proj = service.new_project(safe)
+    service.save_project(p, proj)
+    _set_current(p)
+    hub.last_mtime = p.stat().st_mtime
+    return {"path": _rel(p), "project": proj}
+
+
+# ------------------------------------------------------------------ geometry
+
+class RebuildReq(BaseModel):
+    project: dict
+    have: list[str] | None = None
+    upto: int | None = None
+    preview: str | None = None  # id of the feature open in a dialog -> payload["preview"]
+
+
+@app.post("/api/rebuild")
+def api_rebuild(req: RebuildReq):
+    return _guard(lambda: service.build_payload(req.project, req.have, req.upto, req.preview))
+
+
+@app.get("/api/timing")
+def api_timing(last: int = 0):
+    """Timing log of recent rebuilds (2I): p50 / p95 / max for previews and plain rebuilds, plus the last
+    `last` records ({total, rebuild, preview, stats, mesh, ... in ms, preview: feature id})."""
+    recs = list(service.TIMINGS)
+    return {"summary": service.timing_summary(recs), "records": recs[-last:] if last > 0 else []}
+
+
+class ProjReq(BaseModel):
+    project: dict
+
+
+@app.post("/api/interference")
+def api_interference(req: ProjReq):
+    return _guard(lambda: service.interference_payload(req.project))
+
+
+class SolveReq(BaseModel):
+    feature: dict
+    parameters: dict | None = None
+    plane: dict | None = None
+    drag: dict | None = None
+    check: list | None = None  # constraint ids to test (Stage 4C conflict check)
+
+
+@app.post("/api/solve")
+def api_solve(req: SolveReq):
+    return _guard(lambda: service.solve_payload(req.feature, req.parameters, req.plane, req.drag, req.check))
+
+
+class SketchProjectReq(BaseModel):
+    project: dict
+    sketch: str
+    sources: list
+
+
+@app.post("/api/sketch/project")
+def api_sketch_project(req: SketchProjectReq):
+    return _guard(lambda: service.sketch_project_payload(req.project, req.sketch, req.sources))
+
+
+class ExportReq(BaseModel):
+    project: dict
+    format: str = "stl"
+    bodies: list[str] | None = None
+    tolerance: float = 0.01
+    angular: float = 0.1
+    name: str | None = None
+
+
+@app.post("/api/export")
+def api_export(req: ExportReq):
+    def run():
+        name = req.name or req.project.get("name", "export")
+        safe = "".join(c for c in name if c.isalnum() or c in " -_").strip() or "export"
+        ext = {"step": "step", "stp": "step"}.get(req.format.lower(), req.format.lower())
+        out = EXPORTS / f"{safe}.{ext}"
+        written = service.export_bodies(req.project, req.format, out, req.bodies, req.tolerance, req.angular)
+        data = Path(written[0]).read_bytes()
+        return Response(content=data, media_type="application/octet-stream",
+                        headers={"Content-Disposition": f'attachment; filename="{Path(written[0]).name}"',
+                                 "X-Saved-Path": _rel(Path(written[0]))})
+    return _guard(run)
+
+
+# ------------------------------------------------------------------ 3D printing
+
+class PrintReq(BaseModel):
+    project: dict
+    bodies: list[str] | None = None
+    mode: str | None = None
+    normal: list[float] | None = None
+    axis: str | None = None
+    angle: float = 90.0
+    slicer: str | None = None
+    dry: bool = False          # write the 3MF but don't open the slicer (tests)
+
+
+def _print_name(project):
+    name = project.get("name", "print")
+    return "".join(c for c in name if c.isalnum() or c in " -_").strip() or "print"
+
+
+@app.post("/api/print/layout")
+def api_print_layout(req: PrintReq):
+    return _guard(lambda: service.print_layout(req.project))
+
+
+@app.post("/api/print/orient")
+def api_print_orient(req: PrintReq):
+    return _guard(lambda: service.print_orient(req.project, req.mode or "auto", req.bodies, req.normal, req.axis, req.angle))
+
+
+@app.post("/api/print/check")
+def api_print_check(req: PrintReq):
+    return _guard(lambda: service.print_check(req.project, req.bodies))
+
+
+@app.get("/api/print/slicers")
+def api_print_slicers():
+    from . import printing
+    return {"slicers": printing.find_slicers(), "printers": printing.PRINTERS, "default": printing.DEFAULT_PRINTER,
+            "fits": [{"name": n, "expr": e, "comment": c} for n, e, c in printing.FITS]}
+
+
+@app.post("/api/print/3mf")
+def api_print_3mf(req: PrintReq):
+    def run():
+        out = EXPORTS / "print" / f"{_print_name(req.project)}.3mf"
+        r = service.print_3mf(req.project, out, req.bodies)
+        data = Path(r["path"]).read_bytes()
+        return Response(content=data, media_type="application/octet-stream",
+                        headers={"Content-Disposition": f'attachment; filename="{Path(r["path"]).name}"',
+                                 "X-Saved-Path": _rel(Path(r["path"]))})
+    return _guard(run)
+
+
+@app.post("/api/print/send")
+def api_print_send(req: PrintReq):
+    def run():
+        from . import printing
+        pr = printing.printer_of(req.project)
+        if req.slicer:
+            pr["slicer"] = req.slicer
+        sl = printing.pick_slicer(pr)
+        if not sl:
+            raise ValueError("No slicer found (Bambu Studio, OrcaSlicer, Creality Print, PrusaSlicer or Cura): "
+                             "set its program path in Print setup")
+        out = EXPORTS / "print" / f"{_print_name(req.project)}.3mf"
+        r = service.print_3mf(req.project, out, req.bodies)
+        if not req.dry and os.environ.get("FORGE_NO_SLICER") != "1":
+            printing.launch(sl, str(Path(r["path"]).resolve()))
+        return {"path": _rel(Path(r["path"])), "slicer": sl, "bodies": len(r["layout"]["bodies"])}
+    return _guard(run)
+
+
+# ------------------------------------------------------------------ live link
+
+@app.websocket("/ws")
+async def ws_endpoint(ws: WebSocket):
+    await ws.accept()
+    hub.clients.add(ws)
+    try:
+        while True:
+            msg = await ws.receive_json()
+            if msg.get("type") == "screenshot" and msg.get("rid") in hub.pending:
+                fut = hub.pending.pop(msg["rid"])
+                if not fut.done():
+                    fut.set_result(msg.get("data"))
+    except WebSocketDisconnect:
+        pass
+    finally:
+        hub.clients.discard(ws)
+
+
+@app.get("/api/screenshot")
+async def screenshot(view: str | None = None, out: str | None = None):
+    """Ask the open browser to render the viewport and save it as PNG (used by cadctl / scripts)."""
+    if not hub.clients:
+        raise HTTPException(409, "No browser connected")
+    rid = str(time.time_ns())
+    fut = asyncio.get_running_loop().create_future()
+    hub.pending[rid] = fut
+    await hub.broadcast({"type": "screenshot", "rid": rid, "view": view})
+    try:
+        data = await asyncio.wait_for(fut, 10)
+    except asyncio.TimeoutError as exc:
+        raise HTTPException(504, "Browser did not respond") from exc
+    png = base64.b64decode(data.split(",", 1)[1])
+    p = Path(out) if out else EXPORTS / "screenshot.png"
+    if not p.is_absolute():
+        p = ROOT / p
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(png)
+    return {"path": str(p)}
+
+
+@app.post("/api/open")
+async def open_project(path: str):
+    """Switch the app (and any open browser) to another project file."""
+    p = _resolve(path)
+    if not p.exists():
+        raise HTTPException(404, f"{p} not found")
+    _set_current(p)
+    await hub.broadcast({"type": "open", "path": _rel(p)})
+    return {"path": _rel(p)}
+
+
+@app.post("/api/reload")
+async def force_reload():
+    await hub.broadcast({"type": "reload", "path": _rel(hub.current) if hub.current else None})
+    return {"ok": True}
+
+
+async def _watch():
+    while True:
+        await asyncio.sleep(0.4)
+        p = hub.current
+        if p is None or not p.exists():
+            continue
+        try:
+            m = p.stat().st_mtime
+        except OSError:
+            continue
+        if m != hub.last_mtime:
+            hub.last_mtime = m
+            if abs(m - hub.own_write_mtime) > 1e-6:
+                await hub.broadcast({"type": "reload", "path": _rel(p)})
+
+
+@app.on_event("startup")
+async def _startup():
+    PROJECTS.mkdir(exist_ok=True)
+    EXPORTS.mkdir(exist_ok=True)
+    asyncio.create_task(_watch())
+
+
+@app.get("/")
+def index():
+    return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-store"})
+
+
+class _RevalidatingStatic(StaticFiles):
+    """Static files the browser must revalidate on every load (ETag -> cheap 304s).
+
+    Without this, browsers heuristically cache the ES modules after an update and can mix old and new
+    modules, which leaves the page blank (no toolbar, no viewport)."""
+
+    async def get_response(self, path, scope):
+        resp = await super().get_response(path, scope)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+
+app.mount("/", _RevalidatingStatic(directory=WEB), name="web")

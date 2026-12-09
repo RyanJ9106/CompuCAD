@@ -1,0 +1,37 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_fillet_edges",
+ "comment": "Baseline (working behaviour, must PASS): one top edge r2 (t1_single), vertical edges by selector |Z, a three-edge corner (t10), two bodies (t8).",
+ "source": "audit-fillet-chamfer/t1_single, t8_twobodies",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "fl1", "type": "fillet", "edges": {"items": [{"m": [0, -15, 10], "t": "line"}]}, "radius": "2"},
+  {"id": "b2", "type": "box", "size": [40, 30, 10], "position": [0, 50, 0], "centered": true, "operation": "new"},
+  {"id": "fv", "type": "fillet", "edges": {"selector": "|Z", "body": "b2"}, "radius": 5},
+  {"id": "b1_t8", "type": "box", "size": [20, 20, 10], "position": [0, 100, 0], "centered": true, "operation": "new"},
+  {"id": "b2_t8", "type": "box", "size": [20, 20, 10], "position": [40, 100, 0], "centered": true, "operation": "new"},
+  {
+    "id": "fl_t8",
+    "type": "fillet",
+    "edges": {"items": [{"m": [0, 90, 10], "t": "line"}, {"m": [40, 90, 10], "t": "line"}]},
+    "radius": "2"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "features": {"*": "ok"},
+    "bodies": {
+      "b1": {"volume": 11965.664, "solids": 1, "valid": true},
+      "b2": {"volume": 11785.398, "solids": 1, "valid": true},
+      "b1_t8": {"volume": 3982.832},
+      "b2_t8": {"volume": 3982.832}
+    }
+  }
+ ]
+}

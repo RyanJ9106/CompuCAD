@@ -1,0 +1,24 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "thread_empty_operation_new_body",
+ "comment": "Audit thread t03: operation \"\" (written by hand in JSON; the UI deletes the key) makes the thread a separate body 'th' because falsy maps to 'new'. Correct (1D): default the operation with `or` -> join, one body.",
+ "source": "audit-hole-thread/t03_op_auto",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "cy", "type": "cylinder", "diameter": 6.6, "height": 20, "operation": "new"},
+  {"id": "th", "type": "thread", "diameter": 8, "pitch": 1.25, "length": 15, "position": [0, 0, 5], "operation": ""}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "joined",
+    "features": {"*": "ok"},
+    "bodyCount": 1,
+    "bodies": {"cy": {"solids": 1}}
+  }
+ ]
+}

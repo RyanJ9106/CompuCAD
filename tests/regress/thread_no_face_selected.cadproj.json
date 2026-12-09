@@ -1,0 +1,19 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "thread_no_face_selected",
+ "comment": "1D: a dialog-made thread with no face picked (face: null) errors 'Select a cylindrical face' instead of building a thread at the origin.",
+ "source": "1D dialog default",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "cy", "type": "cylinder", "diameter": 8, "height": 10, "position": [0, 0, 0]},
+  {"id": "th", "type": "thread", "face": null, "fullLength": true}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "errors", "features": {"cy": "ok", "th": {"status": "error", "msg~": "(?i)select a cylindrical face"}}, "bodies": {"cy": {"volume": 502.65}}}
+ ]
+}

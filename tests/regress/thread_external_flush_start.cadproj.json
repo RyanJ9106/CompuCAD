@@ -1,0 +1,24 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "thread_external_flush_start",
+ "comment": "V8 variant: M8 thread on a 6.6 mm (minor diameter) shaft starting at the shaft end face (position 0, what the cylinder-face auto-fill produces): the join fails silently, volume = bare cylinder 684.24. At position 0.5 it works (see base_thread_external). Correct: a thread is produced (volume changes), one valid solid.",
+ "source": "verify.py V8 thread_minor_pos0",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "cy", "type": "cylinder", "diameter": 6.6, "height": 20, "position": [0, 0, 0]},
+  {"id": "th", "type": "thread", "diameter": 8, "pitch": 1.25, "length": 15, "position": [0, 0, 0], "direction": [0, 0, 1]}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "thread_present",
+    "features": {"th": "ok"},
+    "bodies": {"cy": {"solids": 1, "valid": true}},
+    "anyOf": [{"bodies": {"cy": {"volume>": 691}}}, {"bodies": {"cy": {"volume<": 677}}}]
+  }
+ ]
+}

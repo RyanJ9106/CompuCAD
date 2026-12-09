@@ -1,0 +1,124 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pattern_path_arc_six",
+ "comment": "2G acceptance: Pattern on Path, 6 body copies spread over a half-circle arc (extent = whole path) land at 0,36..180 deg; orientation Path turns a 10x4 box with the tangent (the 90 deg copy is 4x10); skip removes one instance.",
+ "source": "2G",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "sk",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "c": [
+     0,
+     0
+    ],
+    "p1": [
+     40,
+     0
+    ],
+    "p2": [
+     -40,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "a1",
+     "type": "arc",
+     "c": "c",
+     "p1": "p1",
+     "p2": "p2"
+    }
+   ],
+   "constraints": [
+    {
+     "type": "coincident",
+     "a": "c",
+     "b": "O"
+    },
+    {
+     "type": "fix",
+     "p": "p1"
+    },
+    {
+     "type": "fix",
+     "p": "p2"
+    }
+   ]
+  },
+  {
+   "id": "b",
+   "type": "box",
+   "size": [
+    10,
+    4,
+    4
+   ],
+   "position": [
+    40,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "pp",
+   "type": "pattern_path",
+   "patternType": "bodies",
+   "bodies": [
+    "b"
+   ],
+   "operation": "new",
+   "path": {
+    "sketch": "sk",
+    "entities": [
+     "a1"
+    ]
+   },
+   "count": "6",
+   "distribution": "extent"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "six_on_arc",
+   "features": {
+    "*": "ok"
+   },
+   "bodyCount": 6,
+   "totalVolume": 960,
+   "bodies": {
+    "b": {
+     "min": [
+      35,
+      -2,
+      0
+     ],
+     "max": [
+      45,
+      2,
+      4
+     ]
+    },
+    "pp.5": {
+     "min": [
+      -45,
+      -2,
+      0
+     ],
+     "max": [
+      -35,
+      2,
+      4
+     ]
+    }
+   }
+  }
+ ]
+}

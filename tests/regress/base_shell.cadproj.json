@@ -1,0 +1,37 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_shell",
+ "comment": "Baseline (working behaviour, must PASS): top face inside t2 (7152), closed hollow (9024), outside kind intersection (8912).",
+ "source": "audit-shell-draft-split t_shell",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "s", "type": "shell", "faces": {"items": [{"p": [0, 0, 20], "n": [0, 0, 1]}]}, "thickness": 2},
+  {"id": "b2", "type": "box", "size": [40, 30, 20], "position": [60, 0, 0], "centered": true, "operation": "new"},
+  {"id": "s2", "type": "shell", "body": "b2", "thickness": 2},
+  {"id": "b3", "type": "box", "size": [40, 30, 20], "position": [120, 0, 0], "centered": true, "operation": "new"},
+  {
+    "id": "s3",
+    "type": "shell",
+    "faces": {"items": [{"p": [120, 0, 20], "n": [0, 0, 1]}]},
+    "thickness": 2,
+    "direction": "outside",
+    "kind": "intersection"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "features": {"*": "ok"},
+    "bodies": {
+      "b1": {"volume": 7152, "solids": 1, "valid": true},
+      "b2": {"volume": 9024, "solids": 1, "shells": 2},
+      "b3": {"volume": 8912, "solids": 1, "valid": true}
+    }
+  }
+ ]
+}

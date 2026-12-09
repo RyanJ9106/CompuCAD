@@ -1,0 +1,52 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "extrude_to_missing_target_face",
+ "comment": "Audit extrude to_missing_target (T3): extent 'to' a face at z=55 that does not exist. The face reference is silently re-attached to the top face 45 mm away (and the direction reversed), status ok. Correct (F2/2A): error.",
+ "source": "audit-extrude/to_missing_target",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk1",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"a": [0, 0], "b": [40, 0], "c": [40, 30], "d": [0, 30]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {"id": "ex1", "type": "extrude", "sketch": "sk1", "profiles": "auto", "distance": 10, "operation": "new"},
+  {
+    "id": "sk2",
+    "type": "sketch",
+    "plane": {"ref": "XY", "offset": "30"},
+    "points": {"cc": [20, 15]},
+    "entities": [{"id": "c", "type": "circle", "c": "cc", "r": 4}],
+    "constraints": []
+  },
+  {
+    "id": "ex2",
+    "type": "extrude",
+    "sketch": "sk2",
+    "extent": "to",
+    "toFace": {"ref": "face", "point": [20, 15, 55], "normal": [0, 0, 1]},
+    "operation": "new"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "base", "features": {"ex1": "ok"}},
+  {
+    "name": "errors",
+    "features": {"ex2": "error"},
+    "bodyCount": 1
+  }
+ ]
+}

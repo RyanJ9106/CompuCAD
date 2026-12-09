@@ -1,0 +1,153 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "move_point_to_point_param",
+ "comment": "2G acceptance: Move point-to-point from a vertex of the small box to the top corner of the big box re-resolves when the parameter w changes the big box (vertex refs carry their face normals).",
+ "source": "2G",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "w": {
+   "expr": "20"
+  }
+ },
+ "features": [
+  {
+   "id": "a",
+   "type": "box",
+   "size": [
+    "w",
+    10,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": false
+  },
+  {
+   "id": "b",
+   "type": "box",
+   "size": [
+    5,
+    5,
+    5
+   ],
+   "position": [
+    50,
+    50,
+    0
+   ],
+   "centered": false
+  },
+  {
+   "id": "mv",
+   "type": "move",
+   "moveType": "point_to_point",
+   "bodies": [
+    "b"
+   ],
+   "from": {
+    "kind": "vertex",
+    "p": [
+     50,
+     50,
+     0
+    ],
+    "body": "b",
+    "n": [
+     [
+      -1,
+      0,
+      0
+     ],
+     [
+      0,
+      -1,
+      0
+     ],
+     [
+      0,
+      0,
+      -1
+     ]
+    ]
+   },
+   "to": {
+    "kind": "vertex",
+    "p": [
+     20,
+     10,
+     10
+    ],
+    "body": "a",
+    "n": [
+     [
+      1,
+      0,
+      0
+     ],
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      0,
+      0,
+      1
+     ]
+    ]
+   }
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "w20",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b": {
+     "min": [
+      20,
+      10,
+      10
+     ],
+     "max": [
+      25,
+      15,
+      15
+     ]
+    }
+   }
+  },
+  {
+   "name": "w35",
+   "params": {
+    "w": "35"
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b": {
+     "min": [
+      35,
+      10,
+      10
+     ],
+     "max": [
+      40,
+      15,
+      15
+     ]
+    }
+   }
+  }
+ ]
+}

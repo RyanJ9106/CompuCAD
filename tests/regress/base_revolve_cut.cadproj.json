@@ -1,0 +1,32 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_revolve_cut",
+ "comment": "Baseline (working behaviour, must PASS): revolve cut of a ring (u 10..20, z 15..20) off a d30 cylinder: 3534.3 - pi*(15^2-10^2)*5 (R14).",
+ "source": "audit-revolve-sweep-loft/R14",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "cy", "type": "cylinder", "diameter": 30, "height": 20},
+  {
+    "id": "sk",
+    "type": "sketch",
+    "plane": "XZ",
+    "points": {"a": [10, 15], "b": [20, 15], "c": [20, 20], "d": [10, 20]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {"id": "rv", "type": "revolve", "sketch": "sk", "axis": "Y", "angle": 360, "operation": "cut"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"*": "ok"}, "bodyCount": 1, "bodies": {"cy": {"volume": 12173.672, "solids": 1, "valid": true}}}
+ ]
+}

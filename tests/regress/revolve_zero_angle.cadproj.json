@@ -1,0 +1,41 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "revolve_zero_angle",
+ "comment": "Audit revolve R07: angle 0 fails with raw 'BRepSweep_Rotation::Constructor'. Correct (1E): clean angle validation.",
+ "source": "audit-revolve-sweep-loft/R07",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk",
+    "type": "sketch",
+    "plane": "XZ",
+    "points": {"a": [5, 0], "b": [10, 0], "c": [10, 20], "d": [5, 20]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {"id": "rv", "type": "revolve", "sketch": "sk", "axis": "Y", "angle": 0}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "fails", "features": {"rv": "error"}},
+  {
+    "name": "clean_message",
+    "features": {
+      "rv": {
+        "status": "error",
+        "msg~": "(?i)angle",
+        "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero"
+      }
+    }
+  }
+ ]
+}

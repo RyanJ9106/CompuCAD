@@ -1,0 +1,395 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "extrude_thin_open_rectangle",
+ "comment": "2A Thin Extrude of an open rectangle (U: 30 + 40 + 30 mm), wall 2 mm, 10 mm high. Side 1 = inside the U (area 192 mm2), Center (200 = t * length), Side 2 = outside (208); sharp corners. A closed 40x30 rectangle with Side 1 is a 2 mm wall inside it (264 mm2). Thin + To Object stops on a face.",
+ "source": "2A",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "u1",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": "0"
+   },
+   "points": {
+    "a": [
+     0,
+     0
+    ],
+    "b": [
+     40,
+     0
+    ],
+    "c": [
+     40,
+     30
+    ],
+    "d": [
+     0,
+     30
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "s1",
+   "type": "extrude",
+   "sketch": "u1",
+   "thin": true,
+   "thickness": "2",
+   "wallLocation": "side1",
+   "distance": "10",
+   "operation": "new"
+  },
+  {
+   "id": "u2",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": "20"
+   },
+   "points": {
+    "a": [
+     0,
+     0
+    ],
+    "b": [
+     40,
+     0
+    ],
+    "c": [
+     40,
+     30
+    ],
+    "d": [
+     0,
+     30
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "c",
+   "type": "extrude",
+   "sketch": "u2",
+   "thin": true,
+   "thickness": "2",
+   "wallLocation": "center",
+   "distance": "10",
+   "operation": "new"
+  },
+  {
+   "id": "u3",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": "40"
+   },
+   "points": {
+    "a": [
+     0,
+     0
+    ],
+    "b": [
+     40,
+     0
+    ],
+    "c": [
+     40,
+     30
+    ],
+    "d": [
+     0,
+     30
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "s2",
+   "type": "extrude",
+   "sketch": "u3",
+   "thin": true,
+   "thickness": "2",
+   "wallLocation": "side2",
+   "distance": "10",
+   "operation": "new"
+  },
+  {
+   "id": "r",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": "60"
+   },
+   "points": {
+    "a": [
+     0,
+     0
+    ],
+    "b": [
+     40,
+     0
+    ],
+    "c": [
+     40,
+     30
+    ],
+    "d": [
+     0,
+     30
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "closed",
+   "type": "extrude",
+   "sketch": "r",
+   "thin": true,
+   "thickness": "2",
+   "wallLocation": "side1",
+   "distance": "10",
+   "operation": "new"
+  },
+  {
+   "id": "cap",
+   "type": "box",
+   "size": [
+    60,
+    40,
+    5
+   ],
+   "position": [
+    20,
+    15,
+    100
+   ]
+  },
+  {
+   "id": "r2",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": "80"
+   },
+   "points": {
+    "a": [
+     0,
+     0
+    ],
+    "b": [
+     40,
+     0
+    ],
+    "c": [
+     40,
+     30
+    ],
+    "d": [
+     0,
+     30
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "to",
+   "type": "extrude",
+   "sketch": "r2",
+   "thin": true,
+   "thickness": "2",
+   "wallLocation": "center",
+   "extent": "to",
+   "toObject": {
+    "kind": "face",
+    "body": "cap",
+    "p": [
+     20,
+     15,
+     100
+    ],
+    "n": [
+     0,
+     0,
+     -1
+    ],
+    "q": [
+     20,
+     15,
+     100
+    ],
+    "t": "plane"
+   },
+   "operation": "new"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "walls",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "s1": {
+     "volume": 1920,
+     "bbox": [
+      40,
+      30,
+      10
+     ],
+     "solids": 1,
+     "valid": true
+    },
+    "c": {
+     "volume": 2000,
+     "bbox": [
+      42,
+      31,
+      10
+     ],
+     "solids": 1
+    },
+    "s2": {
+     "volume": 2080,
+     "bbox": [
+      44,
+      32,
+      10
+     ],
+     "solids": 1
+    },
+    "closed": {
+     "volume": 2640,
+     "bbox": [
+      40,
+      30,
+      10
+     ],
+     "solids": 1,
+     "shells": 1
+    },
+    "to": {
+     "volume": 4000,
+     "bbox": [
+      42,
+      31,
+      20
+     ]
+    }
+   }
+  }
+ ]
+}

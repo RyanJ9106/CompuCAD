@@ -1,0 +1,176 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "revolve_angle_validation",
+ "comment": "1E: angle validation with clean messages - one side 0 < |angle| <= 360, two sides both >= 0 and sum <= 360.",
+ "source": "1E revolve/sweep spec",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "a": {
+   "expr": "400"
+  }
+ },
+ "features": [
+  {
+   "id": "sk",
+   "type": "sketch",
+   "plane": "XZ",
+   "points": {
+    "a": [
+     5,
+     0
+    ],
+    "b": [
+     10,
+     0
+    ],
+    "c": [
+     10,
+     20
+    ],
+    "d": [
+     5,
+     20
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "over",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "sketch_axis": "v"
+   },
+   "operation": "new",
+   "angle": "a"
+  },
+  {
+   "id": "twosum",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "sketch_axis": "v"
+   },
+   "operation": "new",
+   "angle": 200,
+   "angle2": 200,
+   "direction": "two"
+  },
+  {
+   "id": "twoneg",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "sketch_axis": "v"
+   },
+   "operation": "new",
+   "angle": 90,
+   "angle2": -10,
+   "direction": "two"
+  },
+  {
+   "id": "symzero",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "sketch_axis": "v"
+   },
+   "operation": "new",
+   "angle": 0,
+   "direction": "symmetric"
+  },
+  {
+   "id": "badext",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "sketch_axis": "v"
+   },
+   "operation": "new",
+   "extent": "sideways"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "errors",
+   "features": {
+    "sk": "ok",
+    "over": {
+     "status": "error",
+     "msg~": "(?i)angle.*360",
+     "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero|object has no"
+    },
+    "twosum": {
+     "status": "error",
+     "msg~": "(?i)360",
+     "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero|object has no"
+    },
+    "twoneg": {
+     "status": "error",
+     "msg~": "(?i)angle",
+     "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero|object has no"
+    },
+    "symzero": {
+     "status": "error",
+     "msg~": "(?i)angle",
+     "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero|object has no"
+    },
+    "badext": {
+     "status": "error",
+     "msg~": "(?i)extent",
+     "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero|object has no"
+    }
+   },
+   "bodyCount": 0
+  },
+  {
+   "name": "param_ok",
+   "params": {
+    "a": "270"
+   },
+   "features": {
+    "over": "ok"
+   },
+   "bodies": {
+    "over": {
+     "volume": 3534.292
+    }
+   }
+  }
+ ]
+}

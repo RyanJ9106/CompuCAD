@@ -1,0 +1,36 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "split_face_types",
+ "comment": "2F Split Face: the solid never changes (same volume, one valid solid), only gains faces. b1: front face split by a sketch line (split type surface, line extended across the face). b2: cylinder side split by an offset plane. b3: top face split by a circle drawn on a plane 15 mm above it (closest point projection). b4: front face split by an inclined sketch line drawn on the top plane, along vector -Z. sfx: a plane that misses the face = error.",
+ "source": "roadmap 2F",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "sk1", "type": "sketch", "plane": "XY", "points": {"a": [5, -10], "b": [5, -20]},
+   "entities": [{"id": "l1", "type": "line", "p1": "a", "p2": "b"}], "constraints": []},
+  {"id": "sf1", "type": "split_face", "faces": {"items": [{"p": [0, -15, 10], "n": [0, -1, 0]}]}, "toolType": "sketch", "sketch": "sk1"},
+  {"id": "b2", "type": "cylinder", "diameter": 20, "height": 20, "position": [100, 0, 0], "operation": "new"},
+  {"id": "sf2", "type": "split_face", "faces": {"items": [{"p": [110, 0, 10], "n": [1, 0, 0]}]}, "tool": {"ref": "XY", "offset": 8}},
+  {"id": "b3", "type": "box", "size": [40, 40, 20], "position": [200, 0, 0], "centered": true, "operation": "new"},
+  {"id": "sk3", "type": "sketch", "plane": {"ref": "XY", "offset": 35}, "points": {"c": [200, 0]},
+   "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 8}], "constraints": []},
+  {"id": "sf3", "type": "split_face", "faces": {"items": [{"p": [200, 0, 20], "n": [0, 0, 1]}]}, "toolType": "sketch", "sketch": "sk3", "splitType": "closest"},
+  {"id": "b4", "type": "box", "size": [40, 30, 20], "position": [300, 0, 0], "centered": true, "operation": "new"},
+  {"id": "sk4", "type": "sketch", "plane": {"ref": "XY", "offset": 20}, "points": {"a": [290, -10], "b": [310, -20]},
+   "entities": [{"id": "l4", "type": "line", "p1": "a", "p2": "b"}], "constraints": []},
+  {"id": "sf4", "type": "split_face", "faces": {"items": [{"p": [300, -15, 10], "n": [0, -1, 0]}]}, "toolType": "sketch", "sketch": "sk4", "splitType": "vector", "direction": {"world": "Z"}},
+  {"id": "sfx", "type": "split_face", "faces": {"items": [{"p": [0, 15, 10], "n": [0, 1, 0]}]}, "tool": {"ref": "XY", "offset": 50}}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"*": "ok", "sfx": {"status": "error", "msg~": "does not cross"}},
+   "bodies": {"b1": {"volume": 24000, "solids": 1, "valid": true, "faces": 7},
+              "b2": {"volume": 6283.19, "solids": 1, "valid": true, "faces": 4},
+              "b3": {"volume": 32000, "solids": 1, "valid": true, "faces": 7},
+              "b4": {"volume": 24000, "solids": 1, "valid": true, "faces": 7}}}
+ ]
+}

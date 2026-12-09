@@ -1,0 +1,174 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "rib_errors",
+ "comment": "1F: clean rib errors: a line floating in mid-air beside the bracket (runs out on both sides), a closed circle, zero thickness, and depth extent with depth 0.",
+ "source": "1F",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    40,
+    20,
+    4
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "b2",
+   "type": "box",
+   "size": [
+    4,
+    20,
+    40
+   ],
+   "position": [
+    -18,
+    0,
+    0
+   ],
+   "operation": "join"
+  },
+  {
+   "id": "rs",
+   "type": "sketch",
+   "plane": "XZ",
+   "points": {
+    "a": [
+     5,
+     20
+    ],
+    "b": [
+     15,
+     30
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "rib",
+   "type": "rib",
+   "sketch": "rs",
+   "thickness": 3
+  },
+  {
+   "id": "rc",
+   "type": "sketch",
+   "plane": "XZ",
+   "points": {
+    "c": [
+     0,
+     20
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 3
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "ribc",
+   "type": "rib",
+   "sketch": "rc",
+   "thickness": 3,
+   "entities": [
+    "c1"
+   ]
+  },
+  {
+   "id": "rs3",
+   "type": "sketch",
+   "plane": "XZ",
+   "points": {
+    "a": [
+     -16,
+     20
+    ],
+    "b": [
+     10,
+     4
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "rib0",
+   "type": "rib",
+   "sketch": "rs3",
+   "thickness": 0
+  },
+  {
+   "id": "ribd",
+   "type": "rib",
+   "sketch": "rs3",
+   "thickness": 3,
+   "extent": "depth",
+   "depth": 0
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "features": {
+    "b1": "ok",
+    "b2": "ok",
+    "rs": "ok",
+    "rc": "ok",
+    "rs3": "ok",
+    "rib": {
+     "status": "error",
+     "msg~": "(?i)rib",
+     "msg!~": "Standard_|BRep|NoneType"
+    },
+    "ribc": {
+     "status": "error",
+     "msg~": "(?i)open"
+    },
+    "rib0": {
+     "status": "error",
+     "msg~": "(?i)thickness"
+    },
+    "ribd": {
+     "status": "error",
+     "msg~": "(?i)depth"
+    }
+   },
+   "bodies": {
+    "b1": {
+     "volume": 6080,
+     "solids": 1
+    }
+   }
+  }
+ ]
+}

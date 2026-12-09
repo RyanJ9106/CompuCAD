@@ -1,0 +1,18 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_parameters_expressions_units",
+ "comment": "Baseline (working behaviour, must PASS): parameter expressions with units and functions drive a box ('1 in', sqrt, deg via cos).",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"w": {"expr": "1 in"}, "d": {"expr": "sqrt(2)*5"}, "a": {"expr": "60 deg"}},
+ "features": [
+  {"id": "b", "type": "box", "size": ["w", "d", "w/2 + 1"], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {"id": "c", "type": "cylinder", "radius": "5 * cos(a)", "height": 10, "position": [60, 0, 0]}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"*": "ok"}, "bodies": {"b": {"bbox": [25.4, 7.071, 13.7], "volume": 2460.59}, "c": {"volume": 196.35}}}
+ ]
+}

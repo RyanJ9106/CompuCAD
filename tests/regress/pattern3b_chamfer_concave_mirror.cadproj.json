@@ -1,0 +1,35 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pattern3b_chamfer_concave_mirror",
+ "comment": "Stage 3 / 3B: generic delta tools. A chamfer (removes material) and a concave fillet at the boss base (adds material) have no tool body; mirroring [boss, chamfer, fillet] and circular-patterning them reproduce both on every copy. The patterned feature list may name the features in any order: they are applied in that order.",
+ "source": "roadmap Stage 3 / 3B",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "plate", "type": "box", "size": [100, 30, 5], "operation": "new"},
+  {"id": "skb", "type": "sketch", "plane": {"ref": "XY", "offset": "5"},
+   "points": {"a": [-45, -5], "b": [-35, -5], "c": [-35, 5], "d": [-45, 5]},
+   "entities": [{"id": "l1", "type": "line", "p1": "a", "p2": "b"}, {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+                {"id": "l3", "type": "line", "p1": "c", "p2": "d"}, {"id": "l4", "type": "line", "p1": "d", "p2": "a"}],
+   "constraints": []},
+  {"id": "boss", "type": "extrude", "sketch": "skb", "profiles": "auto", "distance": "8", "operation": "join"},
+  {"id": "ch1", "type": "chamfer", "distance": "1", "edges": {"items": [
+    {"m": [-40, -5, 13], "t": "line"}, {"m": [-35, 0, 13], "t": "line"},
+    {"m": [-40, 5, 13], "t": "line"}, {"m": [-45, 0, 13], "t": "line"}]}},
+  {"id": "fl2", "type": "fillet", "radius": "1.5", "edges": {"items": [
+    {"m": [-40, -5, 5], "t": "line"}, {"m": [-35, 0, 5], "t": "line"},
+    {"m": [-40, 5, 5], "t": "line"}, {"m": [-45, 0, 5], "t": "line"}]}},
+  {"id": "mr1", "type": "mirror", "patternType": "features", "features": ["boss", "ch1", "fl2"], "plane": "YZ"},
+  {"id": "pc1", "type": "pattern_circ", "patternType": "features", "features": ["boss", "ch1", "fl2"],
+   "axis": {"origin": [-20, 0, 0], "dir": [0, 0, 1]}, "count": "2", "extentType": "full"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "mirror_and_circular",
+   "features": {"*": "ok"},
+   "bodies": {"plate": {"volume": 17405.825, "tol": 1e-5, "solids": 1, "valid": true, "faces": 45}}}
+ ]
+}

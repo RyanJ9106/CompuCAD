@@ -1,0 +1,155 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "delete_face_boss",
+ "comment": "1B: delete face heals a boss when its side and top are selected; the side alone cannot be healed -> error naming the fix (never an unchanged body with ok).",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    40,
+    30,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "bs",
+   "type": "cylinder",
+   "diameter": 10,
+   "height": 5,
+   "position": [
+    0,
+    0,
+    10
+   ],
+   "operation": "join"
+  },
+  {
+   "id": "d",
+   "type": "delete_face",
+   "faces": {
+    "items": [
+     {
+      "p": [
+       0,
+       0,
+       12.5
+      ],
+      "q": [
+       5,
+       0,
+       12.5
+      ],
+      "n": [
+       1,
+       0,
+       0
+      ]
+     },
+     {
+      "p": [
+       0,
+       0,
+       15
+      ],
+      "n": [
+       0,
+       0,
+       1
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "b2",
+   "type": "box",
+   "size": [
+    40,
+    30,
+    10
+   ],
+   "position": [
+    60,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "bs2",
+   "type": "cylinder",
+   "diameter": 10,
+   "height": 5,
+   "position": [
+    60,
+    0,
+    10
+   ],
+   "operation": "join"
+  },
+  {
+   "id": "d2",
+   "type": "delete_face",
+   "faces": {
+    "items": [
+     {
+      "p": [
+       60,
+       0,
+       12.5
+      ],
+      "q": [
+       65,
+       0,
+       12.5
+      ],
+      "n": [
+       1,
+       0,
+       0
+      ],
+      "body": "b2"
+     }
+    ]
+   }
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "features": {
+    "bs": "ok",
+    "d": "ok",
+    "d2": {
+     "status": "error",
+     "msg~": "Select all faces"
+    }
+   },
+   "bodies": {
+    "b1": {
+     "volume": 12000,
+     "faces": 6,
+     "valid": true
+    },
+    "b2": {
+     "volume": 12392.699,
+     "faces": 8
+    }
+   }
+  }
+ ]
+}

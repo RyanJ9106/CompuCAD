@@ -1,0 +1,20 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "chamfer_too_large",
+ "comment": "1C: an oversized chamfer (12 mm on the top edges of a 10 mm high box) errors with the cause, the failing edges (status badEdges, drawn red) and the bisected largest distance that works; the box is untouched.",
+ "source": "1C spec (failure reporting)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "ch", "type": "chamfer", "edges": {"selector": ">Z"}, "distance": "12"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "clean_error", "features": {"b1": "ok", "ch": {"status": "error", "msg~": "too large.*Largest distance that works: 9\\.9", "msg!~": "BRep_API|Standard_|command not done"}},
+   "bodies": {"b1": {"volume": 12000, "valid": true}}}
+ ]
+}

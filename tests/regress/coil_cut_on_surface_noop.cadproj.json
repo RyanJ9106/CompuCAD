@@ -1,0 +1,22 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "coil_cut_on_surface_noop",
+ "comment": "Audit coil: a D22 coil cut into a 22 mm cylinder (section centred on the surface = a groove) removes 0 mm3 with status ok. Correct (1D): the groove is cut (fuzzy boolean retry) or the no-op is reported.",
+ "source": "audit-hole-thread (coil On Center groove)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "cy", "type": "cylinder", "diameter": 22, "height": 30},
+  {"id": "co", "type": "coil", "diameter": 22, "section": 2, "pitch": 5, "turns": 4, "position": [0, 0, 3], "operation": "cut"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "groove_or_reported",
+    "anyOf": [{"features": {"co": ["warning", "error"]}}, {"bodies": {"cy": {"volume<": 11304.0}}}]
+  }
+ ]
+}

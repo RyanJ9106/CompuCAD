@@ -1,0 +1,32 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "hole_cuts_other_body",
+ "comment": "Audit hole h04: a through-all hole on the top face of bx (face.body='bx') also drills bx2 20 mm below (8000 -> 7902). Correct (1D): target = the face's body; bx2 untouched.",
+ "source": "audit-hole-thread/h04_twobodies",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 40, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "bx2", "type": "box", "size": [40, 40, 5], "position": [0, 0, -20], "centered": true, "operation": "new"},
+  {
+    "id": "h1",
+    "type": "hole",
+    "placement": "face",
+    "face": {"ref": "face", "point": [0, 0, 10], "normal": [0, 0, 1], "body": "bx"},
+    "points3d": [[0, 0, 10]],
+    "diameter": 5,
+    "extent": "all"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "hole_in_target", "features": {"*": "ok"}, "bodies": {"bx": {"volume": 15803.65}}},
+  {
+    "name": "other_body_untouched",
+    "bodies": {"bx2": {"volume": 8000}}
+  }
+ ]
+}

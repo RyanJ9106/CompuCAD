@@ -1,0 +1,444 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "assoc_hole_ref_edge_by_name",
+ "comment": "3D: a hole dimensioned 3 mm from the outer right edge of an L-shaped plate (edge names ft [ex/end, ex/side/l2]). When the plate grows from W=60 to W=100 the notch edge (x=30) becomes nearer to the recorded midpoint than the outer edge: the named reference (ex) stays on the outer edge, so the 8 mm hole breaks out of the right side (less material removed); the unnamed one (fx, old file) keeps the Stage 2 behaviour and binds to the notch edge (a full hole in the middle).",
+ "source": "stage3/3D",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "W": {
+   "expr": "60"
+  }
+ },
+ "features": [
+  {
+   "id": "exs",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "a": [
+     0,
+     0
+    ],
+    "b": [
+     60,
+     0
+    ],
+    "c": [
+     60,
+     20
+    ],
+    "d": [
+     30,
+     20
+    ],
+    "e": [
+     30,
+     40
+    ],
+    "g": [
+     0,
+     40
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "e"
+    },
+    {
+     "id": "l5",
+     "type": "line",
+     "p1": "e",
+     "p2": "g"
+    },
+    {
+     "id": "l6",
+     "type": "line",
+     "p1": "g",
+     "p2": "a"
+    }
+   ],
+   "constraints": [
+    {
+     "type": "fix",
+     "p": "a"
+    },
+    {
+     "type": "horizontal",
+     "e": "l1"
+    },
+    {
+     "type": "vertical",
+     "e": "l2"
+    },
+    {
+     "type": "horizontal",
+     "e": "l3"
+    },
+    {
+     "type": "vertical",
+     "e": "l4"
+    },
+    {
+     "type": "horizontal",
+     "e": "l5"
+    },
+    {
+     "type": "vertical",
+     "e": "l6"
+    },
+    {
+     "type": "length",
+     "e": "l1",
+     "value": "W"
+    },
+    {
+     "type": "length",
+     "e": "l2",
+     "value": 20
+    },
+    {
+     "type": "length",
+     "e": "l3",
+     "value": "W-30"
+    },
+    {
+     "type": "length",
+     "e": "l6",
+     "value": 40
+    }
+   ]
+  },
+  {
+   "id": "ex",
+   "type": "extrude",
+   "sketch": "exs",
+   "profiles": "auto",
+   "extent": "distance",
+   "distance": 10,
+   "operation": "new"
+  },
+  {
+   "id": "h_ex",
+   "type": "hole",
+   "placement": "face",
+   "face": {
+    "ref": "face",
+    "point": [
+     25,
+     17.142857,
+     10
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "body": "ex",
+    "q": [
+     50,
+     10,
+     10
+    ],
+    "tag": "ex/end"
+   },
+   "points3d": [
+    [
+     50,
+     10,
+     10
+    ]
+   ],
+   "holeType": "simple",
+   "tapType": "simple",
+   "diameter": 8,
+   "extent": "all",
+   "refs": [
+    {
+     "m": [
+      60,
+      10,
+      10
+     ],
+     "t": "line",
+     "dir": [
+      0,
+      1,
+      0
+     ],
+     "f1": [
+      0,
+      0,
+      1
+     ],
+     "f2": [
+      1,
+      0,
+      0
+     ],
+     "len": 20,
+     "body": "ex",
+     "distance": 3,
+     "ft": [
+      "ex/end",
+      "ex/side/l2"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fxs",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "a": [
+     200,
+     0
+    ],
+    "b": [
+     260,
+     0
+    ],
+    "c": [
+     260,
+     20
+    ],
+    "d": [
+     230,
+     20
+    ],
+    "e": [
+     230,
+     40
+    ],
+    "g": [
+     200,
+     40
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "e"
+    },
+    {
+     "id": "l5",
+     "type": "line",
+     "p1": "e",
+     "p2": "g"
+    },
+    {
+     "id": "l6",
+     "type": "line",
+     "p1": "g",
+     "p2": "a"
+    }
+   ],
+   "constraints": [
+    {
+     "type": "fix",
+     "p": "a"
+    },
+    {
+     "type": "horizontal",
+     "e": "l1"
+    },
+    {
+     "type": "vertical",
+     "e": "l2"
+    },
+    {
+     "type": "horizontal",
+     "e": "l3"
+    },
+    {
+     "type": "vertical",
+     "e": "l4"
+    },
+    {
+     "type": "horizontal",
+     "e": "l5"
+    },
+    {
+     "type": "vertical",
+     "e": "l6"
+    },
+    {
+     "type": "length",
+     "e": "l1",
+     "value": "W"
+    },
+    {
+     "type": "length",
+     "e": "l2",
+     "value": 20
+    },
+    {
+     "type": "length",
+     "e": "l3",
+     "value": "W-30"
+    },
+    {
+     "type": "length",
+     "e": "l6",
+     "value": 40
+    }
+   ]
+  },
+  {
+   "id": "fx",
+   "type": "extrude",
+   "sketch": "fxs",
+   "profiles": "auto",
+   "extent": "distance",
+   "distance": 10,
+   "operation": "new"
+  },
+  {
+   "id": "h_fx",
+   "type": "hole",
+   "placement": "face",
+   "face": {
+    "ref": "face",
+    "point": [
+     225,
+     17.142857,
+     10
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "body": "fx",
+    "q": [
+     250,
+     10,
+     10
+    ]
+   },
+   "points3d": [
+    [
+     250,
+     10,
+     10
+    ]
+   ],
+   "holeType": "simple",
+   "tapType": "simple",
+   "diameter": 8,
+   "extent": "all",
+   "refs": [
+    {
+     "m": [
+      260,
+      10,
+      10
+     ],
+     "t": "line",
+     "dir": [
+      0,
+      1,
+      0
+     ],
+     "f1": [
+      0,
+      0,
+      1
+     ],
+     "f2": [
+      1,
+      0,
+      0
+     ],
+     "len": 20,
+     "body": "fx",
+     "distance": 3
+    }
+   ]
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "W60",
+   "features": {
+    "*": "ok"
+   },
+   "bodyCount": 2,
+   "bodies": {
+    "ex": {
+     "valid": true,
+     "volume": 17533.6101
+    },
+    "fx": {
+     "valid": true,
+     "volume": 17533.6101
+    }
+   }
+  },
+  {
+   "name": "W100",
+   "params": {
+    "W": "100"
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodyCount": 2,
+   "bodies": {
+    "ex": {
+     "valid": true,
+     "volume": 25533.6101
+    },
+    "fx": {
+     "valid": true,
+     "volume": 25497.3452
+    }
+   }
+  }
+ ]
+}

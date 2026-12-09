@@ -1,0 +1,20 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "f1_join_bridges_two_bodies",
+ "comment": "F1: a join tool that overlaps two bodies merges them into one body (the first keeps its id); affected ids are recorded.",
+ "source": "F1 acceptance (roadmap Stage 0b)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "a", "type": "box", "size": [10, 10, 10], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {"id": "b", "type": "box", "size": [10, 10, 10], "position": [30, 0, 0], "centered": false, "operation": "new"},
+  {"id": "bar", "type": "box", "size": [30, 4, 4], "position": [5, 3, 3], "centered": false, "operation": "join"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "merged", "features": {"*": "ok"}, "bodyCount": 1, "bodies": {"a": {"volume": 2320, "solids": 1, "valid": true, "bbox": [40, 10, 10]}, "b": null}}
+ ]
+}

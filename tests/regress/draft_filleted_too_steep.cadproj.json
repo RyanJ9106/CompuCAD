@@ -1,0 +1,21 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "draft_filleted_too_steep",
+ "comment": "2F: a 30 deg draft of a box side with its tangent chain (r3 vertical fillets, 20 mm tall) is impossible - the fillet cones collapse above atan(3/20) = 8.53 deg. It used to be 'repaired' by ShapeFix into a wrong valid solid with status ok (and at 60 deg ShapeFix ran for minutes). Now: error with the max angle; 8 deg works.",
+ "source": "2F",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"a": {"expr": "30"}},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "f1", "type": "fillet", "radius": 3, "edges": {"selector": "|Z", "body": "b1"}},
+  {"id": "dr", "type": "draft", "plane": "XY", "angle": "a", "faces": {"items": [{"p": [0, -15, 10], "n": [0, -1, 0]}]}}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "too_steep", "features": {"dr": {"status": "error", "msg~": "max ≈ 8[.][45]"}}, "bodies": {"b1": {"bbox": [40, 30, 20]}}},
+  {"name": "ok_at_8", "params": {"a": 8}, "features": {"*": "ok"}, "bodies": {"b1": {"valid": true, "solids": 1}}}
+ ]
+}

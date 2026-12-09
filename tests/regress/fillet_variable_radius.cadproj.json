@@ -1,0 +1,37 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "fillet_variable_radius",
+ "comment": "2D acceptance: variable-radius fillet (Radius Type = Variable). The top front edge of a 40x30x10 box goes from radius 1 at the edge start (payload point a) to 3 at its end through OCCT's (u, r) law; the result is one valid solid that removes (1-pi/4)*L*(r1^2+r1 r2+r2^2)/3 = 40.06 mm^3 (linear law within 2 %). An intermediate point (0.5, 4) bulges the middle; a zero radius, a position outside 0..1 and duplicate positions are clean errors; an empty end radius = start radius (constant).",
+ "source": "2D spec (variable radius)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"r1": {"expr": "1"}, "r2": {"expr": "3"}, "pmid": {"expr": "0.5"}, "rmid": {"expr": "4"}},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "b2", "type": "box", "size": [40, 30, 10], "position": [0, 100, 0], "centered": true, "operation": "new"},
+  {"id": "b3", "type": "box", "size": [40, 30, 10], "position": [0, 200, 0], "centered": true, "operation": "new"},
+  {"id": "fl1", "type": "fillet", "edges": {"items": [{"m": [0, -15, 10], "t": "line"}]},
+   "radiusType": "variable", "radius": "r1", "radiusEnd": "r2"},
+  {"id": "fl2", "type": "fillet", "edges": {"items": [{"m": [0, 85, 10], "t": "line"}]},
+   "radiusType": "variable", "radius": "r1", "radiusEnd": "r2", "radiusPoints": [{"position": "pmid", "radius": "rmid"}]},
+  {"id": "fl3", "type": "fillet", "edges": {"items": [{"m": [0, 185, 10], "t": "line"}]},
+   "radiusType": "variable", "radius": "2", "radiusEnd": ""}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "linear_1_to_3", "features": {"*": "ok"},
+   "bodies": {"b1": {"volume": 11962.095, "tol": 1e-6, "solids": 1, "faces": 7, "valid": true, "bbox": [40, 30, 10]},
+              "b2": {"volume": 11908.934, "tol": 1e-6, "solids": 1, "faces": 7, "valid": true},
+              "b3": {"volume": 11965.664, "tol": 1e-6, "solids": 1, "faces": 7, "valid": true}}},
+  {"name": "linear_law_volume", "bodies": {"b1": {"volume": 11960, "tol": 0.0002}}},
+  {"name": "zero_radius_point", "params": {"rmid": "0"},
+   "features": {"fl1": "ok", "fl2": {"status": "error", "msg~": "(?i)radius point 1.*greater than 0"}},
+   "bodies": {"b2": {"volume": 12000}}},
+  {"name": "position_outside", "params": {"pmid": "1.2"},
+   "features": {"fl2": {"status": "error", "msg~": "(?i)position must be between 0 and 1"}}},
+  {"name": "zero_start_radius", "params": {"r1": "0"},
+   "features": {"fl1": {"status": "error", "msg~": "(?i)radius must be greater than 0"}}}
+ ]
+}

@@ -1,0 +1,210 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pattern_compute_adjust",
+ "comment": "2G: pattern compute Adjust re-runs the patterned feature at each instance, so pins extruded up to a tilted plane stop on it at their own position (heights 15/20/25); Identical copies the first pin (15/15/15).",
+ "source": "2G",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "pi",
+   "type": "box",
+   "size": [
+    80,
+    20,
+    5
+   ],
+   "position": [
+    30,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "ski",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": "5"
+   },
+   "points": {
+    "c": [
+     0,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 3
+    }
+   ],
+   "constraints": [
+    {
+     "type": "fix",
+     "p": "c"
+    }
+   ]
+  },
+  {
+   "id": "exi",
+   "type": "extrude",
+   "sketch": "ski",
+   "profiles": "auto",
+   "extent": "to",
+   "operation": "join",
+   "targets": [
+    "pi"
+   ],
+   "toFace": {
+    "origin": [
+     0,
+     0,
+     20
+    ],
+    "xDir": [
+     1,
+     0,
+     0.2
+    ],
+    "normal": [
+     -0.2,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "ri",
+   "type": "pattern_rect",
+   "patternType": "features",
+   "features": [
+    "exi"
+   ],
+   "dir1": {
+    "world": "X"
+   },
+   "count1": "3",
+   "spacing1": "25",
+   "compute": "identical"
+  },
+  {
+   "id": "pa",
+   "type": "box",
+   "size": [
+    80,
+    20,
+    5
+   ],
+   "position": [
+    30,
+    50,
+    0
+   ]
+  },
+  {
+   "id": "ska",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": "5"
+   },
+   "points": {
+    "c": [
+     0,
+     50
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 3
+    }
+   ],
+   "constraints": [
+    {
+     "type": "fix",
+     "p": "c"
+    }
+   ]
+  },
+  {
+   "id": "exa",
+   "type": "extrude",
+   "sketch": "ska",
+   "profiles": "auto",
+   "extent": "to",
+   "operation": "join",
+   "targets": [
+    "pa"
+   ],
+   "toFace": {
+    "origin": [
+     0,
+     0,
+     20
+    ],
+    "xDir": [
+     1,
+     0,
+     0.2
+    ],
+    "normal": [
+     -0.2,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "ra",
+   "type": "pattern_rect",
+   "patternType": "features",
+   "features": [
+    "exa"
+   ],
+   "dir1": {
+    "world": "X"
+   },
+   "count1": "3",
+   "spacing1": "25",
+   "compute": "adjust"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "adjust",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "pi": {
+     "volume": 9272.345024703865,
+     "tol": 0.002,
+     "max": [
+      null,
+      null,
+      20.6
+     ]
+    },
+    "pa": {
+     "volume": 9696.460032938488,
+     "tol": 0.002,
+     "max": [
+      null,
+      null,
+      30.6
+     ]
+    }
+   }
+  }
+ ]
+}

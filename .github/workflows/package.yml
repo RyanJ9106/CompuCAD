@@ -1,0 +1,71 @@
+# Every push to main: build the shareable CompuCAD zip, publish it as a GitHub Release (newest = "latest"), and
+# refresh the download page on GitHub Pages. Pages needs a public repo or a paid plan and must be switched on
+# (Settings -> Pages -> Source: GitHub Actions); until then the Pages job is skipped and the Release carries the zip.
+name: Package
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: package
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+      pages: ${{ steps.pages.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 50
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Build the zip
+        id: build
+        run: |
+          python tools/make_release.py --out dist
+          echo "version=$(cat dist/VERSION)" >> "$GITHUB_OUTPUT"
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.build.outputs.version }}
+        run: |
+          gh release create "v$V" "dist/CompuCAD-$V.zip" dist/CompuCAD.zip \
+            --title "CompuCAD $V" --notes-file dist/NOTES.md --latest --target "$GITHUB_SHA"
+          # keep the newest 20 releases
+          gh release list --limit 200 --json tagName --jq '.[20:][].tagName' | while read -r t; do
+            gh release delete "$t" --yes --cleanup-tag || true
+          done
+      - name: Build the download page
+        run: python tools/make_site.py --out site --version "${{ steps.build.outputs.version }}" --repo "$GITHUB_REPOSITORY" --zip dist/CompuCAD.zip
+      - name: Is GitHub Pages enabled?
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/pages" >/dev/null 2>&1; then echo "enabled=true" >> "$GITHUB_OUTPUT"; else echo "enabled=false" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/upload-pages-artifact@v4
+        if: steps.pages.outputs.enabled == 'true'
+        with:
+          path: site
+
+  pages:
+    needs: package
+    if: needs.package.outputs.pages == 'true'   # skipped until Pages is switched on (public repo or paid plan)
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

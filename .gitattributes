@@ -1,0 +1,3 @@
+# macOS launchers must keep Unix line endings
+*.command text eol=lf
+*.bat text eol=crlf

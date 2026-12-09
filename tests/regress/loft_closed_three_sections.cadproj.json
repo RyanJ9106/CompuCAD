@@ -1,0 +1,501 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "loft_closed_three_sections",
+ "comment": "2C acceptance: Closed loft ('Closed') of three sections on planes turning about Z gives one valid ring solid: squares of 8/10/12 (smooth, periodic) and circles r5 (one periodic face). Ruled closed is valid too. Fewer than three sections, or a point section, is an error.",
+ "source": "2C",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "q0",
+   "type": "sketch",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     0
+    ],
+    "xDir": [
+     1.0,
+     0.0,
+     0
+    ],
+    "normal": [
+     -0.0,
+     1.0,
+     0
+    ]
+   },
+   "points": {
+    "a": [
+     26.0,
+     -4.0
+    ],
+    "b": [
+     34.0,
+     -4.0
+    ],
+    "c": [
+     34.0,
+     4.0
+    ],
+    "d": [
+     26.0,
+     4.0
+    ]
+   },
+   "entities": [
+    {
+     "id": "l0",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "q1",
+   "type": "sketch",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     0
+    ],
+    "xDir": [
+     -0.4999999999999998,
+     0.8660254037844387,
+     0
+    ],
+    "normal": [
+     -0.8660254037844387,
+     -0.4999999999999998,
+     0
+    ]
+   },
+   "points": {
+    "a": [
+     25.0,
+     -5.0
+    ],
+    "b": [
+     35.0,
+     -5.0
+    ],
+    "c": [
+     35.0,
+     5.0
+    ],
+    "d": [
+     25.0,
+     5.0
+    ]
+   },
+   "entities": [
+    {
+     "id": "l0",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "q2",
+   "type": "sketch",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     0
+    ],
+    "xDir": [
+     -0.5000000000000004,
+     -0.8660254037844385,
+     0
+    ],
+    "normal": [
+     0.8660254037844385,
+     -0.5000000000000004,
+     0
+    ]
+   },
+   "points": {
+    "a": [
+     24.0,
+     -6.0
+    ],
+    "b": [
+     36.0,
+     -6.0
+    ],
+    "c": [
+     36.0,
+     6.0
+    ],
+    "d": [
+     24.0,
+     6.0
+    ]
+   },
+   "entities": [
+    {
+     "id": "l0",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "c0",
+   "type": "sketch",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     100
+    ],
+    "xDir": [
+     1.0,
+     0.0,
+     0
+    ],
+    "normal": [
+     -0.0,
+     1.0,
+     0
+    ]
+   },
+   "points": {
+    "c": [
+     30,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 5
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "c1",
+   "type": "sketch",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     100
+    ],
+    "xDir": [
+     -0.4999999999999998,
+     0.8660254037844387,
+     0
+    ],
+    "normal": [
+     -0.8660254037844387,
+     -0.4999999999999998,
+     0
+    ]
+   },
+   "points": {
+    "c": [
+     30,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 5
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "c2",
+   "type": "sketch",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     100
+    ],
+    "xDir": [
+     -0.5000000000000004,
+     -0.8660254037844385,
+     0
+    ],
+    "normal": [
+     0.8660254037844385,
+     -0.5000000000000004,
+     0
+    ]
+   },
+   "points": {
+    "c": [
+     30,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 5
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "sp",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": 50
+   },
+   "points": {
+    "p": [
+     0,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "h",
+     "type": "point",
+     "p": "p"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "ring",
+   "type": "loft",
+   "closed": true,
+   "sections": [
+    {
+     "sketch": "q0"
+    },
+    {
+     "sketch": "q1"
+    },
+    {
+     "sketch": "q2"
+    }
+   ]
+  },
+  {
+   "id": "tube",
+   "type": "loft",
+   "closed": true,
+   "sections": [
+    {
+     "sketch": "c0"
+    },
+    {
+     "sketch": "c1"
+    },
+    {
+     "sketch": "c2"
+    }
+   ]
+  },
+  {
+   "id": "ruled",
+   "type": "loft",
+   "closed": true,
+   "ruled": true,
+   "sections": [
+    {
+     "sketch": "q0"
+    },
+    {
+     "sketch": "q1"
+    },
+    {
+     "sketch": "q2"
+    }
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "two",
+   "type": "loft",
+   "closed": true,
+   "sections": [
+    {
+     "sketch": "q0"
+    },
+    {
+     "sketch": "q1"
+    }
+   ]
+  },
+  {
+   "id": "withpt",
+   "type": "loft",
+   "closed": true,
+   "sections": [
+    {
+     "sketch": "q0"
+    },
+    {
+     "sketch": "q1"
+    },
+    {
+     "sketch": "q2"
+    },
+    {
+     "point": {
+      "sketch": "sp",
+      "id": "p"
+     }
+    }
+   ]
+  },
+  {
+   "id": "conds",
+   "type": "loft",
+   "closed": true,
+   "sections": [
+    {
+     "sketch": "c0"
+    },
+    {
+     "sketch": "c1"
+    },
+    {
+     "sketch": "c2"
+    }
+   ],
+   "startCondition": "direction",
+   "operation": "new"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "features": {
+    "ring": "ok",
+    "tube": "ok",
+    "ruled": "ok",
+    "two": {
+     "status": "error",
+     "msg~": "(?i)three sections"
+    },
+    "withpt": {
+     "status": "error",
+     "msg~": "(?i)point"
+    },
+    "conds": {
+     "status": "warning",
+     "msg~": "(?i)no ends"
+    }
+   },
+   "bodies": {
+    "ring": {
+     "solids": 1,
+     "valid": true,
+     "volume>": 12000,
+     "volume<": 24000,
+     "bbox": [
+      null,
+      null,
+      12.253
+     ],
+     "bboxTol": 0.05
+    },
+    "tube": {
+     "solids": 1,
+     "valid": true,
+     "faces": 1,
+     "volume>": 12000,
+     "volume<": 15500,
+     "bbox": [
+      null,
+      null,
+      10
+     ]
+    },
+    "ruled": {
+     "solids": 1,
+     "valid": true,
+     "volume>": 5000
+    },
+    "conds": {
+     "solids": 1,
+     "valid": true
+    }
+   }
+  }
+ ]
+}

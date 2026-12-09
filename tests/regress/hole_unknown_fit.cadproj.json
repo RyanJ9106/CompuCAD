@@ -1,0 +1,33 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "hole_unknown_fit",
+ "comment": "Audit hole h02: standard fit 'loose' (not in the table) fails with a raw KeyError text \"'loose'\". Correct (1D): a 'loose' fit exists (then the hole is cut), or a clean error message.",
+ "source": "audit-hole-thread/h02_badfit",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 40, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {
+    "id": "h1",
+    "type": "hole",
+    "placement": "face",
+    "face": {"ref": "face", "point": [0, 0, 10], "normal": [0, 0, 1]},
+    "points3d": [[0, 0, 10]],
+    "standard": {"size": "M3", "fit": "loose"},
+    "extent": "all"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "clean",
+    "anyOf": [
+      {"features": {"h1": "ok"}, "bodies": {"bx": {"volume<": 16000}}},
+      {"features": {"h1": {"status": "error", "msg~": "(?i)fit", "msg!~": "^'\\w+'$"}}}
+    ]
+  }
+ ]
+}

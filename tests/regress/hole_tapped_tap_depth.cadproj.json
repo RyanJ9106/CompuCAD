@@ -1,0 +1,107 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "hole_tapped_tap_depth",
+ "comment": "2E: tapped M6 blind 12 hole with a 6 mm tap depth: groove only over 6 mm (less removed than a full-depth tap).",
+ "source": "stage2/2E",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "bx",
+   "type": "box",
+   "size": [
+    "40",
+    "40",
+    "10"
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "h1",
+   "type": "hole",
+   "placement": "face",
+   "face": {
+    "ref": "face",
+    "point": [
+     0,
+     0,
+     10
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "points3d": [
+    [
+     0,
+     0,
+     10
+    ]
+   ],
+   "holeType": "simple",
+   "tapType": "tapped",
+   "threadSize": "M6",
+   "extent": "distance",
+   "depth": 8,
+   "drillPoint": "flat",
+   "fullTapDepth": false,
+   "tapDepth": 4
+  },
+  {
+   "id": "h2",
+   "type": "hole",
+   "placement": "face",
+   "face": {
+    "ref": "face",
+    "point": [
+     0,
+     0,
+     10
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "points3d": [
+    [
+     10,
+     10,
+     10
+    ]
+   ],
+   "holeType": "simple",
+   "tapType": "tapped",
+   "threadSize": "M6",
+   "extent": "distance",
+   "depth": 8,
+   "drillPoint": "flat"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "bx": {
+     "valid": true,
+     "solids": 1
+    }
+   }
+  }
+ ]
+}

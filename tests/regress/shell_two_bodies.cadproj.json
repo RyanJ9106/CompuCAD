@@ -1,0 +1,20 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "shell_two_bodies",
+ "comment": "1G: one shell feature with faces on two bodies shells both bodies (no body / lump dropped).",
+ "source": "1G",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {"id": "b2", "type": "box", "size": [10, 10, 10], "position": [60, 0, 0], "centered": false, "operation": "new"},
+  {"id": "sh", "type": "shell", "faces": {"items": [{"p": [20, 15, 20], "n": [0, 0, 1]}, {"p": [65, 5, 10], "n": [0, 0, 1]}]}, "thickness": 1}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "both_shelled", "features": {"sh": "ok"}, "bodyCount": 2, "bodies": {"bx": {"volume": 3784, "faces": 11}, "b2": {"volume": 424, "faces": 11}}}
+ ]
+}

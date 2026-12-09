@@ -1,0 +1,25 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "combine_intersect_disjoint",
+ "comment": "Audit modify (critical): combine intersect with a disjoint tool -> status ok, target and tool both GONE (empty model). Correct (1G/F1): error, state intact.",
+ "source": "audit-shell-draft-split t_cb",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "fa", "type": "box", "size": [10, 10, 10], "position": [100, 0, 0], "centered": true, "operation": "new"},
+  {"id": "c", "type": "combine", "target": "b1", "tools": ["fa"], "operation": "intersect"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "errors",
+    "features": {"c": {"status": "error", "msg~": "(?i)overlap"}},
+    "bodyCount": 2,
+    "bodies": {"b1": {"volume": 24000}, "fa": {"volume": 1000}}
+  }
+ ]
+}

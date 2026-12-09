@@ -1,0 +1,23 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "shell_outside_default_rounded",
+ "comment": "Audit modify: shell outside t=2 uses kind 'arc' by default -> 23 faces with rounded outer edges (8707.9 mm3). Expected: sharp corners. Correct (1G): default kind 'intersection' -> 11 faces, 8912 mm3.",
+ "source": "audit-shell-draft-split t_shell (outside, kind)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "s", "type": "shell", "faces": {"items": [{"p": [0, 0, 20], "n": [0, 0, 1]}]}, "thickness": 2, "direction": "outside"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "shelled", "features": {"s": "ok"}, "bodies": {"b1": {"solids": 1, "valid": true, "bbox": [44, 34, 22]}}},
+  {
+    "name": "sharp_corners",
+    "bodies": {"b1": {"faces": 11, "volume": 8912}}
+  }
+ ]
+}

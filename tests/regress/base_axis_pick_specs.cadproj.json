@@ -1,0 +1,49 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_axis_pick_specs",
+ "comment": "Baseline (must PASS): the axis specs the F4 canvas axis pick writes. Sketch plane = XZ shifted up 5 (its own X axis is the line z=5). A rectangle u 0..10, v 0..5 revolved about the world X axis picked on canvas ({origin:[0,0,0], dir:[1,0,0]}, stored explicitly because 'X' next to a sketch means the sketch X axis): annulus r 5..10, volume pi*(100-25)*10. About a picked construction axis ({axis:id}) on world X: same. About the sketch 'X' axis: solid r 0..5, volume pi*25*10.",
+ "source": "roadmap F4 (pickable axes)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk",
+    "type": "sketch",
+    "plane": {"origin": [0, 0, 5], "xDir": [1, 0, 0], "normal": [0, -1, 0]},
+    "points": {"p1": [0, 0], "p2": [10, 0], "p3": [10, 5], "p4": [0, 5]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "p1", "p2": "p2"},
+      {"id": "l2", "type": "line", "p1": "p2", "p2": "p3"},
+      {"id": "l3", "type": "line", "p1": "p3", "p2": "p4"},
+      {"id": "l4", "type": "line", "p1": "p4", "p2": "p1"}
+    ],
+    "constraints": [
+      {"type": "coincident", "a": "p1", "b": "O"},
+      {"type": "horizontal", "e": "l1"}, {"type": "vertical", "e": "l2"},
+      {"type": "horizontal", "e": "l3"}, {"type": "vertical", "e": "l4"},
+      {"type": "length", "e": "l1", "value": "10"}, {"type": "length", "e": "l2", "value": "5"}
+    ]
+  },
+  {"id": "axx", "type": "axis", "mode": "points", "p1": [0, 0, 0], "p2": [1, 0, 0]},
+  {"id": "rw", "type": "revolve", "sketch": "sk", "profiles": "auto", "axis": {"origin": [0, 0, 0], "dir": [1, 0, 0]}, "angle": "360", "operation": "new"},
+  {"id": "move1", "type": "move", "bodies": ["rw"], "translate": [0, 100, 0]},
+  {"id": "rc", "type": "revolve", "sketch": "sk", "profiles": "auto", "axis": {"axis": "axx"}, "angle": "360", "operation": "new"},
+  {"id": "move2", "type": "move", "bodies": ["rc"], "translate": [0, 200, 0]},
+  {"id": "rs", "type": "revolve", "sketch": "sk", "profiles": "auto", "axis": "X", "angle": "360", "operation": "new"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "features": {"*": "ok"},
+    "sketches": {"sk": {"dof": 0}},
+    "bodies": {
+      "rw": {"volume": 2356.194, "bbox": [10, 20, 20], "solids": 1, "valid": true},
+      "rc": {"volume": 2356.194, "bbox": [10, 20, 20], "solids": 1, "valid": true},
+      "rs": {"volume": 785.398, "bbox": [10, 10, 10], "solids": 1, "valid": true}
+    }
+  }
+ ]
+}

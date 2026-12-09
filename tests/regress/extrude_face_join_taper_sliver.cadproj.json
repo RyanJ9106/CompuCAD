@@ -1,0 +1,46 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "extrude_face_join_taper_sliver",
+ "comment": "Audit extrude face_join_taper: tapered join of the top face onto its own body leaves an extra sliver face from the 1 um overlap hack (11 faces). Correct (1A, BRepFeat_MakePrism): 10 faces.",
+ "source": "audit-extrude/face_join_taper",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk1",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"a": [0, 0], "b": [40, 0], "c": [40, 30], "d": [0, 30]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {"id": "ex1", "type": "extrude", "sketch": "sk1", "profiles": "auto", "distance": 10, "operation": "new"},
+  {
+    "id": "ex2",
+    "type": "extrude",
+    "faces": {"items": [{"p": [20, 15, 10], "n": [0, 0, 1]}]},
+    "profiles": "none",
+    "distance": "5",
+    "taper": "10",
+    "operation": "join"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "joined",
+    "features": {"*": "ok"},
+    "bodyCount": 1,
+    "bodies": {"ex1": {"solids": 1, "valid": true, "bbox": [40, 30, 15]}}
+  },
+  {"name": "no_sliver", "bodies": {"ex1": {"faces": 10}}}
+ ]
+}

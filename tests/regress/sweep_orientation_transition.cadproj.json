@@ -1,0 +1,243 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "sweep_orientation_transition",
+ "comment": "1E: orientation parallel keeps the profile orientation (translated, not turned) - along a straight leg it is a plain 4x4x30 prism; perpendicular follows the L path with right corners; transition round builds a valid solid at a sharp corner, transformed cannot and says so; unknown values are clean errors.",
+ "source": "1E sweep spec",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "pth",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "a": [
+     0,
+     0
+    ],
+    "b": [
+     30,
+     0
+    ],
+    "c": [
+     30,
+     30
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "sq",
+   "type": "sketch",
+   "plane": "YZ",
+   "points": {
+    "a": [
+     -2,
+     -2
+    ],
+    "b": [
+     2,
+     -2
+    ],
+    "c": [
+     2,
+     2
+    ],
+    "d": [
+     -2,
+     2
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "perp",
+   "type": "sweep",
+   "sketch": "sq",
+   "profiles": "auto",
+   "path": {
+    "sketch": "pth",
+    "entities": [
+     "l1",
+     "l2"
+    ]
+   },
+   "operation": "new"
+  },
+  {
+   "id": "round",
+   "type": "sweep",
+   "sketch": "sq",
+   "profiles": "auto",
+   "path": {
+    "sketch": "pth",
+    "entities": [
+     "l1",
+     "l2"
+    ]
+   },
+   "operation": "new",
+   "transition": "round"
+  },
+  {
+   "id": "trans",
+   "type": "sweep",
+   "sketch": "sq",
+   "profiles": "auto",
+   "path": {
+    "sketch": "pth",
+    "entities": [
+     "l1",
+     "l2"
+    ]
+   },
+   "operation": "new",
+   "transition": "transformed"
+  },
+  {
+   "id": "par",
+   "type": "sweep",
+   "sketch": "sq",
+   "profiles": "auto",
+   "path": {
+    "sketch": "pth",
+    "entities": [
+     "l1"
+    ]
+   },
+   "operation": "new",
+   "orientation": "parallel"
+  },
+  {
+   "id": "badori",
+   "type": "sweep",
+   "sketch": "sq",
+   "profiles": "auto",
+   "path": {
+    "sketch": "pth",
+    "entities": [
+     "l1"
+    ]
+   },
+   "operation": "new",
+   "orientation": "sideways"
+  },
+  {
+   "id": "badtr",
+   "type": "sweep",
+   "sketch": "sq",
+   "profiles": "auto",
+   "path": {
+    "sketch": "pth",
+    "entities": [
+     "l1"
+    ]
+   },
+   "operation": "new",
+   "transition": "zigzag"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "options",
+   "features": {
+    "pth": "ok",
+    "sq": "ok",
+    "perp": "ok",
+    "round": "ok",
+    "par": "ok",
+    "trans": {
+     "status": "error",
+     "msg~": "(?i)transformed.*corner",
+     "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero|object has no"
+    },
+    "badori": {
+     "status": "error",
+     "msg~": "(?i)orientation",
+     "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero|object has no"
+    },
+    "badtr": {
+     "status": "error",
+     "msg~": "(?i)transition",
+     "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero|object has no"
+    }
+   },
+   "bodies": {
+    "perp": {
+     "volume": 960,
+     "tol": 0.01,
+     "solids": 1,
+     "valid": true,
+     "min": [
+      0,
+      -2,
+      -2
+     ],
+     "max": [
+      32,
+      30,
+      2
+     ]
+    },
+    "round": {
+     "solids": 1,
+     "valid": true
+    },
+    "par": {
+     "volume": 480,
+     "solids": 1,
+     "valid": true,
+     "bbox": [
+      30,
+      4,
+      4
+     ]
+    }
+   }
+  }
+ ]
+}

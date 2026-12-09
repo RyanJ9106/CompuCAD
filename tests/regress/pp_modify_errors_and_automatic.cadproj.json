@@ -1,0 +1,380 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pp_modify_errors_and_automatic",
+ "comment": "3A: Modify Existing Feature errors with a plain reason when the face has no feature parameter (an extrude side face, the start face of a through-all extrude, a box pulled to zero height) and names New offset; Automatic modifies the feature when the face maps (box top -> size) and otherwise makes a new offset (the side face is offset by 2: 40x30 -> 42x30).",
+ "source": "stage3/3A",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "s1",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "a": [
+     0,
+     0
+    ],
+    "b": [
+     40,
+     0
+    ],
+    "c": [
+     40,
+     30
+    ],
+    "d": [
+     0,
+     30
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "e1",
+   "type": "extrude",
+   "sketch": "s1",
+   "profiles": "auto",
+   "distance": 10,
+   "operation": "new"
+  },
+  {
+   "id": "pp_side",
+   "type": "press_pull",
+   "faces": {
+    "items": [
+     {
+      "p": [
+       40,
+       15,
+       5
+      ],
+      "n": [
+       1,
+       0,
+       0
+      ]
+     }
+    ]
+   },
+   "distance": 2,
+   "offsetType": "modify"
+  },
+  {
+   "id": "s2",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "a": [
+     100,
+     0
+    ],
+    "b": [
+     140,
+     0
+    ],
+    "c": [
+     140,
+     30
+    ],
+    "d": [
+     100,
+     30
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "e2",
+   "type": "extrude",
+   "sketch": "s2",
+   "profiles": "auto",
+   "distance": 10,
+   "operation": "new"
+  },
+  {
+   "id": "pp_auto",
+   "type": "press_pull",
+   "faces": {
+    "items": [
+     {
+      "p": [
+       140,
+       15,
+       5
+      ],
+      "n": [
+       1,
+       0,
+       0
+      ]
+     }
+    ]
+   },
+   "distance": 2,
+   "offsetType": "automatic"
+  },
+  {
+   "id": "s3",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "a": [
+     200,
+     0
+    ],
+    "b": [
+     240,
+     0
+    ],
+    "c": [
+     240,
+     30
+    ],
+    "d": [
+     200,
+     30
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "e3",
+   "type": "extrude",
+   "sketch": "s3",
+   "profiles": "auto",
+   "extent": "all",
+   "operation": "new"
+  },
+  {
+   "id": "pp_start",
+   "type": "press_pull",
+   "faces": {
+    "items": [
+     {
+      "p": [
+       220,
+       15,
+       0
+      ],
+      "n": [
+       0,
+       0,
+       -1
+      ]
+     }
+    ]
+   },
+   "distance": 2,
+   "offsetType": "modify"
+  },
+  {
+   "id": "b4",
+   "type": "box",
+   "size": [
+    20,
+    20,
+    10
+   ],
+   "position": [
+    300,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "pp_zero",
+   "type": "press_pull",
+   "faces": {
+    "items": [
+     {
+      "p": [
+       300,
+       0,
+       10
+      ],
+      "n": [
+       0,
+       0,
+       1
+      ]
+     }
+    ]
+   },
+   "distance": -10,
+   "offsetType": "modify"
+  },
+  {
+   "id": "b5",
+   "type": "box",
+   "size": [
+    20,
+    20,
+    10
+   ],
+   "position": [
+    400,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "pp_auto_box",
+   "type": "press_pull",
+   "faces": {
+    "items": [
+     {
+      "p": [
+       400,
+       0,
+       10
+      ],
+      "n": [
+       0,
+       0,
+       1
+      ]
+     }
+    ]
+   },
+   "distance": 3,
+   "offsetType": "automatic"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "features": {
+    "pp_side": {
+     "status": "error",
+     "msg~": "side face.*New offset"
+    },
+    "pp_start": {
+     "status": "error",
+     "msg~": "(?i)modify existing feature"
+    },
+    "pp_zero": {
+     "status": "error",
+     "msg~": "(?i)modify existing feature"
+    },
+    "pp_auto": "ok",
+    "pp_auto_box": "ok",
+    "*": "ok"
+   },
+   "bodies": {
+    "e1": {
+     "volume": 12000,
+     "bbox": [
+      40,
+      30,
+      10
+     ]
+    },
+    "e2": {
+     "volume": 12600,
+     "bbox": [
+      42,
+      30,
+      10
+     ]
+    },
+    "b4": {
+     "volume": 4000
+    },
+    "b5": {
+     "volume": 5200,
+     "bbox": [
+      20,
+      20,
+      13
+     ]
+    }
+   }
+  }
+ ]
+}

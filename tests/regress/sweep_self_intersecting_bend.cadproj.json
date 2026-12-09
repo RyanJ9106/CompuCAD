@@ -1,0 +1,39 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "sweep_self_intersecting_bend",
+ "comment": "Audit sweep S12: profile r12 > bend radius 10 -> ok, valid=True, but self-interfering at the inner bend (ArgumentAnalyzer faulty). Correct (1E/F1): a warning with the minimum bend radius.",
+ "source": "audit-revolve-sweep-loft/S12",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "pth",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"p0": [0, 0], "p1": [40, 0], "p2": [50, 10], "p3": [50, 50], "ac": [40, 10]},
+    "entities": [
+      {"id": "e1", "type": "line", "p1": "p0", "p2": "p1"},
+      {"id": "e2", "type": "arc", "c": "ac", "p1": "p1", "p2": "p2"},
+      {"id": "e3", "type": "line", "p1": "p2", "p2": "p3"}
+    ],
+    "constraints": []
+  },
+  {
+    "id": "prof",
+    "type": "sketch",
+    "plane": "YZ",
+    "points": {"c": [0, 0]},
+    "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 12}],
+    "constraints": []
+  },
+  {"id": "sw", "type": "sweep", "sketch": "prof", "path": {"sketch": "pth", "entities": ["e1", "e2", "e3"]}}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "self_intersection_present", "bodies": {"sw": {"selfInter": true}}},
+  {"name": "warns", "features": {"sw": "warning"}}
+ ]
+}

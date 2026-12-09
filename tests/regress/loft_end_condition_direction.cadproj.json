@@ -1,0 +1,264 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "loft_end_condition_direction",
+ "comment": "2C: Direction end condition on sketch profiles (takeoff angle + weight). free = 7291.7. Direction 0 deg leaves the square straight up (more volume, base stays 20 wide within the G1 bulge); +20 deg flares out, -10 at the end pinches in; 80 deg is a valid, strongly flared loft. A weight too large for the span, a weight <= 0, an angle >= 89 and a condition that does not fit the section (tangent on a profile -> warning, free used) are reported.",
+ "source": "2C",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "s0",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "a": [
+     -10.0,
+     -10.0
+    ],
+    "b": [
+     10.0,
+     -10.0
+    ],
+    "c": [
+     10.0,
+     10.0
+    ],
+    "d": [
+     -10.0,
+     10.0
+    ]
+   },
+   "entities": [
+    {
+     "id": "l0",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "s1",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": 30
+   },
+   "points": {
+    "c": [
+     0,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 6
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "free",
+   "type": "loft",
+   "sections": [
+    {
+     "sketch": "s0"
+    },
+    {
+     "sketch": "s1"
+    }
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "dir0",
+   "type": "loft",
+   "sections": [
+    {
+     "sketch": "s0"
+    },
+    {
+     "sketch": "s1"
+    }
+   ],
+   "operation": "new",
+   "startCondition": "direction"
+  },
+  {
+   "id": "dir20",
+   "type": "loft",
+   "sections": [
+    {
+     "sketch": "s0"
+    },
+    {
+     "sketch": "s1"
+    }
+   ],
+   "operation": "new",
+   "startCondition": "direction",
+   "startAngle": 20,
+   "startWeight": "1.5",
+   "endCondition": "direction",
+   "endAngle": -10
+  },
+  {
+   "id": "steep",
+   "type": "loft",
+   "sections": [
+    {
+     "sketch": "s0"
+    },
+    {
+     "sketch": "s1"
+    }
+   ],
+   "operation": "new",
+   "startCondition": "direction",
+   "startAngle": 80
+  },
+  {
+   "id": "heavy",
+   "type": "loft",
+   "sections": [
+    {
+     "sketch": "s0"
+    },
+    {
+     "sketch": "s1"
+    }
+   ],
+   "operation": "new",
+   "startCondition": "direction",
+   "startWeight": 5
+  },
+  {
+   "id": "zero",
+   "type": "loft",
+   "sections": [
+    {
+     "sketch": "s0"
+    },
+    {
+     "sketch": "s1"
+    }
+   ],
+   "operation": "new",
+   "startCondition": "direction",
+   "startWeight": 0
+  },
+  {
+   "id": "ang90",
+   "type": "loft",
+   "sections": [
+    {
+     "sketch": "s0"
+    },
+    {
+     "sketch": "s1"
+    }
+   ],
+   "operation": "new",
+   "startCondition": "direction",
+   "startAngle": 90
+  },
+  {
+   "id": "wrong",
+   "type": "loft",
+   "sections": [
+    {
+     "sketch": "s0"
+    },
+    {
+     "sketch": "s1"
+    }
+   ],
+   "operation": "new",
+   "startCondition": "tangent"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "features": {
+    "free": "ok",
+    "dir0": "ok",
+    "dir20": "ok",
+    "steep": "ok",
+    "heavy": {
+     "status": "error",
+     "msg~": "(?i)weight is too large"
+    },
+    "zero": {
+     "status": "error",
+     "msg~": "(?i)greater than 0"
+    },
+    "ang90": {
+     "status": "error",
+     "msg~": "(?i)between -89 and 89"
+    },
+    "wrong": {
+     "status": "warning",
+     "msg~": "(?i)does not apply"
+    }
+   },
+   "bodies": {
+    "free": {
+     "volume": 7291.73,
+     "valid": true
+    },
+    "dir0": {
+     "volume>": 8500,
+     "volume<": 10500,
+     "bbox": [
+      20.3,
+      20.3,
+      30
+     ],
+     "bboxTol": 0.5,
+     "valid": true,
+     "solids": 1
+    },
+    "dir20": {
+     "volume>": 11000,
+     "volume<": 14500,
+     "valid": true,
+     "solids": 1
+    },
+    "steep": {
+     "volume>": 14000,
+     "valid": true,
+     "solids": 1
+    },
+    "wrong": {
+     "volume": 7291.73
+    }
+   }
+  }
+ ]
+}

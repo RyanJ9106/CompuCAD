@@ -1,0 +1,31 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_revolve_full",
+ "comment": "Baseline (working behaviour, must PASS): rectangle u5..10 x 20 on XZ about the sketch Y axis, 360 deg (pi*(100-25)*20).",
+ "source": "audit-revolve-sweep-loft/R01",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk",
+    "type": "sketch",
+    "plane": "XZ",
+    "points": {"a": [5, 0], "b": [10, 0], "c": [10, 20], "d": [5, 20]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {"id": "rv", "type": "revolve", "sketch": "sk", "profiles": "auto", "axis": "Y", "angle": 360, "operation": "new"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"*": "ok"}, "bodies": {"rv": {"volume": 4712.389, "bbox": [20, 20, 20], "solids": 1, "valid": true}}}
+ ]
+}

@@ -1,0 +1,19 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "shell_no_selection",
+ "comment": "1G: shell with neither faces nor a body is a clean error (no last-body fallback).",
+ "source": "1G",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {"id": "sh", "type": "shell", "faces": {"items": []}, "thickness": 2}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "errors", "features": {"sh": {"status": "error", "msg~": "(?i)select"}}, "bodies": {"bx": {"volume": 24000}}}
+ ]
+}

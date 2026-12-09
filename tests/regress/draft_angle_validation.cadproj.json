@@ -1,0 +1,21 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "draft_angle_validation",
+ "comment": "1G: draft angle 0 / >= 89 deg errors cleanly; a too-steep angle (60 deg on two opposite sides of a 40 wide, 20 high box) errors with the max angle instead of a generic 'Draft failed'.",
+ "source": "1G",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {"id": "d0", "type": "draft", "faces": {"items": [{"p": [0, 15, 10], "n": [-1, 0, 0]}, {"p": [40, 15, 10], "n": [1, 0, 0]}]}, "plane": "XY", "angle": 0},
+  {"id": "d90", "type": "draft", "faces": {"items": [{"p": [0, 15, 10], "n": [-1, 0, 0]}, {"p": [40, 15, 10], "n": [1, 0, 0]}]}, "plane": "XY", "angle": 90},
+  {"id": "d60", "type": "draft", "faces": {"items": [{"p": [0, 15, 10], "n": [-1, 0, 0]}, {"p": [40, 15, 10], "n": [1, 0, 0]}]}, "plane": "XY", "angle": 60}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "errors", "features": {"d0": {"status": "error", "msg~": "(?i)must not be 0"}, "d90": {"status": "error", "msg~": "89"}, "d60": {"status": "error", "msg~": "(?i)max"}}, "bodies": {"bx": {"volume": 24000}}}
+ ]
+}

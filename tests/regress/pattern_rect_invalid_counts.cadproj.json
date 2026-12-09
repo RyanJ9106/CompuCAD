@@ -1,0 +1,30 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pattern_rect_invalid_counts",
+ "comment": "Audit pattern t02: count1='2.7' is silently truncated to 2; count1='0' and '-3' report ok and do nothing. Correct (1H): counts >= 1 integer; 0/-3 error, 2.7 warns when rounded.",
+ "source": "audit-pattern-mirror-move/t02_rect_counts",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "plate", "type": "box", "size": [60, 40, 5], "operation": "new"},
+  {
+    "id": "skh",
+    "type": "sketch",
+    "plane": {"ref": "XY", "offset": "5"},
+    "points": {"c": [-20, -10]},
+    "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 2}],
+    "constraints": []
+  },
+  {"id": "cut1", "type": "extrude", "sketch": "skh", "profiles": "auto", "extent": "all", "operation": "cut", "bothSides": true},
+  {"id": "pr", "type": "pattern_rect", "features": ["cut1"], "dir1": "X", "count1": "2.7", "spacing1": "20"},
+  {"id": "pr2", "type": "pattern_rect", "features": ["cut1"], "dir1": "Y", "count1": "0", "spacing1": "10"},
+  {"id": "pr3", "type": "pattern_rect", "features": ["cut1"], "dir1": "Y", "count1": "-3", "spacing1": "10"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "validated", "features": {"pr": "warning", "pr2": "error", "pr3": "error"}}
+ ]
+}

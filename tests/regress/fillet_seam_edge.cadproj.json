@@ -1,0 +1,22 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "fillet_seam_edge",
+ "comment": "1C: picking only the seam line of a cylinder (it lies inside one face) must give a clear 'seam edge' error, not 'No edges matched' or a kernel failure. Selecting all edges of the cylinder skips the seam silently and fillets the two circles.",
+ "source": "1C",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "c1", "type": "cylinder", "diameter": 20, "height": 10, "position": [0, 0, 0], "operation": "new"},
+  {"id": "f1", "type": "fillet", "edges": {"selector": "%LINE"}, "radius": "1"},
+  {"id": "c2", "type": "cylinder", "diameter": 20, "height": 10, "position": [50, 0, 0], "operation": "new"},
+  {"id": "f2", "type": "fillet", "edges": "all", "radius": "1"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "seam_error", "features": {"f1": {"status": "error", "msg~": "(?i)seam", "msg!~": "too large|BRep_API|No edges matched"}}},
+  {"name": "all_skips_seam", "features": {"f2": "ok"}, "bodies": {"c2": {"valid": true, "volume": 3115.227}}}
+ ]
+}

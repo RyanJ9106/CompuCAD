@@ -1,0 +1,51 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_extrude_face_join",
+ "comment": "Baseline (working behaviour, must PASS): planar body face as profile, extruded 5 and joined (audit face_join).",
+ "source": "audit-extrude/face_join",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk1",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"a": [0, 0], "b": [40, 0], "c": [40, 30], "d": [0, 30]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {
+    "id": "ex1",
+    "type": "extrude",
+    "sketch": "sk1",
+    "profiles": "auto",
+    "extent": "distance",
+    "distance": "10",
+    "operation": "new"
+  },
+  {
+    "id": "ex2",
+    "type": "extrude",
+    "faces": {"items": [{"p": [20, 15, 10], "n": [0, 0, 1]}]},
+    "profiles": "none",
+    "distance": "5",
+    "operation": "join"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "features": {"*": "ok"},
+    "bodyCount": 1,
+    "bodies": {"ex1": {"volume": 18000, "bbox": [40, 30, 15], "solids": 1, "valid": true}}
+  }
+ ]
+}

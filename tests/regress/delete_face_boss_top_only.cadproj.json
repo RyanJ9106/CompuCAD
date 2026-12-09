@@ -1,0 +1,25 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "delete_face_boss_top_only",
+ "comment": "Stage 1 leftover (2F): deleting only the TOP face of a boss used to give a valid but wrong body (the boss turned into a hole) with status ok. Correct: an error that says to select every face of the boss. Selecting side + top still heals (box back to 12000).",
+ "source": "roadmap 2F notes",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "bs", "type": "cylinder", "diameter": 10, "height": 5, "position": [0, 0, 10], "operation": "join"},
+  {"id": "d", "type": "delete_face", "faces": {"items": [{"p": [0, 0, 15], "n": [0, 0, 1]}]}},
+  {"id": "b2", "type": "box", "size": [40, 30, 10], "position": [100, 0, 0], "centered": true, "operation": "new"},
+  {"id": "bs2", "type": "box", "size": [10, 10, 5], "position": [100, 0, 10], "centered": true, "operation": "join"},
+  {"id": "d2", "type": "delete_face", "faces": {"items": [{"p": [100, 0, 15], "n": [0, 0, 1]}]}}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "top_only_errors",
+   "features": {"d": {"status": "error", "msg~": "every face"}, "d2": {"status": "error", "msg~": "every face"}},
+   "bodies": {"b1": {"volume": 12392.70, "valid": true}, "b2": {"volume": 12500, "valid": true}}}
+ ]
+}

@@ -1,0 +1,31 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "shell_nonpositive_thickness",
+ "comment": "Audit modify: shell t=0 fails with the cryptic 'Shell failed: BRep_API: command not done'; t=-2 silently behaves as outside. Correct (1G): 'Thickness must be positive' for both.",
+ "source": "audit-shell-draft-split t_shell (t=0, t=-2)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "s0", "type": "shell", "faces": {"items": [{"p": [0, 0, 20], "n": [0, 0, 1]}]}, "thickness": 0},
+  {"id": "sn", "type": "shell", "faces": {"items": [{"p": [0, 0, 20], "n": [0, 0, 1]}]}, "thickness": -2}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "zero_fails", "features": {"s0": "error"}},
+  {
+    "name": "validated",
+    "features": {
+      "s0": {
+        "status": "error",
+        "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero"
+      },
+      "sn": "error"
+    },
+    "bodies": {"b1": {"volume": 24000}}
+  }
+ ]
+}

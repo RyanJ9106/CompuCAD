@@ -1,0 +1,23 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "split_plane_piece_ids",
+ "comment": "1G: deterministic split piece ids: the largest piece keeps the body id; equal pieces: the one behind the plane normal keeps it. keep 'above' with a face-offset plane keeps only the normal side.",
+ "source": "1G",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {"id": "s1", "type": "split_body", "bodies": ["bx"], "plane": {"ref": "XY", "offset": 5}},
+  {"id": "b2", "type": "box", "size": [10, 10, 10], "position": [100, 0, 0], "centered": false, "operation": "new"},
+  {"id": "s2", "type": "split_body", "bodies": ["b2"], "plane": {"ref": "XY", "offset": 5}},
+  {"id": "b3", "type": "box", "size": [10, 10, 10], "position": [200, 0, 0], "centered": false, "operation": "new"},
+  {"id": "s3", "type": "split_body", "bodies": ["b3"], "plane": {"ref": "XY", "offset": 2}, "keep": "above"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "ids", "features": {"*": "ok"}, "bodies": {"bx": {"volume": 18000, "min": [0, 0, 5]}, "s1": {"volume": 6000, "max": [40, 30, 5]}, "b2": {"volume": 500, "max": [110, 10, 5]}, "s2": {"volume": 500, "min": [100, 0, 5]}, "b3": {"volume": 800, "min": [200, 0, 2]}, "s3": null}}
+ ]
+}

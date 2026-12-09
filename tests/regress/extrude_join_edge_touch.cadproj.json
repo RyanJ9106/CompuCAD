@@ -1,0 +1,51 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "extrude_join_edge_touch",
+ "comment": "Audit extrude join_edge_touch (T2): a rectangle that touches the body only along an edge is joined; the body ends up with solids=2. Correct (F1): the bodies stay separate (two one-solid bodies) plus a warning.",
+ "source": "audit-extrude/join_edge_touch",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk1",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"a": [0, 0], "b": [40, 0], "c": [40, 30], "d": [0, 30]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {"id": "ex1", "type": "extrude", "sketch": "sk1", "profiles": "auto", "distance": 10, "operation": "new"},
+  {
+    "id": "sk2",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"qa": [40, 30], "qb": [50, 30], "qc": [50, 40], "qd": [40, 40]},
+    "entities": [
+      {"id": "ql0", "type": "line", "p1": "qa", "p2": "qb"},
+      {"id": "ql1", "type": "line", "p1": "qb", "p2": "qc"},
+      {"id": "ql2", "type": "line", "p1": "qc", "p2": "qd"},
+      {"id": "ql3", "type": "line", "p1": "qd", "p2": "qa"}
+    ],
+    "constraints": []
+  },
+  {"id": "ex2", "type": "extrude", "sketch": "sk2", "distance": "10", "operation": "join"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "material", "totalVolume": 13000},
+  {
+    "name": "separate_bodies",
+    "features": {"ex2": {"status": "warning", "msg~": "(?i)touches"}},
+    "bodyCount": 2,
+    "bodies": {"*": {"solids": 1}}
+  }
+ ]
+}

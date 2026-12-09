@@ -1,0 +1,281 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "move_types",
+ "comment": "2G: Move types translate / free (translate + angles about the selection centre) / rotate (about an axis through a pivot) / point to position; identity move warns; unknown type and missing references error.",
+ "source": "2G",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    10,
+    4,
+    2
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "m1",
+   "type": "move",
+   "moveType": "translate",
+   "bodies": [
+    "b1"
+   ],
+   "translate": [
+    5,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "b2",
+   "type": "box",
+   "size": [
+    10,
+    4,
+    2
+   ],
+   "position": [
+    0,
+    50,
+    0
+   ]
+  },
+  {
+   "id": "m2",
+   "type": "move",
+   "moveType": "free",
+   "bodies": [
+    "b2"
+   ],
+   "translate": [
+    0,
+    0,
+    10
+   ],
+   "angles": [
+    0,
+    0,
+    90
+   ]
+  },
+  {
+   "id": "b3",
+   "type": "box",
+   "size": [
+    10,
+    4,
+    2
+   ],
+   "position": [
+    30,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "m3",
+   "type": "move",
+   "moveType": "rotate",
+   "bodies": [
+    "b3"
+   ],
+   "rotateAxis": {
+    "world": "Z"
+   },
+   "rotateAngle": "90",
+   "pivot": "origin"
+  },
+  {
+   "id": "b4",
+   "type": "box",
+   "size": [
+    2,
+    2,
+    2
+   ],
+   "position": [
+    0,
+    -50,
+    0
+   ]
+  },
+  {
+   "id": "m4",
+   "type": "move",
+   "moveType": "point_to_position",
+   "bodies": [
+    "b4"
+   ],
+   "from": {
+    "kind": "vertex",
+    "p": [
+     -1,
+     -51,
+     0
+    ],
+    "body": "b4",
+    "n": [
+     [
+      -1,
+      0,
+      0
+     ],
+     [
+      0,
+      -1,
+      0
+     ],
+     [
+      0,
+      0,
+      -1
+     ]
+    ]
+   },
+   "position": [
+    100,
+    100,
+    100
+   ]
+  },
+  {
+   "id": "m5",
+   "type": "move",
+   "moveType": "translate",
+   "bodies": [
+    "b4"
+   ],
+   "translate": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "m6",
+   "type": "move",
+   "moveType": "bogus",
+   "bodies": [
+    "b4"
+   ]
+  },
+  {
+   "id": "m7",
+   "type": "move",
+   "moveType": "point_to_point",
+   "bodies": [
+    "b4"
+   ],
+   "from": {
+    "kind": "origin"
+   }
+  },
+  {
+   "id": "m8",
+   "type": "move",
+   "moveType": "translate",
+   "bodies": [
+    "b1"
+   ],
+   "translate": [
+    1,
+    0,
+    0
+   ],
+   "copy": true
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "types",
+   "features": {
+    "m5": {
+     "status": "warning",
+     "msg~": "nothing moved"
+    },
+    "m6": {
+     "status": "error",
+     "msg~": "Unknown move type"
+    },
+    "m7": {
+     "status": "error",
+     "msg~": "(?i)select the target"
+    },
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "min": [
+      0,
+      -2,
+      0
+     ],
+     "max": [
+      10,
+      2,
+      2
+     ]
+    },
+    "b2": {
+     "min": [
+      -2,
+      45,
+      10
+     ],
+     "max": [
+      2,
+      55,
+      12
+     ]
+    },
+    "b3": {
+     "min": [
+      -2,
+      25,
+      0
+     ],
+     "max": [
+      2,
+      35,
+      2
+     ]
+    },
+    "b4": {
+     "min": [
+      100,
+      100,
+      100
+     ],
+     "max": [
+      102,
+      102,
+      102
+     ]
+    },
+    "m8": {
+     "min": [
+      1,
+      -2,
+      0
+     ],
+     "max": [
+      11,
+      2,
+      2
+     ]
+    }
+   }
+  }
+ ]
+}

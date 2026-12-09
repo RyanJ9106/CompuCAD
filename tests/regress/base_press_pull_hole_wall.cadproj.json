@@ -1,0 +1,20 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_press_pull_hole_wall",
+ "comment": "Baseline (working behaviour, must PASS): hole wall +1 (d10 -> d8) and a boss -2 change the diameter exactly.",
+ "source": "audit-shell-draft-split t_pp (hole wall +1 -> 22994.69)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "h", "type": "cylinder", "diameter": 10, "height": 20, "operation": "cut"},
+  {"id": "pp", "type": "press_pull", "faces": {"items": [{"p": [0, 0, 10], "n": [-1, 0, 0]}]}, "distance": 1}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"*": "ok"}, "bodies": {"b1": {"volume": 22994.69, "solids": 1, "valid": true}}}
+ ]
+}

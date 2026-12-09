@@ -1,0 +1,28 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_thread_internal",
+ "comment": "Baseline (working behaviour, must PASS): M8 tap-drill through hole plus an internal M8 thread cut (t04: removes thread groove material).",
+ "source": "audit-hole-thread/t04_internal_tap",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [20, 20, 10], "centered": true, "operation": "new"},
+  {
+    "id": "h",
+    "type": "hole",
+    "placement": "face",
+    "face": {"ref": "face", "point": [0, 0, 10], "normal": [0, 0, 1]},
+    "points3d": [[0, 0, 10]],
+    "standard": {"size": "M8", "fit": "tap"},
+    "extent": "all"
+  },
+  {"id": "th", "type": "thread", "diameter": 8, "pitch": 1.25, "length": 10, "position": [0, 0, 0], "internal": true}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"*": "ok"}, "bodyCount": 1, "bodies": {"bx": {"solids": 1, "valid": true, "volume<": 3616.832}}}
+ ]
+}

@@ -1,0 +1,236 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "revolve_extent_direction",
+ "comment": "1E: extent angle/full and direction one/two/symmetric (+flip). Rectangle u5..10 x 20 on XZ about sketch V (world Z). One side +90 sweeps toward +Y (right-hand rule), flip toward -Y, symmetric is centred on the profile, two sides = angle forward + angle2 backward. Every feature makes a new body.",
+ "source": "1E revolve/sweep spec",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "sk",
+   "type": "sketch",
+   "plane": "XZ",
+   "points": {
+    "a": [
+     5,
+     0
+    ],
+    "b": [
+     10,
+     0
+    ],
+    "c": [
+     10,
+     20
+    ],
+    "d": [
+     5,
+     20
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "one",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "sketch_axis": "v"
+   },
+   "operation": "new",
+   "angle": 90
+  },
+  {
+   "id": "flp",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "sketch_axis": "v"
+   },
+   "operation": "new",
+   "angle": 90,
+   "flip": true
+  },
+  {
+   "id": "sym",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "sketch_axis": "v"
+   },
+   "operation": "new",
+   "angle": 90,
+   "direction": "symmetric"
+  },
+  {
+   "id": "two",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "sketch_axis": "v"
+   },
+   "operation": "new",
+   "angle": 90,
+   "angle2": 45,
+   "direction": "two"
+  },
+  {
+   "id": "full",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "sketch_axis": "v"
+   },
+   "operation": "new",
+   "extent": "full",
+   "angle": 10
+  },
+  {
+   "id": "legsym",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "sketch_axis": "v"
+   },
+   "operation": "new",
+   "angle": 90,
+   "symmetric": true
+  },
+  {
+   "id": "neg",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "sketch_axis": "v"
+   },
+   "operation": "new",
+   "angle": -90
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "geometry",
+   "features": {
+    "*": "ok"
+   },
+   "bodyCount": 7,
+   "bodies": {
+    "one": {
+     "volume": 1178.097,
+     "solids": 1,
+     "valid": true,
+     "min": [
+      0,
+      0,
+      0
+     ],
+     "max": [
+      10,
+      10,
+      20
+     ]
+    },
+    "flp": {
+     "volume": 1178.097,
+     "min": [
+      0,
+      -10,
+      0
+     ],
+     "max": [
+      10,
+      0,
+      20
+     ]
+    },
+    "sym": {
+     "volume": 1178.097,
+     "min": [
+      3.536,
+      -7.071,
+      0
+     ],
+     "max": [
+      10,
+      7.071,
+      20
+     ]
+    },
+    "two": {
+     "volume": 1767.146,
+     "min": [
+      0,
+      -7.071,
+      0
+     ],
+     "max": [
+      10,
+      10,
+      20
+     ]
+    },
+    "full": {
+     "volume": 4712.389,
+     "bbox": [
+      20,
+      20,
+      20
+     ]
+    },
+    "legsym": {
+     "volume": 1178.097,
+     "max": [
+      10,
+      7.071,
+      20
+     ]
+    },
+    "neg": {
+     "volume": 1178.097,
+     "min": [
+      0,
+      -10,
+      0
+     ]
+    }
+   }
+  }
+ ]
+}

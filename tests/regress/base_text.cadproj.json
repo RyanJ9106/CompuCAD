@@ -1,0 +1,37 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_text",
+ "comment": "Baseline (working behaviour, must PASS): embossed and engraved text on a box top face (font Arial).",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b", "type": "box", "size": [60, 20, 5], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {
+    "id": "t1",
+    "type": "text",
+    "plane": {"ref": "face", "point": [0, 0, 5], "normal": [0, 0, 1]},
+    "text": "CAD",
+    "size": 8,
+    "depth": 1,
+    "position": [-15, 0],
+    "operation": "join"
+  },
+  {
+    "id": "t2",
+    "type": "text",
+    "plane": {"ref": "face", "point": [0, 0, 5], "normal": [0, 0, 1]},
+    "text": "OK",
+    "size": 8,
+    "depth": 1,
+    "position": [15, 0],
+    "operation": "cut"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"*": "ok"}, "bodyCount": 1, "bodies": {"b": {"solids": 1, "valid": true, "bbox": [60, 20, 6]}}}
+ ]
+}

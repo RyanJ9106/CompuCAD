@@ -1,0 +1,20 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "f1_cut_split_names",
+ "comment": "F1 set_shape_split: a cut that splits a body into three pieces gives three one-solid bodies; the extras are <id>.k named '<name> (k)'.",
+ "source": "F1 acceptance (roadmap Stage 0b)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [50, 10, 10], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {"id": "c1", "type": "box", "size": [2, 20, 20], "position": [15, -5, -5], "centered": false, "operation": "cut"},
+  {"id": "c2", "type": "box", "size": [2, 20, 20], "position": [33, -5, -5], "centered": false, "operation": "cut"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "three_bodies", "features": {"*": "ok"}, "bodyCount": 3, "totalVolume": 4600, "bodies": {"*": {"solids": 1, "valid": true}, "bx.2": {"solids": 1}, "bx.3": {"solids": 1}, "Body1 (2)": {"solids": 1}}}
+ ]
+}

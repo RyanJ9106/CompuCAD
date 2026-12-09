@@ -1,0 +1,28 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_rib_corner",
+ "comment": "Baseline (working behaviour, must PASS): straight rib across an L-bracket corner = triangular gusset 0.5*26*16*3 = 624 on the 6080 bracket (B01); a rib without a body errors (B06).",
+ "source": "audit-revolve-sweep-loft/B01",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 20, 4], "position": [0, 0, 0]},
+  {"id": "b2", "type": "box", "size": [4, 20, 40], "position": [-18, 0, 0], "operation": "join"},
+  {
+    "id": "rs",
+    "type": "sketch",
+    "plane": "XZ",
+    "points": {"a": [-16, 20], "b": [10, 4]},
+    "entities": [{"id": "l1", "type": "line", "p1": "a", "p2": "b"}],
+    "constraints": []
+  },
+  {"id": "rib", "type": "rib", "sketch": "rs", "thickness": 3}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"*": "ok"}, "bodies": {"b1": {"volume": 6704, "solids": 1, "valid": true, "bbox": [40, 20, 40]}}}
+ ]
+}

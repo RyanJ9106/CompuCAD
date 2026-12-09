@@ -1,0 +1,88 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pp_modify_chamfer",
+ "comment": "3A: Modify on a 45° chamfer face: +0.5 mm (adds material) shrinks the chamfer legs by 0.5·√2 (2 -> 1.2929).",
+ "source": "stage3/3A",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    40,
+    30,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "c1",
+   "type": "chamfer",
+   "edges": {
+    "selector": ">Z",
+    "body": "b1"
+   },
+   "distance": 2
+  },
+  {
+   "id": "pp",
+   "type": "press_pull",
+   "faces": {
+    "items": [
+     {
+      "tag": "c1/chamfer(b1/back,b1/top)",
+      "p": [
+       0,
+       14,
+       9
+      ],
+      "n": [
+       0,
+       0.70710678,
+       0.70710678
+      ]
+     }
+    ]
+   },
+   "distance": 0.5,
+   "offsetType": "modify"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "modify",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 11885.871,
+     "bbox": [
+      40.0,
+      30.0,
+      10.0
+     ],
+     "min": [
+      -20.0,
+      -15.0,
+      0.0
+     ],
+     "solids": 1,
+     "valid": true
+    }
+   },
+   "comment": "equals editing the feature: c1 distance 2 → 1.292893 mm"
+  }
+ ]
+}

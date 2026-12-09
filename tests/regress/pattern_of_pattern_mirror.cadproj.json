@@ -1,0 +1,111 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pattern_of_pattern_mirror",
+ "comment": "1H: a pattern / mirror registers its applied instances as its own tool, so a pattern can be mirrored and a mirror patterned (the -X copy of the first mirrored boss falls off the plate and is skipped) (audit t04: 'Feature pr has no tool body to pattern').",
+ "source": "1H",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "plate",
+   "type": "box",
+   "size": [
+    60,
+    40,
+    5
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "skb",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": "5"
+   },
+   "points": {
+    "c": [
+     -20,
+     -10
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 3
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "boss",
+   "type": "extrude",
+   "sketch": "skb",
+   "profiles": "auto",
+   "distance": "6",
+   "operation": "join"
+  },
+  {
+   "id": "pr",
+   "type": "pattern_rect",
+   "features": [
+    "boss"
+   ],
+   "dir1": {
+    "world": "X"
+   },
+   "count1": "3",
+   "spacing1": "20"
+  },
+  {
+   "id": "mi",
+   "type": "mirror",
+   "features": [
+    "pr"
+   ],
+   "plane": "XZ"
+  },
+  {
+   "id": "pm",
+   "type": "pattern_rect",
+   "features": [
+    "mi"
+   ],
+   "dir1": "-X",
+   "count1": "2",
+   "spacing1": "40"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "bosses",
+   "features": {
+    "*": "ok",
+    "pm": {
+     "status": "warning",
+     "msg~": "Instance 2 of mi \\(tool 1 of 2\\) had no effect"
+    }
+   },
+   "bodyCount": 1,
+   "bodies": {
+    "plate": {
+     "volume": 13017.876,
+     "tol": 0.0001,
+     "solids": 1,
+     "valid": true,
+     "bbox": [
+      60,
+      40,
+      11
+     ]
+    }
+   }
+  }
+ ]
+}

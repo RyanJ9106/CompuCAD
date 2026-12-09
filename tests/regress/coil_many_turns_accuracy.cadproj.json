@@ -1,0 +1,22 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "coil_many_turns_accuracy",
+ "comment": "Audit coil: D6, section 1, pitch 1.2, 40 turns: volume 514.6 vs analytic 592.18 (-13%) while valid=True (helix approximation degrades with turn count). 5 turns is exact. Correct (1D): within 1% at 40 turns.",
+ "source": "audit-hole-thread (coil 40 turns)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "co", "type": "coil", "diameter": 6, "section": 1, "pitch": 1.2, "turns": 40, "operation": "new"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "builds", "features": {"co": "ok"}, "bodies": {"co": {"solids": 1}}},
+  {
+    "name": "accurate",
+    "bodies": {"co": {"volume": 592.176, "tol": 0.01, "valid": true}}
+  }
+ ]
+}

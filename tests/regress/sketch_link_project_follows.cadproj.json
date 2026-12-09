@@ -1,0 +1,309 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "sketch_link_project_follows",
+ "comment": "4D: linked Project. A sketch on the box top projects its 4 top edges (edge refs with ft names) and dimensions a circle 10 mm from the projected left / front edges. Changing W / D re-projects the lines before solving: the sketch stays ok with dof 0 and the plate extruded from it (rectangle minus circle) matches the new box.",
+ "source": "stage4/4D",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "W": {
+   "expr": "60"
+  },
+  "D": {
+   "expr": "40"
+  }
+ },
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    "W",
+    "D",
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "sk",
+   "type": "sketch",
+   "name": "Linked",
+   "plane": {
+    "ref": "XY",
+    "offset": 10
+   },
+   "points": {
+    "q1": [
+     -30,
+     -20
+    ],
+    "q2": [
+     30,
+     -20
+    ],
+    "q3": [
+     30,
+     20
+    ],
+    "q4": [
+     -30,
+     20
+    ],
+    "c1": [
+     -20,
+     -10
+    ]
+   },
+   "entities": [
+    {
+     "id": "pf",
+     "type": "line",
+     "p1": "q1",
+     "p2": "q2",
+     "projected": true,
+     "ref": {
+      "edge": {
+       "m": [
+        0,
+        -20,
+        10
+       ],
+       "t": "line",
+       "ft": [
+        "b1/top",
+        "b1/front"
+       ],
+       "dir": [
+        1,
+        0,
+        0
+       ],
+       "body": "b1"
+      }
+     }
+    },
+    {
+     "id": "pr",
+     "type": "line",
+     "p1": "q2",
+     "p2": "q3",
+     "projected": true,
+     "ref": {
+      "edge": {
+       "m": [
+        30,
+        0,
+        10
+       ],
+       "t": "line",
+       "ft": [
+        "b1/top",
+        "b1/right"
+       ],
+       "dir": [
+        0,
+        1,
+        0
+       ],
+       "body": "b1"
+      }
+     }
+    },
+    {
+     "id": "pb",
+     "type": "line",
+     "p1": "q3",
+     "p2": "q4",
+     "projected": true,
+     "ref": {
+      "edge": {
+       "m": [
+        0,
+        20,
+        10
+       ],
+       "t": "line",
+       "ft": [
+        "b1/top",
+        "b1/back"
+       ],
+       "dir": [
+        1,
+        0,
+        0
+       ],
+       "body": "b1"
+      }
+     }
+    },
+    {
+     "id": "pl",
+     "type": "line",
+     "p1": "q4",
+     "p2": "q1",
+     "projected": true,
+     "ref": {
+      "edge": {
+       "m": [
+        -30,
+        0,
+        10
+       ],
+       "t": "line",
+       "ft": [
+        "b1/top",
+        "b1/left"
+       ],
+       "dir": [
+        0,
+        1,
+        0
+       ],
+       "body": "b1"
+      }
+     }
+    },
+    {
+     "id": "cir",
+     "type": "circle",
+     "c": "c1",
+     "r": 3
+    }
+   ],
+   "constraints": [
+    {
+     "type": "fix",
+     "p": "q1"
+    },
+    {
+     "type": "fix",
+     "p": "q2"
+    },
+    {
+     "type": "fix",
+     "p": "q3"
+    },
+    {
+     "type": "fix",
+     "p": "q4"
+    },
+    {
+     "type": "radius",
+     "e": "cir",
+     "value": "3"
+    },
+    {
+     "type": "distance",
+     "p": "c1",
+     "e": "pl",
+     "value": "10"
+    },
+    {
+     "type": "distance",
+     "p": "c1",
+     "e": "pf",
+     "value": "10"
+    }
+   ],
+   "profiles": "auto"
+  },
+  {
+   "id": "ex",
+   "type": "extrude",
+   "sketch": "sk",
+   "profiles": "auto",
+   "extent": "distance",
+   "distance": 5,
+   "operation": "join"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "recorded",
+   "features": {
+    "*": "ok"
+   },
+   "sketches": {
+    "sk": {
+     "dof": 0,
+     "ok": true,
+     "regions": 2
+    }
+   },
+   "bodies": {
+    "b1": {
+     "volume": 35858.62833058846,
+     "bbox": [
+      60,
+      40,
+      15
+     ],
+     "valid": true
+    }
+   }
+  },
+  {
+   "name": "W100_D30",
+   "params": {
+    "W": 100,
+    "D": 30
+   },
+   "features": {
+    "*": "ok"
+   },
+   "sketches": {
+    "sk": {
+     "dof": 0,
+     "ok": true,
+     "regions": 2
+    }
+   },
+   "bodies": {
+    "b1": {
+     "volume": 44858.62833058846,
+     "bbox": [
+      100,
+      30,
+      15
+     ],
+     "valid": true
+    }
+   }
+  },
+  {
+   "name": "W44",
+   "params": {
+    "W": 44
+   },
+   "features": {
+    "*": "ok"
+   },
+   "sketches": {
+    "sk": {
+     "dof": 0,
+     "ok": true
+    }
+   },
+   "bodies": {
+    "b1": {
+     "volume": 26258.628330588457,
+     "bbox": [
+      44,
+      40,
+      15
+     ],
+     "valid": true
+    }
+   }
+  }
+ ]
+}

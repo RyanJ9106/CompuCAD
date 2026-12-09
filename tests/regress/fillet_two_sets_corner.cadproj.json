@@ -1,0 +1,26 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "fillet_two_sets_corner",
+ "comment": "1C acceptance: one fillet feature with two selection sets (top front edge r1, vertical front-right edge r3) that meet at a corner. Both sets go into one OCCT maker, so the corner is blended and the body stays one valid solid. The legacy form (top-level edges + radius as set 1) and the all-rows form give the same result.",
+ "source": "1C spec (selection sets)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "b2", "type": "box", "size": [40, 30, 10], "position": [0, 100, 0], "centered": true, "operation": "new"},
+  {"id": "fl1", "type": "fillet", "edges": {"items": [{"m": [0, -15, 10], "t": "line"}]}, "radius": "1",
+   "sets": [{"edges": {"items": [{"m": [20, -15, 5], "t": "line"}]}, "radius": "3"}]},
+  {"id": "fl2", "type": "fillet", "sets": [
+    {"edges": {"items": [{"m": [0, 85, 10], "t": "line"}]}, "radius": "1"},
+    {"edges": {"items": [{"m": [20, 85, 5], "t": "line"}]}, "radius": "3"}]}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "corner_blended", "features": {"*": "ok"},
+   "bodies": {"b1": {"volume": 11972.527, "faces": 8, "solids": 1, "valid": true},
+              "b2": {"volume": 11972.527, "faces": 8, "solids": 1, "valid": true}}}
+ ]
+}

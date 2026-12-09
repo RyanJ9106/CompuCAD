@@ -1,0 +1,215 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "sketch_link_intersect_cylinder",
+ "comment": "4D: linked Intersect. A sketch on XZ intersects the side face of a cylinder (axis Z through the plane): two lines at x = +-Dc/2. Closed with two lines and extruded symmetric 4 mm (new body), the slab follows Dc.",
+ "source": "stage4/4D",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "Dc": {
+   "expr": "20"
+  }
+ },
+ "features": [
+  {
+   "id": "cy",
+   "type": "cylinder",
+   "diameter": "Dc",
+   "height": 30,
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "sk",
+   "type": "sketch",
+   "name": "Section",
+   "plane": "XZ",
+   "points": {
+    "a1": [
+     10,
+     0
+    ],
+    "a2": [
+     10,
+     30
+    ],
+    "b1": [
+     -10,
+     0
+    ],
+    "b2": [
+     -10,
+     30
+    ]
+   },
+   "entities": [
+    {
+     "id": "s1",
+     "type": "line",
+     "p1": "a1",
+     "p2": "a2",
+     "projected": true,
+     "ref": {
+      "section": {
+       "face": {
+        "tag": "cy/side",
+        "p": [
+         10,
+         0,
+         15
+        ],
+        "n": [
+         1,
+         0,
+         0
+        ],
+        "t": "cylinder",
+        "body": "cy"
+       }
+      },
+      "tag": "cy/side",
+      "m": [
+       10,
+       0,
+       15
+      ],
+      "t": "line"
+     }
+    },
+    {
+     "id": "s2",
+     "type": "line",
+     "p1": "b1",
+     "p2": "b2",
+     "projected": true,
+     "ref": {
+      "section": {
+       "face": {
+        "tag": "cy/side",
+        "p": [
+         10,
+         0,
+         15
+        ],
+        "n": [
+         1,
+         0,
+         0
+        ],
+        "t": "cylinder",
+        "body": "cy"
+       }
+      },
+      "tag": "cy/side",
+      "m": [
+       -10,
+       0,
+       15
+      ],
+      "t": "line"
+     }
+    },
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a1",
+     "p2": "b1"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "a2",
+     "p2": "b2"
+    }
+   ],
+   "constraints": [
+    {
+     "type": "fix",
+     "p": "a1"
+    },
+    {
+     "type": "fix",
+     "p": "a2"
+    },
+    {
+     "type": "fix",
+     "p": "b1"
+    },
+    {
+     "type": "fix",
+     "p": "b2"
+    }
+   ],
+   "profiles": "auto"
+  },
+  {
+   "id": "ex",
+   "type": "extrude",
+   "sketch": "sk",
+   "profiles": "auto",
+   "extent": "symmetric",
+   "distance": 4,
+   "operation": "new"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "Dc20",
+   "features": {
+    "*": "ok"
+   },
+   "sketches": {
+    "sk": {
+     "ok": true,
+     "dof": 0,
+     "regions": 1
+    }
+   },
+   "bodies": {
+    "ex": {
+     "bbox": [
+      20,
+      4,
+      30
+     ],
+     "volume": 2400,
+     "valid": true
+    }
+   }
+  },
+  {
+   "name": "Dc34",
+   "params": {
+    "Dc": 34
+   },
+   "features": {
+    "*": "ok"
+   },
+   "sketches": {
+    "sk": {
+     "ok": true,
+     "dof": 0,
+     "regions": 1
+    }
+   },
+   "bodies": {
+    "ex": {
+     "bbox": [
+      34,
+      4,
+      30
+     ],
+     "volume": 4080,
+     "valid": true
+    }
+   }
+  }
+ ]
+}

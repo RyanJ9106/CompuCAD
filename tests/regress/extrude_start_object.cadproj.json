@@ -1,0 +1,353 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "extrude_start_object",
+ "comment": "2A Start = Object: a circle on XY starts on the top face of a box (z=10) and extrudes 5 mm up, joined; a square starts on a vertex plane (z=10) + start offset 2; a square starts on a 30 deg tilted plane and is extruded 5 mm (sheared prism, same volume as a straight one). Start = Offset keeps the old startOffset. A body as start object = error.",
+ "source": "2A",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "b",
+   "type": "box",
+   "size": [
+    40,
+    40,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "sk",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "cc": [
+     0,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c",
+     "type": "circle",
+     "c": "cc",
+     "r": 5
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "ex",
+   "type": "extrude",
+   "sketch": "sk",
+   "profiles": "auto",
+   "extent": "distance",
+   "distance": "5",
+   "start": "object",
+   "startObject": {
+    "kind": "face",
+    "body": "b",
+    "p": [
+     0,
+     0,
+     10
+    ],
+    "n": [
+     0,
+     0,
+     1
+    ],
+    "q": [
+     3,
+     3,
+     10
+    ],
+    "t": "plane"
+   },
+   "operation": "join"
+  },
+  {
+   "id": "sk2",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "a": [
+     30,
+     -5
+    ],
+    "b": [
+     40,
+     -5
+    ],
+    "c": [
+     40,
+     5
+    ],
+    "d": [
+     30,
+     5
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "vx",
+   "type": "extrude",
+   "sketch": "sk2",
+   "profiles": "auto",
+   "extent": "distance",
+   "distance": "5",
+   "start": "object",
+   "startOffset": "2",
+   "startObject": {
+    "kind": "vertex",
+    "p": [
+     20,
+     20,
+     10
+    ],
+    "body": "b"
+   },
+   "operation": "new"
+  },
+  {
+   "id": "tilt",
+   "type": "plane",
+   "mode": "offset",
+   "base": "XY",
+   "offset": "40",
+   "angle": "30"
+  },
+  {
+   "id": "sk3",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "a": [
+     -5,
+     -5
+    ],
+    "b": [
+     5,
+     -5
+    ],
+    "c": [
+     5,
+     5
+    ],
+    "d": [
+     -5,
+     5
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "sl",
+   "type": "extrude",
+   "sketch": "sk3",
+   "profiles": "auto",
+   "extent": "distance",
+   "distance": "5",
+   "start": "object",
+   "startObject": {
+    "kind": "plane",
+    "id": "tilt"
+   },
+   "operation": "new"
+  },
+  {
+   "id": "sk4",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "a": [
+     -40,
+     -5
+    ],
+    "b": [
+     -30,
+     -5
+    ],
+    "c": [
+     -30,
+     5
+    ],
+    "d": [
+     -40,
+     5
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "off",
+   "type": "extrude",
+   "sketch": "sk4",
+   "profiles": "auto",
+   "extent": "distance",
+   "distance": "5",
+   "start": "offset",
+   "startOffset": "3",
+   "operation": "new"
+  },
+  {
+   "id": "bad",
+   "type": "extrude",
+   "sketch": "sk4",
+   "profiles": "auto",
+   "extent": "distance",
+   "distance": "5",
+   "start": "object",
+   "startObject": {
+    "kind": "body",
+    "body": "b"
+   },
+   "operation": "new"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "start_object",
+   "features": {
+    "*": "ok",
+    "bad": {
+     "status": "error",
+     "msg~": "(?i)face, a plane or a vertex"
+    }
+   },
+   "bodies": {
+    "b": {
+     "volume": 16392.7,
+     "solids": 1,
+     "max": [
+      null,
+      null,
+      15
+     ]
+    },
+    "vx": {
+     "volume": 500,
+     "min": [
+      30,
+      -5,
+      12
+     ],
+     "max": [
+      40,
+      5,
+      17
+     ]
+    },
+    "sl": {
+     "volume": 500,
+     "solids": 1,
+     "max": [
+      5,
+      5,
+      47.887
+     ]
+    },
+    "off": {
+     "volume": 500,
+     "min": [
+      -40,
+      -5,
+      3
+     ],
+     "max": [
+      -30,
+      5,
+      8
+     ]
+    }
+   }
+  }
+ ]
+}

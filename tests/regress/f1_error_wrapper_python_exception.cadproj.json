@@ -1,0 +1,20 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "f1_error_wrapper_python_exception",
+ "comment": "F1 rebuild wrapper: a Python exception inside a handler becomes '<Type> failed: <short reason>' (raw trace kept in st['trace']); OCCT class names and Python internals are not shown.",
+ "source": "F1 acceptance (roadmap Stage 0b)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b", "type": "box", "size": [10, 10], "operation": "new"},
+  {"id": "sk", "type": "sketch", "plane": "XY", "points": {"a": [0, 0], "b": [10, 0], "c": [10, 10]}, "entities": [{"id": "l1", "type": "line", "p1": "a", "p2": "b"}, {"id": "l2", "type": "line", "p1": "b", "p2": "c"}, {"id": "l3", "type": "line", "p1": "c", "p2": "a"}], "constraints": []},
+  {"id": "sw", "type": "sweep", "sketch": "sk", "profiles": "auto", "path": null, "operation": "new"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "wrapped", "features": {"b": {"status": "error", "msg~": "^Box failed: "}, "sw": {"status": "error", "msg!~": "NoneType|subscriptable|KeyError|Traceback|Standard_"}}, "bodyCount": 0}
+ ]
+}

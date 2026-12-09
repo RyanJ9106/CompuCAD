@@ -1,0 +1,108 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "naming_far_hole_on_face",
+ "comment": "Stage 3: a 5 mm deep hole placed on the top face (tag b1/top) still drills into the top after it moved from z=10 to z=80.",
+ "source": "stage3/3.0",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "H": {
+   "expr": "10"
+  }
+ },
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    60,
+    40,
+    "H"
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "h1",
+   "type": "hole",
+   "placement": "face",
+   "face": {
+    "ref": "face",
+    "tag": "b1/top",
+    "point": [
+     -0.0,
+     0.0,
+     10.0
+    ],
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "body": "b1",
+    "q": [
+     -12.0,
+     3.0,
+     10.0
+    ]
+   },
+   "points3d": [
+    [
+     -15,
+     0,
+     10
+    ]
+   ],
+   "holeType": "simple",
+   "diameter": 6,
+   "extent": "distance",
+   "depth": 5,
+   "tapType": "simple",
+   "drillPoint": "flat"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "recorded_H10",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 23858.628,
+     "solids": 1,
+     "valid": true
+    }
+   }
+  },
+  {
+   "name": "H80",
+   "params": {
+    "H": 80
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 191858.628,
+     "solids": 1,
+     "valid": true,
+     "bbox": [
+      60,
+      40,
+      80
+     ]
+    }
+   }
+  }
+ ]
+}

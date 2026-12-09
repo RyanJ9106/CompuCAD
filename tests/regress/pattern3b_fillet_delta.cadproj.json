@@ -1,0 +1,32 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pattern3b_fillet_delta",
+ "comment": "Stage 3 / 3B: a fillet changes the body in place (no tool body); its recorded delta (before/after) is patterned, so a pattern of [boss, fillet] rounds every boss copy.: fillets can be patterned as features.",
+ "source": "roadmap Stage 3 / 3B",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"r": {"expr": "2"}},
+ "features": [
+  {"id": "plate", "type": "box", "size": [100, 30, 5], "operation": "new"},
+  {"id": "skb", "type": "sketch", "plane": {"ref": "XY", "offset": "5"},
+   "points": {"a": [-45, -5], "b": [-35, -5], "c": [-35, 5], "d": [-45, 5]},
+   "entities": [{"id": "l1", "type": "line", "p1": "a", "p2": "b"}, {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+                {"id": "l3", "type": "line", "p1": "c", "p2": "d"}, {"id": "l4", "type": "line", "p1": "d", "p2": "a"}],
+   "constraints": []},
+  {"id": "boss", "type": "extrude", "sketch": "skb", "profiles": "auto", "distance": "8", "operation": "join"},
+  {"id": "fl1", "type": "fillet", "radius": "r", "edges": {"items": [
+    {"m": [-45, -5, 9], "t": "line"}, {"m": [-35, -5, 9], "t": "line"},
+    {"m": [-35, 5, 9], "t": "line"}, {"m": [-45, 5, 9], "t": "line"}]}},
+  {"id": "pt1", "type": "pattern_rect", "patternType": "features", "features": ["boss", "fl1"],
+   "dir1": {"world": "X"}, "count1": "3", "spacing1": "30"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "fillet_patterned", "features": {"*": "ok"},
+   "bodies": {"plate": {"volume": 17317.6, "tol": 1e-3, "solids": 1, "valid": true, "faces": 33}}},
+  {"name": "radius_3_follows", "params": {"r": "3"}, "features": {"*": "ok"},
+   "bodies": {"plate": {"volume": 17214.6, "tol": 1e-4, "solids": 1, "valid": true, "faces": 33}}}
+ ]
+}

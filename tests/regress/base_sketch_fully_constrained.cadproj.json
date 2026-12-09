@@ -1,0 +1,48 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_sketch_fully_constrained",
+ "comment": "Baseline (working behaviour, must PASS): rectangle w x h anchored to the origin plus a centred hole, fully constrained (dof 0), extruded 6.",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"w": {"expr": "50"}, "h": {"expr": "30"}, "d": {"expr": "10"}},
+ "features": [
+  {
+    "id": "sk",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"a": [0, 0], "b": [48, 0], "c": [48, 33], "d": [0, 33], "e": [22, 14]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"},
+      {"id": "c1", "type": "circle", "c": "e", "r": 4}
+    ],
+    "constraints": [
+      {"type": "coincident", "a": "a", "b": "O"},
+      {"type": "horizontal", "e": "l1"},
+      {"type": "horizontal", "e": "l3"},
+      {"type": "vertical", "e": "l2"},
+      {"type": "vertical", "e": "l4"},
+      {"type": "length", "e": "l1", "value": "w"},
+      {"type": "length", "e": "l2", "value": "h"},
+      {"type": "diameter", "e": "c1", "value": "d"},
+      {"type": "hdistance", "a": "O", "b": "e", "value": "w/2"},
+      {"type": "vdistance", "a": "O", "b": "e", "value": "h/2"}
+    ]
+  },
+  {"id": "ex", "type": "extrude", "sketch": "sk", "profiles": "auto", "distance": 6, "operation": "new"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "solved",
+    "features": {"*": "ok"},
+    "sketches": {"sk": {"dof": 0, "ok": true, "regions": 2}},
+    "bodies": {"ex": {"volume": 8528.761, "bbox": [50, 30, 6], "min": [0, 0, 0], "solids": 1, "valid": true}}
+  },
+  {"name": "params_drive_geometry", "params": {"w": 70, "d": 6}, "bodies": {"ex": {"volume": 12430.354, "bbox": [70, 30, 6]}}}
+ ]
+}

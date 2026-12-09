@@ -1,0 +1,22 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "thread_internal_tap_auto_size",
+ "comment": "1D: a thread on a 6.8 mm tap-drill hole with no size detects M8 (the old dialog matched nothing) and cuts the internal thread groove into the hole wall.",
+ "source": "audit-hole-thread (size auto-detect), t04_internal_tap",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [20, 20, 12], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "ho", "type": "hole", "placement": "face", "face": {"ref": "face", "point": [0, 0, 12], "normal": [0, 0, 1], "body": "bx"},
+   "points3d": [[0, 0, 12]], "diameter": 6.8, "extent": "all"},
+  {"id": "th", "type": "thread", "face": {"p": [-3.4, 0, 6], "q": [-3.4, 0, 6], "t": "cylinder", "r": 3.4, "axis": [0, 0, 1], "body": "bx"},
+   "fullLength": true, "clearance": 0}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "groove_cut", "features": {"*": "ok"}, "bodies": {"bx": {"solids": 1, "valid": true, "volume<": 4364.0, "volume>": 4250}}}
+ ]
+}

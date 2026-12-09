@@ -1,0 +1,40 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_hole_sketch_points_and_cylinder_face",
+ "comment": "Baseline (working behaviour, must PASS): holes from sketch points (counterbore M3 'all'), and a radial hole on a cylinder face (h07).",
+ "source": "audit-hole-thread/h07_cylface",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "plate", "type": "box", "size": [60, 40, 5], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {
+    "id": "skp",
+    "type": "sketch",
+    "plane": {"ref": "XY", "offset": 5},
+    "points": {"a": [-20, -10], "b": [20, 10]},
+    "entities": [{"id": "h", "type": "point", "p": "a"}, {"id": "h2", "type": "point", "p": "b"}],
+    "constraints": []
+  },
+  {"id": "h1", "type": "hole", "sketch": "skp", "diameter": 4, "extent": "all"},
+  {"id": "cy_c", "type": "cylinder", "diameter": 20, "height": 30, "operation": "new", "position": [0, 60, 0]},
+  {
+    "id": "h_cyl",
+    "type": "hole",
+    "placement": "face",
+    "face": {"ref": "face", "point": [10, 60, 15], "normal": [1, 0, 0]},
+    "points3d": [[10, 60, 15]],
+    "diameter": 4,
+    "extent": "all"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "features": {"*": "ok"},
+    "bodies": {"plate": {"volume": 11874.336, "solids": 1}, "cy_c": {"volume": 9174.7, "solids": 1, "valid": true, "volume<": 9424.778}}
+  }
+ ]
+}

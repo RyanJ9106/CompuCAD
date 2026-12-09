@@ -1,0 +1,36 @@
+# Every push to main (and on demand): install CompuCAD the way a user does (requirements.txt) and run the backend
+# tests (tests/run_all.py: legacy scripts + the tests/regress corpus). Windows, like the main development machine;
+# its fonts (Arial) are what the text feature defaults to. The browser suites need Edge + a GPU-less display and
+# stay local.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install
+        run: python -m pip install -r requirements.txt
+      - name: Run tests/run_all.py
+        env:
+          PYTHONIOENCODING: utf-8
+          FORGE_NO_SLICER: "1"
+        run: python tests/run_all.py

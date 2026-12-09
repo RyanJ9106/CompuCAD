@@ -1,0 +1,161 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "revolve_to_plane",
+ "comment": "1E: extent 'to' - revolve until the profile centroid (x=7.5) reaches the target plane. YZ plane -> 90 deg; YZ offset 5 -> acos(5/7.5); XZ (contains the axis, profile already on it) -> the other side, 180 deg; a plane the centroid never reaches -> clean error.",
+ "source": "1E revolve/sweep spec",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "sk",
+   "type": "sketch",
+   "plane": "XZ",
+   "points": {
+    "a": [
+     5,
+     0
+    ],
+    "b": [
+     10,
+     0
+    ],
+    "c": [
+     10,
+     20
+    ],
+    "d": [
+     5,
+     20
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "to90",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "sketch_axis": "v"
+   },
+   "operation": "new",
+   "extent": "to",
+   "toFace": "YZ"
+  },
+  {
+   "id": "to48",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "sketch_axis": "v"
+   },
+   "operation": "new",
+   "extent": "to",
+   "toFace": {
+    "ref": "YZ",
+    "offset": 5
+   }
+  },
+  {
+   "id": "to180",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "sketch_axis": "v"
+   },
+   "operation": "new",
+   "extent": "to",
+   "toFace": "XZ"
+  },
+  {
+   "id": "never",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "sketch_axis": "v"
+   },
+   "operation": "new",
+   "extent": "to",
+   "toFace": {
+    "ref": "YZ",
+    "offset": 50
+   }
+  },
+  {
+   "id": "none",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "sketch_axis": "v"
+   },
+   "operation": "new",
+   "extent": "to"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "angles",
+   "features": {
+    "sk": "ok",
+    "to90": "ok",
+    "to48": "ok",
+    "to180": "ok",
+    "never": {
+     "status": "error",
+     "msg~": "(?i)never reaches",
+     "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero|object has no"
+    },
+    "none": {
+     "status": "error",
+     "msg~": "(?i)select",
+     "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero|object has no"
+    }
+   },
+   "bodies": {
+    "to90": {
+     "volume": 1178.097
+    },
+    "to48": {
+     "volume": 630.802
+    },
+    "to180": {
+     "volume": 2356.195
+    }
+   }
+  }
+ ]
+}

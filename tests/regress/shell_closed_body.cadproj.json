@@ -1,0 +1,21 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "shell_closed_body",
+ "comment": "1G: shell with no faces but a body = closed hollow (internal void, 2 shells). A too-thick closed shell errors with a max estimate and leaves the body as it was.",
+ "source": "1G",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {"id": "sh", "type": "shell", "body": "bx", "thickness": 2},
+  {"id": "b2", "type": "box", "size": [20, 20, 20], "position": [100, 0, 0], "centered": false, "operation": "new"},
+  {"id": "sh2", "type": "shell", "body": "b2", "thickness": 12}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "closed", "features": {"sh": "ok", "sh2": {"status": "error", "msg~": "(?i)too large.*max"}}, "bodies": {"bx": {"volume": 9024, "shells": 2, "solids": 1, "valid": true}, "b2": {"volume": 8000}}}
+ ]
+}

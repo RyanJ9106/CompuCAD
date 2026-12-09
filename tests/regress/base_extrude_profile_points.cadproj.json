@@ -1,0 +1,31 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_extrude_profile_points",
+ "comment": "Baseline (working behaviour, must PASS): explicit profile selection by sample point picks only the inner circle region.",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk1",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"ra": [0, 0], "rb": [40, 0], "rc": [40, 30], "rd": [0, 30], "c1c": [20, 15]},
+    "entities": [
+      {"id": "rl0", "type": "line", "p1": "ra", "p2": "rb"},
+      {"id": "rl1", "type": "line", "p1": "rb", "p2": "rc"},
+      {"id": "rl2", "type": "line", "p1": "rc", "p2": "rd"},
+      {"id": "rl3", "type": "line", "p1": "rd", "p2": "ra"},
+      {"id": "c1", "type": "circle", "c": "c1c", "r": 5}
+    ],
+    "constraints": []
+  },
+  {"id": "ex1", "type": "extrude", "sketch": "sk1", "profiles": [[20, 15]], "distance": 10, "operation": "new"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"*": "ok"}, "bodies": {"ex1": {"volume": 785.398, "bbox": [10, 10, 10]}}}
+ ]
+}

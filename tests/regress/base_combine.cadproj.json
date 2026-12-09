@@ -1,0 +1,35 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_combine",
+ "comment": "Baseline (working behaviour, must PASS): combine join / cut keepTools / intersect of a box and a sphere centred on its top edge.",
+ "source": "audit-shell-draft-split t_cb",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "sp", "type": "sphere", "diameter": 20, "position": [20, 0, 20], "operation": "new"},
+  {"id": "j", "type": "combine", "target": "b1", "tools": ["sp"], "operation": "join"},
+  {"id": "c1", "type": "box", "size": [40, 30, 20], "position": [100, 0, 0], "centered": true, "operation": "new"},
+  {"id": "sp2", "type": "sphere", "diameter": 20, "position": [120, 0, 20], "operation": "new"},
+  {"id": "c", "type": "combine", "target": "c1", "tools": ["sp2"], "operation": "cut", "keepTools": true},
+  {"id": "i1", "type": "box", "size": [40, 30, 20], "position": [200, 0, 0], "centered": true, "operation": "new"},
+  {"id": "sp3", "type": "sphere", "diameter": 20, "position": [220, 0, 20], "operation": "new"},
+  {"id": "i", "type": "combine", "target": "i1", "tools": ["sp3"], "operation": "intersect"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "features": {"*": "ok"},
+    "bodyCount": 4,
+    "bodies": {
+      "b1": {"volume": 27141.593, "solids": 1},
+      "c1": {"volume": 22952.802},
+      "sp2": {"volume": 4188.79},
+      "i1": {"volume": 1047.198}
+    }
+  }
+ ]
+}

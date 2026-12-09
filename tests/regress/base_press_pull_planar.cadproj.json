@@ -1,0 +1,23 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_press_pull_planar",
+ "comment": "Baseline (working behaviour, must PASS): top face +5 then -5 again via the offset_face alias; zero distance errors.",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "up", "type": "press_pull", "faces": {"items": [{"p": [0, 0, 20], "n": [0, 0, 1]}]}, "distance": 5},
+  {"id": "down", "type": "offset_face", "faces": {"items": [{"p": [0, 0, 25], "n": [0, 0, 1]}]}, "distance": -10},
+  {"id": "zero", "type": "press_pull", "faces": {"items": [{"p": [0, 0, 15], "n": [0, 0, 1]}]}, "distance": 0}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "features": {"up": "ok", "down": "ok", "zero": {"status": "error", "msg~": "(?i)zero"}},
+    "bodies": {"b1": {"volume": 18000, "bbox": [40, 30, 15], "solids": 1, "valid": true, "faces": 6}}
+  }
+ ]
+}

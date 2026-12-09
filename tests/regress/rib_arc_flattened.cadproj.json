@@ -1,0 +1,108 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "rib_arc_flattened",
+ "comment": "Audit rib B07: an arc rib was treated as its chord and the plate grew away from the corner out to the body bounding box (+2535 mm3). 1F: the real curve bounds the rib. Convex quarter arc (centre in the bracket's inner corner, r16) -> quarter-disc gusset pi*16^2/4*3 = 603.2 mm3 on the 6080 bracket, inside the bracket's bbox. (The audit's original arc had unequal radii, so the solver moved its end 2.5 mm off the wall; its tangent extension then misses the wall top and the rib now errors cleanly instead of growing outward.)",
+ "source": "audit-revolve-sweep-loft/B07",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    40,
+    20,
+    4
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "b2",
+   "type": "box",
+   "size": [
+    4,
+    20,
+    40
+   ],
+   "position": [
+    -18,
+    0,
+    0
+   ],
+   "operation": "join"
+  },
+  {
+   "id": "rs",
+   "type": "sketch",
+   "plane": "XZ",
+   "points": {
+    "c": [
+     -16,
+     4
+    ],
+    "a": [
+     0,
+     4
+    ],
+    "b": [
+     -16,
+     20
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "arc",
+     "c": "c",
+     "p1": "a",
+     "p2": "b"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "rib",
+   "type": "rib",
+   "sketch": "rs",
+   "thickness": 3
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "curved_rib",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "solids": 1,
+     "valid": true,
+     "volume": 6683.18578948924,
+     "bbox": [
+      40,
+      20,
+      40
+     ],
+     "min": [
+      -20,
+      -10,
+      0
+     ],
+     "max": [
+      20,
+      10,
+      40
+     ]
+    }
+   }
+  }
+ ]
+}

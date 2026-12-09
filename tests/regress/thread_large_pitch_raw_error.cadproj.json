@@ -1,0 +1,28 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "thread_large_pitch_raw_error",
+ "comment": "Audit thread t07: M6 with pitch 4 fails with raw 'Standard_ConstructionError'. Correct (1D): validate pitch with a clean message.",
+ "source": "audit-hole-thread/t07_bigpitch",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "cy", "type": "cylinder", "diameter": 5, "height": 20, "operation": "new"},
+  {"id": "th", "type": "thread", "diameter": 6, "pitch": 4, "length": 15}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "fails", "features": {"th": "error"}},
+  {
+    "name": "clean_message",
+    "features": {
+      "th": {
+        "status": "error",
+        "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero"
+      }
+    }
+  }
+ ]
+}

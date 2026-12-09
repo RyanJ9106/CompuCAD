@@ -1,0 +1,49 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "extrude_intersect_no_candidate",
+ "comment": "Audit extrude intersect_nocand: an intersect extrude far away from every body does nothing and reports ok. Correct (F1): FeatureError (intersect with no overlap).",
+ "source": "audit-extrude/intersect_nocand",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk1",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"a": [0, 0], "b": [40, 0], "c": [40, 30], "d": [0, 30]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {"id": "ex1", "type": "extrude", "sketch": "sk1", "profiles": "auto", "distance": 10, "operation": "new"},
+  {
+    "id": "sk2",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"qa": [100, 100], "qb": [110, 100], "qc": [110, 110], "qd": [100, 110]},
+    "entities": [
+      {"id": "ql0", "type": "line", "p1": "qa", "p2": "qb"},
+      {"id": "ql1", "type": "line", "p1": "qb", "p2": "qc"},
+      {"id": "ql2", "type": "line", "p1": "qc", "p2": "qd"},
+      {"id": "ql3", "type": "line", "p1": "qd", "p2": "qa"}
+    ],
+    "constraints": []
+  },
+  {"id": "ex2", "type": "extrude", "sketch": "sk2", "distance": "5", "operation": "intersect"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "errors",
+    "features": {"ex2": {"status": "error", "msg~": "(?i)overlap"}},
+    "bodies": {"ex1": {"volume": 12000}}
+  }
+ ]
+}

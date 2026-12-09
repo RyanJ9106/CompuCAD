@@ -1,0 +1,34 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "press_pull_next_to_chamfer",
+ "comment": "Audit extrude pp_side_next_to_chamfer: chamfer 4 on the top edge at x=40, then the x=40 side face pulled +5. A prism of the side face is fused on, leaving a notch under the chamfer (extra faces). Correct (1B): the neighbouring faces extend; still 7 faces, one valid solid, 45 mm long.",
+ "source": "audit-extrude/pp_side_next_to_chamfer",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk1",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"a": [0, 0], "b": [40, 0], "c": [40, 30], "d": [0, 30]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {"id": "ex1", "type": "extrude", "sketch": "sk1", "profiles": "auto", "distance": 10, "operation": "new"},
+  {"id": "ch1", "type": "chamfer", "edges": {"items": [{"m": [40, 15, 10], "t": "line"}]}, "distance": "4"},
+  {"id": "pp1", "type": "press_pull", "faces": {"items": [{"p": [40, 15, 3], "n": [1, 0, 0]}]}, "distance": "5"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "pulled", "features": {"*": "ok"}, "bodies": {"ex1": {"solids": 1, "valid": true, "bbox": [45, 30, 10]}}},
+  {"name": "no_notch", "bodies": {"ex1": {"faces": 7}}}
+ ]
+}

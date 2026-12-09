@@ -1,0 +1,51 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_hole_types",
+ "comment": "Baseline (working behaviour, must PASS): M3 c-bore through, M4 c-sink blind 6 tip 118, M5 insert blind 8 on a 40x40x10 block (h01: 15426.63).",
+ "source": "audit-hole-thread/h01_types",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 40, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {
+    "id": "h1",
+    "type": "hole",
+    "placement": "face",
+    "face": {"ref": "face", "point": [0, 0, 10], "normal": [0, 0, 1]},
+    "points3d": [[-10, -10, 10]],
+    "holeType": "counterbore",
+    "standard": {"size": "M3", "fit": "clearance"},
+    "extent": "all"
+  },
+  {
+    "id": "h2",
+    "type": "hole",
+    "placement": "face",
+    "face": {"ref": "face", "point": [0, 0, 10], "normal": [0, 0, 1]},
+    "points3d": [[10, -10, 10]],
+    "holeType": "countersink",
+    "standard": {"size": "M4", "fit": "clearance"},
+    "extent": "distance",
+    "depth": 6,
+    "tipAngle": 118
+  },
+  {
+    "id": "h3",
+    "type": "hole",
+    "placement": "face",
+    "face": {"ref": "face", "point": [0, 0, 10], "normal": [0, 0, 1]},
+    "points3d": [[10, 10, 10]],
+    "holeType": "simple",
+    "standard": {"size": "M5", "fit": "insert"},
+    "extent": "distance",
+    "depth": 8
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"*": "ok"}, "bodies": {"bx": {"volume": 15426.63, "solids": 1, "valid": true, "shells": 1}}}
+ ]
+}

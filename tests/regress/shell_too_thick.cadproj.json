@@ -1,0 +1,29 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "shell_too_thick",
+ "comment": "V5 (critical, T1): shell of the top face inside with t=19 on a 40x30x20 box: OCCT hands back the input unchanged and the feature reports ok (vol 24000). Correct (1G): error with an estimated max thickness.",
+ "source": "verify.py V5; audit-shell-draft-split t_shell2",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {
+    "id": "sh",
+    "type": "shell",
+    "faces": {"items": [{"p": [20, 15, 20], "n": [0, 0, 1]}]},
+    "thickness": 19,
+    "direction": "inside"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "shell_errors",
+    "features": {"sh": {"status": "error", "msg~": "(?i)too large.*max", "msg!~": "BRep_API"}},
+    "bodies": {"bx": {"volume": 24000}}
+  }
+ ]
+}

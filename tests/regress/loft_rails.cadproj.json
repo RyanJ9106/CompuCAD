@@ -1,0 +1,654 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "loft_rails",
+ "comment": "2C: Guide rails (Guide Type = Rails). Square 20 -> square 20, 40 up; spline rails in the XZ plane bulge from x=+-10 to +-16 at mid-height. One rail pulls only its own side (bbox x 26, y stays 20); two opposite rails stretch along their line only (x 32, y 20); a rail list row {path: spec} and entities null work. Guide type Rails with no rail listed is a plain loft (the rail list starts empty). A rail that misses a section and a point section with rails are errors.",
+ "source": "2C",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "s0",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "a": [
+     -10.0,
+     -10.0
+    ],
+    "b": [
+     10.0,
+     -10.0
+    ],
+    "c": [
+     10.0,
+     10.0
+    ],
+    "d": [
+     -10.0,
+     10.0
+    ]
+   },
+   "entities": [
+    {
+     "id": "l0",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "s1",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": 40
+   },
+   "points": {
+    "a": [
+     -10.0,
+     -10.0
+    ],
+    "b": [
+     10.0,
+     -10.0
+    ],
+    "c": [
+     10.0,
+     10.0
+    ],
+    "d": [
+     -10.0,
+     10.0
+    ]
+   },
+   "entities": [
+    {
+     "id": "l0",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "s0100",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "a": [
+     90.0,
+     -10.0
+    ],
+    "b": [
+     110.0,
+     -10.0
+    ],
+    "c": [
+     110.0,
+     10.0
+    ],
+    "d": [
+     90.0,
+     10.0
+    ]
+   },
+   "entities": [
+    {
+     "id": "l0",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "s1100",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": 40
+   },
+   "points": {
+    "a": [
+     90.0,
+     -10.0
+    ],
+    "b": [
+     110.0,
+     -10.0
+    ],
+    "c": [
+     110.0,
+     10.0
+    ],
+    "d": [
+     90.0,
+     10.0
+    ]
+   },
+   "entities": [
+    {
+     "id": "l0",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "s0200",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "a": [
+     190.0,
+     -10.0
+    ],
+    "b": [
+     210.0,
+     -10.0
+    ],
+    "c": [
+     210.0,
+     10.0
+    ],
+    "d": [
+     190.0,
+     10.0
+    ]
+   },
+   "entities": [
+    {
+     "id": "l0",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "s1200",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": 40
+   },
+   "points": {
+    "a": [
+     190.0,
+     -10.0
+    ],
+    "b": [
+     210.0,
+     -10.0
+    ],
+    "c": [
+     210.0,
+     10.0
+    ],
+    "d": [
+     190.0,
+     10.0
+    ]
+   },
+   "entities": [
+    {
+     "id": "l0",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "r1",
+   "type": "sketch",
+   "plane": "XZ",
+   "points": {
+    "a": [
+     10,
+     0
+    ],
+    "m": [
+     16,
+     20
+    ],
+    "b": [
+     10,
+     40
+    ]
+   },
+   "entities": [
+    {
+     "id": "s",
+     "type": "spline",
+     "pts": [
+      "a",
+      "m",
+      "b"
+     ]
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "r2",
+   "type": "sketch",
+   "plane": "XZ",
+   "points": {
+    "a": [
+     -10,
+     0
+    ],
+    "m": [
+     -16,
+     20
+    ],
+    "b": [
+     -10,
+     40
+    ]
+   },
+   "entities": [
+    {
+     "id": "s",
+     "type": "spline",
+     "pts": [
+      "a",
+      "m",
+      "b"
+     ]
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "r3",
+   "type": "sketch",
+   "plane": "XZ",
+   "points": {
+    "a": [
+     110,
+     0
+    ],
+    "m": [
+     116,
+     20
+    ],
+    "b": [
+     110,
+     40
+    ]
+   },
+   "entities": [
+    {
+     "id": "s",
+     "type": "spline",
+     "pts": [
+      "a",
+      "m",
+      "b"
+     ]
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "r4",
+   "type": "sketch",
+   "plane": "XZ",
+   "points": {
+    "a": [
+     90,
+     0
+    ],
+    "m": [
+     84,
+     20
+    ],
+    "b": [
+     90,
+     40
+    ]
+   },
+   "entities": [
+    {
+     "id": "s",
+     "type": "spline",
+     "pts": [
+      "a",
+      "m",
+      "b"
+     ]
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "rm",
+   "type": "sketch",
+   "plane": "XZ",
+   "points": {
+    "a": [
+     230,
+     0
+    ],
+    "m": [
+     236,
+     20
+    ],
+    "b": [
+     230,
+     40
+    ]
+   },
+   "entities": [
+    {
+     "id": "s",
+     "type": "spline",
+     "pts": [
+      "a",
+      "m",
+      "b"
+     ]
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "sp",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": 60
+   },
+   "points": {
+    "p": [
+     0,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "h",
+     "type": "point",
+     "p": "p"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "one",
+   "type": "loft",
+   "sections": [
+    {
+     "sketch": "s0"
+    },
+    {
+     "sketch": "s1"
+    }
+   ],
+   "guide": "rails",
+   "rails": [
+    {
+     "sketch": "r1"
+    }
+   ]
+  },
+  {
+   "id": "two",
+   "type": "loft",
+   "sections": [
+    {
+     "sketch": "s0100"
+    },
+    {
+     "sketch": "s1100"
+    }
+   ],
+   "guide": "rails",
+   "rails": [
+    {
+     "path": {
+      "sketch": "r3",
+      "entities": null
+     }
+    },
+    {
+     "path": {
+      "sketch": "r4"
+     }
+    }
+   ]
+  },
+  {
+   "id": "miss",
+   "type": "loft",
+   "sections": [
+    {
+     "sketch": "s0200"
+    },
+    {
+     "sketch": "s1200"
+    }
+   ],
+   "guide": "rails",
+   "rails": [
+    {
+     "sketch": "rm"
+    }
+   ]
+  },
+  {
+   "id": "none",
+   "type": "loft",
+   "sections": [
+    {
+     "sketch": "s0200"
+    },
+    {
+     "sketch": "s1200"
+    }
+   ],
+   "guide": "rails",
+   "rails": []
+  },
+  {
+   "id": "withpt",
+   "type": "loft",
+   "sections": [
+    {
+     "sketch": "s0200"
+    },
+    {
+     "sketch": "s1200"
+    },
+    {
+     "point": {
+      "sketch": "sp",
+      "id": "p"
+     }
+    }
+   ],
+   "guide": "rails",
+   "rails": [
+    {
+     "sketch": "rm"
+    }
+   ]
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "features": {
+    "one": "ok",
+    "two": "ok",
+    "miss": {
+     "status": "error",
+     "msg~": "(?i)rail 1 does not touch section 1"
+    },
+    "none": "ok",
+    "withpt": {
+     "status": "error",
+     "msg~": "(?i)point"
+    }
+   },
+   "bodyCount": 3,
+   "bodies": {
+    "one": {
+     "bbox": [
+      26,
+      20,
+      40
+     ],
+     "bboxTol": 0.05,
+     "min": [
+      -10,
+      -10,
+      0
+     ],
+     "solids": 1,
+     "valid": true,
+     "volume>": 17000,
+     "volume<": 20500
+    },
+    "two": {
+     "bbox": [
+      32,
+      20,
+      40
+     ],
+     "bboxTol": 0.05,
+     "solids": 1,
+     "valid": true,
+     "volume>": 20000,
+     "volume<": 23500
+    },
+    "none": {
+     "volume": 16000,
+     "solids": 1,
+     "valid": true
+    }
+   }
+  }
+ ]
+}

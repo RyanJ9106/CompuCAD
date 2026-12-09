@@ -1,0 +1,121 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pp_modify_extrude_symmetric",
+ "comment": "3A: Modify on one end of a symmetric extrude (total 10) grows both sides: distance 10 -> 14 for +2.",
+ "source": "stage3/3A",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "s1",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "a": [
+     0,
+     0
+    ],
+    "b": [
+     40,
+     0
+    ],
+    "c": [
+     40,
+     30
+    ],
+    "d": [
+     0,
+     30
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "e1",
+   "type": "extrude",
+   "sketch": "s1",
+   "profiles": "auto",
+   "extent": "symmetric",
+   "distance": 10,
+   "operation": "new"
+  },
+  {
+   "id": "pp",
+   "type": "press_pull",
+   "faces": {
+    "items": [
+     {
+      "p": [
+       20,
+       15,
+       5
+      ],
+      "n": [
+       0,
+       0,
+       1
+      ]
+     }
+    ]
+   },
+   "distance": 2,
+   "offsetType": "modify"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "modify",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "e1": {
+     "volume": 16800.0,
+     "bbox": [
+      40.0,
+      30.0,
+      14.0
+     ],
+     "min": [
+      0.0,
+      0.0,
+      -7.0
+     ],
+     "solids": 1,
+     "valid": true
+    }
+   },
+   "comment": "equals editing the feature: e1 distance 10 → 14 mm"
+  }
+ ]
+}

@@ -1,0 +1,107 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "rib_arc_concave",
+ "comment": "1F: a concave arc (centre (0,20), r16, bulging into the corner) -> fillet-shaped gusset (16^2 - pi*16^2/4)*3 = 164.8 mm3, not the chord triangle (384).",
+ "source": "1F",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    40,
+    20,
+    4
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "b2",
+   "type": "box",
+   "size": [
+    4,
+    20,
+    40
+   ],
+   "position": [
+    -18,
+    0,
+    0
+   ],
+   "operation": "join"
+  },
+  {
+   "id": "rs",
+   "type": "sketch",
+   "plane": "XZ",
+   "points": {
+    "c": [
+     0,
+     20
+    ],
+    "a": [
+     -16,
+     20
+    ],
+    "b": [
+     0,
+     4
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "arc",
+     "c": "c",
+     "p1": "a",
+     "p2": "b"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "rib",
+   "type": "rib",
+   "sketch": "rs",
+   "thickness": 3
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "solids": 1,
+     "valid": true,
+     "volume": 6244.81421051076,
+     "bbox": [
+      40,
+      20,
+      40
+     ],
+     "min": [
+      -20,
+      -10,
+      0
+     ],
+     "max": [
+      20,
+      10,
+      40
+     ]
+    }
+   }
+  }
+ ]
+}

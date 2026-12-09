@@ -1,0 +1,326 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "loft_face_tangent_smooth",
+ "comment": "2C: Tangent (G1) / Smooth (G2) end conditions on a body-face section continue the body's side faces (box top face -> circle r6 40 up, joined). free = 11291.7; tangent and smooth bulge out of the vertical sides (more volume) and stay one valid solid. Direction on a face is not offered -> warning, free used.",
+ "source": "2C",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    20,
+    20,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "b2",
+   "type": "box",
+   "size": [
+    20,
+    20,
+    10
+   ],
+   "position": [
+    60,
+    0,
+    0
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "b3",
+   "type": "box",
+   "size": [
+    20,
+    20,
+    10
+   ],
+   "position": [
+    120,
+    0,
+    0
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "b4",
+   "type": "box",
+   "size": [
+    20,
+    20,
+    10
+   ],
+   "position": [
+    180,
+    0,
+    0
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "c1",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": 40
+   },
+   "points": {
+    "c": [
+     0,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 6
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "c2",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": 40
+   },
+   "points": {
+    "c": [
+     60,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 6
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "c3",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": 40
+   },
+   "points": {
+    "c": [
+     120,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 6
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "c4",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": 40
+   },
+   "points": {
+    "c": [
+     180,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 6
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "l1",
+   "type": "loft",
+   "operation": "join",
+   "sections": [
+    {
+     "faces": {
+      "items": [
+       {
+        "p": [
+         0,
+         0,
+         10
+        ],
+        "n": [
+         0,
+         0,
+         1
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "sketch": "c1"
+    }
+   ]
+  },
+  {
+   "id": "l2",
+   "type": "loft",
+   "operation": "join",
+   "sections": [
+    {
+     "faces": {
+      "items": [
+       {
+        "p": [
+         60,
+         0,
+         10
+        ],
+        "n": [
+         0,
+         0,
+         1
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "sketch": "c2"
+    }
+   ],
+   "startCondition": "tangent"
+  },
+  {
+   "id": "l3",
+   "type": "loft",
+   "operation": "join",
+   "sections": [
+    {
+     "faces": {
+      "items": [
+       {
+        "p": [
+         120,
+         0,
+         10
+        ],
+        "n": [
+         0,
+         0,
+         1
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "sketch": "c3"
+    }
+   ],
+   "startCondition": "smooth",
+   "startWeight": "0.8"
+  },
+  {
+   "id": "l4",
+   "type": "loft",
+   "operation": "join",
+   "sections": [
+    {
+     "faces": {
+      "items": [
+       {
+        "p": [
+         180,
+         0,
+         10
+        ],
+        "n": [
+         0,
+         0,
+         1
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "sketch": "c4"
+    }
+   ],
+   "startCondition": "direction"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "features": {
+    "l1": "ok",
+    "l2": "ok",
+    "l3": "ok",
+    "l4": {
+     "status": "warning",
+     "msg~": "(?i)does not apply to a body face"
+    }
+   },
+   "bodyCount": 4,
+   "bodies": {
+    "b1": {
+     "volume": 11291.73,
+     "solids": 1,
+     "valid": true
+    },
+    "b2": {
+     "volume>": 12500,
+     "volume<": 14500,
+     "solids": 1,
+     "valid": true,
+     "bbox": [
+      20.3,
+      20.3,
+      40
+     ],
+     "bboxTol": 0.5
+    },
+    "b3": {
+     "volume>": 12000,
+     "volume<": 15000,
+     "solids": 1,
+     "valid": true
+    },
+    "b4": {
+     "volume": 11291.73,
+     "solids": 1,
+     "valid": true
+    }
+   }
+  }
+ ]
+}

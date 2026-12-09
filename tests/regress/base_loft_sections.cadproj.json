@@ -1,0 +1,73 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_loft_sections",
+ "comment": "Baseline (working behaviour, must PASS): square -> circle (L01), three circle sections smooth (L02) and ruled (L03), loft cut into a box (L10).",
+ "source": "audit-revolve-sweep-loft/L01, L02, L03",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "s1",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"a": [-10, -10], "b": [10, -10], "c": [10, 10], "d": [-10, 10]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {
+    "id": "s2",
+    "type": "sketch",
+    "plane": {"ref": "XY", "offset": 30},
+    "points": {"c": [0, 0]},
+    "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 8}],
+    "constraints": []
+  },
+  {"id": "lf", "type": "loft", "sections": [{"sketch": "s1"}, {"sketch": "s2"}]},
+  {
+    "id": "s1b",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"c": [0, 0]},
+    "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 10}],
+    "constraints": []
+  },
+  {
+    "id": "s2b",
+    "type": "sketch",
+    "plane": {"ref": "XY", "offset": 20},
+    "points": {"c": [0, 0]},
+    "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 4}],
+    "constraints": []
+  },
+  {
+    "id": "s3b",
+    "type": "sketch",
+    "plane": {"ref": "XY", "offset": 40},
+    "points": {"c": [0, 0]},
+    "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 10}],
+    "constraints": []
+  },
+  {"id": "lf3", "type": "loft", "sections": [{"sketch": "s1b"}, {"sketch": "s2b"}, {"sketch": "s3b"}]},
+  {"id": "lf_ruled", "type": "loft", "ruled": true, "sections": [{"sketch": "s1b"}, {"sketch": "s2b"}, {"sketch": "s3b"}]}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "features": {"*": "ok"},
+    "bodyCount": 3,
+    "bodies": {
+      "lf": {"volume": 8891.632, "bbox": [20, 20, 30], "solids": 1, "valid": true},
+      "lf3": {"volume": 4926.017, "solids": 1, "valid": true},
+      "lf_ruled": {"volume": 6534.513, "solids": 1, "valid": true}
+    }
+  }
+ ]
+}

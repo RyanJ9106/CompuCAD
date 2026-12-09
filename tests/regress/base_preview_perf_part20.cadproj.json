@@ -1,0 +1,433 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "2I preview perf part (20 features)",
+ "comment": "Baseline (roadmap 2I): a 20-feature single-body part (box, 8 hole cuts, fillets, a joined boss, boss holes, chamfer, a nub with a pin hole). tests/perf_preview.py drags its handles (run_all: preview p95 < 300 ms) and tests/preview_perf_browser.py drags the boss extrude in the browser.",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "L": {
+   "expr": "80"
+  },
+  "W": {
+   "expr": "50"
+  },
+  "T": {
+   "expr": "10"
+  },
+  "hd": {
+   "expr": "5"
+  },
+  "boss": {
+   "expr": "8"
+  }
+ },
+ "features": [
+  {
+   "id": "base",
+   "type": "box",
+   "size": [
+    "L",
+    "W",
+    "T"
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "h1",
+   "type": "cylinder",
+   "diameter": "hd",
+   "height": "T",
+   "position": [
+    -30,
+    -17,
+    0
+   ],
+   "operation": "cut"
+  },
+  {
+   "id": "h2",
+   "type": "cylinder",
+   "diameter": "hd",
+   "height": "T",
+   "position": [
+    -30,
+    17,
+    0
+   ],
+   "operation": "cut"
+  },
+  {
+   "id": "h3",
+   "type": "cylinder",
+   "diameter": "hd",
+   "height": "T",
+   "position": [
+    -15,
+    -17,
+    0
+   ],
+   "operation": "cut"
+  },
+  {
+   "id": "h4",
+   "type": "cylinder",
+   "diameter": "hd",
+   "height": "T",
+   "position": [
+    -15,
+    17,
+    0
+   ],
+   "operation": "cut"
+  },
+  {
+   "id": "h5",
+   "type": "cylinder",
+   "diameter": "hd",
+   "height": "T",
+   "position": [
+    15,
+    -17,
+    0
+   ],
+   "operation": "cut"
+  },
+  {
+   "id": "h6",
+   "type": "cylinder",
+   "diameter": "hd",
+   "height": "T",
+   "position": [
+    15,
+    17,
+    0
+   ],
+   "operation": "cut"
+  },
+  {
+   "id": "h7",
+   "type": "cylinder",
+   "diameter": "hd",
+   "height": "T",
+   "position": [
+    30,
+    -17,
+    0
+   ],
+   "operation": "cut"
+  },
+  {
+   "id": "h8",
+   "type": "cylinder",
+   "diameter": "hd",
+   "height": "T",
+   "position": [
+    30,
+    17,
+    0
+   ],
+   "operation": "cut"
+  },
+  {
+   "id": "fl1",
+   "type": "fillet",
+   "radius": 4,
+   "edges": {
+    "items": [
+     {
+      "m": [
+       -40,
+       -25,
+       5
+      ],
+      "t": "line"
+     },
+     {
+      "m": [
+       -40,
+       25,
+       5
+      ],
+      "t": "line"
+     },
+     {
+      "m": [
+       40,
+       -25,
+       5
+      ],
+      "t": "line"
+     },
+     {
+      "m": [
+       40,
+       25,
+       5
+      ],
+      "t": "line"
+     }
+    ]
+   }
+  },
+  {
+   "id": "skb",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": "T"
+   },
+   "points": {
+    "a": [
+     -15,
+     -10
+    ],
+    "b": [
+     15,
+     -10
+    ],
+    "c": [
+     15,
+     10
+    ],
+    "d": [
+     -15,
+     10
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": [
+    {
+     "type": "horizontal",
+     "e": "l1"
+    },
+    {
+     "type": "horizontal",
+     "e": "l3"
+    },
+    {
+     "type": "vertical",
+     "e": "l2"
+    },
+    {
+     "type": "vertical",
+     "e": "l4"
+    },
+    {
+     "type": "fix",
+     "p": "a"
+    },
+    {
+     "type": "fix",
+     "p": "c"
+    }
+   ]
+  },
+  {
+   "id": "exb",
+   "type": "extrude",
+   "sketch": "skb",
+   "profiles": "auto",
+   "distance": "boss",
+   "operation": "join"
+  },
+  {
+   "id": "bh1",
+   "type": "cylinder",
+   "diameter": 3,
+   "height": 6,
+   "position": [
+    -8,
+    -5,
+    12
+   ],
+   "operation": "cut"
+  },
+  {
+   "id": "bh2",
+   "type": "cylinder",
+   "diameter": 3,
+   "height": 6,
+   "position": [
+    -8,
+    5,
+    12
+   ],
+   "operation": "cut"
+  },
+  {
+   "id": "bh3",
+   "type": "cylinder",
+   "diameter": 3,
+   "height": 6,
+   "position": [
+    8,
+    -5,
+    12
+   ],
+   "operation": "cut"
+  },
+  {
+   "id": "bh4",
+   "type": "cylinder",
+   "diameter": 3,
+   "height": 6,
+   "position": [
+    8,
+    5,
+    12
+   ],
+   "operation": "cut"
+  },
+  {
+   "id": "ch1",
+   "type": "chamfer",
+   "distance": 0.5,
+   "edges": {
+    "items": [
+     {
+      "m": [
+       0,
+       -10,
+       18
+      ],
+      "t": "line"
+     },
+     {
+      "m": [
+       0,
+       10,
+       18
+      ],
+      "t": "line"
+     },
+     {
+      "m": [
+       15,
+       0,
+       18
+      ],
+      "t": "line"
+     },
+     {
+      "m": [
+       -15,
+       0,
+       18
+      ],
+      "t": "line"
+     }
+    ]
+   }
+  },
+  {
+   "id": "skn",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": "T + boss"
+   },
+   "points": {
+    "c": [
+     0,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 3
+    }
+   ],
+   "constraints": [
+    {
+     "type": "coincident",
+     "a": "c",
+     "b": "O"
+    },
+    {
+     "type": "radius",
+     "e": "c1",
+     "value": "3"
+    }
+   ]
+  },
+  {
+   "id": "exn",
+   "type": "extrude",
+   "sketch": "skn",
+   "profiles": "auto",
+   "distance": 4,
+   "operation": "join"
+  },
+  {
+   "id": "hn",
+   "type": "cylinder",
+   "diameter": 1.5,
+   "height": 10,
+   "position": [
+    0,
+    0,
+    14
+   ],
+   "operation": "cut"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "features": {
+    "*": "ok"
+   },
+   "sketches": {
+    "skb": {
+     "dof": 0
+    },
+    "skn": {
+     "dof": 0
+    }
+   },
+   "bodyCount": 1,
+   "bodies": {
+    "base": {
+     "volume": 43008.839,
+     "bbox": [
+      80,
+      50,
+      22
+     ],
+     "solids": 1,
+     "valid": true
+    }
+   }
+  }
+ ]
+}

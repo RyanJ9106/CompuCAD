@@ -1,0 +1,20 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pattern_intersect_instance_noop",
+ "comment": "Audit pattern t15: a patterned intersect instance that misses the body is silently a no-op. Correct (1H): warning.",
+ "source": "audit-pattern-mirror-move/t15_intersect_pattern",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "plate", "type": "box", "size": [60, 40, 5], "operation": "new"},
+  {"id": "bx", "type": "box", "size": [20, 40, 20], "position": [-20, 0, -5], "operation": "intersect"},
+  {"id": "pr", "type": "pattern_rect", "features": ["bx"], "dir1": "X", "count1": "2", "spacing1": "40"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "warns", "features": {"pr": "warning"}}
+ ]
+}

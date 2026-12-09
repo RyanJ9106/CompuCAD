@@ -1,0 +1,24 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "fillet_bad_selector_message",
+ "comment": "Audit fillet t13_badsel: selector '%BSPLINE' gives 'No edges matched the selection' (fine); selector '>>>Q' gives a raw pyparsing grammar dump. Correct (1C): short 'Invalid edge selector' message.",
+ "source": "audit-fillet-chamfer/t13_badsel",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [20, 20, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "fl1", "type": "fillet", "edges": {"selector": "%BSPLINE"}, "radius": "1"},
+  {"id": "fl2", "type": "fillet", "edges": {"selector": ">>>Q"}, "radius": "1"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "fails", "features": {"fl1": {"status": "error", "msg~": "No edges matched"}, "fl2": "error"}},
+  {
+    "name": "short_message",
+    "features": {"fl2": {"status": "error", "msg~": "(?i)selector", "msg!~": "(?i)pyparsing|Expected|\\{|\\n"}}
+  }
+ ]
+}

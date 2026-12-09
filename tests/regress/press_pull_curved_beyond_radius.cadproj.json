@@ -1,0 +1,31 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "press_pull_curved_beyond_radius",
+ "comment": "Audit extrude pp2_boss_too_far: press pull -12 on the side of an R10 cylinder: status ok and the body becomes an R2 cylinder (garbage). Correct (1B): error 'max -10'.",
+ "source": "audit-extrude/pp2_boss_too_far",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk0",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"ccc": [0, 0]},
+    "entities": [{"id": "cc", "type": "circle", "c": "ccc", "r": 10}],
+    "constraints": []
+  },
+  {"id": "ex0", "type": "extrude", "sketch": "sk0", "distance": "10", "operation": "new"},
+  {"id": "pp1", "type": "press_pull", "faces": {"items": [{"p": [0, 0, 5], "n": [-1, 0, 0]}]}, "distance": "-12"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "errors",
+    "features": {"pp1": "error"},
+    "bodies": {"ex0": {"volume": 3141.593}}
+  }
+ ]
+}

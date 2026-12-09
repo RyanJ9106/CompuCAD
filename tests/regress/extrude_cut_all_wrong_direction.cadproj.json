@@ -1,0 +1,49 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "extrude_cut_all_wrong_direction",
+ "comment": "Audit extrude cut_all (T1): circle sketched on the TOP face, extent all, Cut. The tool goes outward (along the face normal), removes nothing and reports ok with no warning. Correct: F1 warns 'Cut removed no material', 1A picks the side that overlaps material (auto direction) and removes the hole.",
+ "source": "audit-extrude/cut_all",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk1",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"a": [0, 0], "b": [40, 0], "c": [40, 30], "d": [0, 30]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {"id": "ex1", "type": "extrude", "sketch": "sk1", "profiles": "auto", "distance": 10, "operation": "new"},
+  {
+    "id": "sk2",
+    "type": "sketch",
+    "plane": {"ref": "face", "point": [20, 15, 10], "normal": [0, 0, 1]},
+    "points": {"cc": [0, 0]},
+    "entities": [{"id": "c", "type": "circle", "c": "cc", "r": 4}],
+    "constraints": []
+  },
+  {"id": "ex2", "type": "extrude", "sketch": "sk2", "extent": "all", "operation": "cut"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "cut_removes_material_or_warns",
+    "anyOf": [{"features": {"ex2": {"status": "warning", "msg~": "(?i)removed no material"}}}, {"features": {"ex2": "ok"}, "bodies": {"ex1": {"volume<": 11999}}}]
+  },
+  {
+    "name": "auto_direction",
+    "comment": "1A: flip is absent (auto), so the cut goes into the material and removes a quarter cylinder at the corner (the circle is centred on the sketch origin)",
+    "features": {"*": "ok"},
+    "bodies": {"ex1": {"volume": 11874.336, "solids": 1, "valid": true}}
+  }
+ ]
+}

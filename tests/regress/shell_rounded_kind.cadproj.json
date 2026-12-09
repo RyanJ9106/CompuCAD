@@ -1,0 +1,19 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "shell_rounded_kind",
+ "comment": "1G: kind 'arc' keeps the rounded outside corners (opt-in; the default is sharp).",
+ "source": "1G",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {"id": "sh", "type": "shell", "faces": {"items": [{"p": [20, 15, 20], "n": [0, 0, 1]}]}, "direction": "outside", "thickness": 2, "kind": "arc"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "rounded", "features": {"sh": "ok"}, "bodies": {"bx": {"volume": 8707.91, "faces": 23, "valid": true}}}
+ ]
+}

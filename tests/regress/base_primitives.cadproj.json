@@ -1,0 +1,34 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_primitives",
+ "comment": "Baseline (working behaviour, must PASS): box, cylinder, sphere, cone (frustum) and torus as new bodies, analytic volumes.",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [10, 20, 30], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {"id": "cy", "type": "cylinder", "diameter": 10, "height": 20, "position": [30, 0, 0]},
+  {"id": "sp", "type": "sphere", "diameter": 10, "position": [60, 0, 0]},
+  {"id": "co", "type": "cone", "radius1": 5, "radius2": 2, "height": 10, "position": [90, 0, 0]},
+  {"id": "to", "type": "torus", "radius1": 10, "radius2": 2, "position": [130, 0, 0]},
+  {"id": "cyx", "type": "cylinder", "radius": 3, "height": 10, "position": [0, 50, 0], "direction": [1, 0, 0]}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "features": {"*": "ok"},
+    "bodyCount": 6,
+    "bodies": {
+      "bx": {"volume": 6000, "bbox": [10, 20, 30]},
+      "cy": {"volume": 1570.796},
+      "sp": {"volume": 523.599},
+      "co": {"volume": 408.407},
+      "to": {"volume": 789.568},
+      "cyx": {"volume": 282.743, "bbox": [10, 6, 6]},
+      "*": {"solids": 1, "valid": true}
+    }
+  }
+ ]
+}

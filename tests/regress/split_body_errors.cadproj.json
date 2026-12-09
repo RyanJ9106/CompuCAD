@@ -1,0 +1,21 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "split_body_errors",
+ "comment": "1G: split with no plane, a body splitting itself, or tool type body without a tool body errors cleanly.",
+ "source": "1G",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {"id": "s1", "type": "split_body", "plane": null},
+  {"id": "s2", "type": "split_body", "bodies": ["bx"], "toolBody": "bx"},
+  {"id": "s3", "type": "split_body", "toolType": "body"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "errors", "features": {"s1": {"status": "error", "msg~": "(?i)plane"}, "s2": {"status": "error", "msg~": "(?i)itself"}, "s3": {"status": "error", "msg~": "(?i)tool body"}}, "bodies": {"bx": {"volume": 24000}}}
+ ]
+}

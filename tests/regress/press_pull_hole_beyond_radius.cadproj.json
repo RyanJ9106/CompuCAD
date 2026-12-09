@@ -1,0 +1,45 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "press_pull_hole_beyond_radius",
+ "comment": "Audit extrude pp2_hole_close: press pull +5 on the wall of an R4 hole leaves a 1 mm radius hole (11969 mm3) with status ok. Correct (1B): error (or the hole closes completely).",
+ "source": "audit-extrude/pp2_hole_close",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk1",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"a": [0, 0], "b": [40, 0], "c": [40, 30], "d": [0, 30]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {"id": "ex1", "type": "extrude", "sketch": "sk1", "profiles": "auto", "distance": 10, "operation": "new"},
+  {
+    "id": "sk2",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"cc": [10, 10]},
+    "entities": [{"id": "c", "type": "circle", "c": "cc", "r": 4}],
+    "constraints": []
+  },
+  {"id": "ex2", "type": "extrude", "sketch": "sk2", "extent": "all", "operation": "cut"},
+  {"id": "pp1", "type": "press_pull", "faces": {"items": [{"p": [10, 10, 5], "n": [1, 0, 0]}]}, "distance": "5"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "hole_cut", "features": {"ex2": "ok"}},
+  {
+    "name": "errors_or_closes",
+    "anyOf": [{"features": {"pp1": "error"}}, {"features": {"pp1": "ok"}, "bodies": {"ex1": {"volume": 12000, "faces": 6}}}]
+  }
+ ]
+}

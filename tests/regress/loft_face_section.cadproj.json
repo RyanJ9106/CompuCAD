@@ -1,0 +1,109 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "loft_face_section",
+ "comment": "1F: a planar body face can be a loft section: the top face of a 20x20 box lofted to a circle above it, joined. An empty sections list gives a clean error.",
+ "source": "1F",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "bx",
+   "type": "box",
+   "size": [
+    20,
+    20,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "s2",
+   "type": "sketch",
+   "plane": {
+    "ref": "XY",
+    "offset": 30
+   },
+   "points": {
+    "c": [
+     0,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 8
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "lf",
+   "type": "loft",
+   "operation": "join",
+   "sections": [
+    {
+     "faces": {
+      "items": [
+       {
+        "p": [
+         0,
+         0,
+         10
+        ],
+        "n": [
+         0,
+         0,
+         1
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "sketch": "s2"
+    }
+   ]
+  },
+  {
+   "id": "none",
+   "type": "loft",
+   "sections": []
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "features": {
+    "bx": "ok",
+    "s2": "ok",
+    "lf": "ok",
+    "none": {
+     "status": "error",
+     "msg~": "(?i)section"
+    }
+   },
+   "bodyCount": 1,
+   "bodies": {
+    "bx": {
+     "solids": 1,
+     "valid": true,
+     "bbox": [
+      20,
+      20,
+      30
+     ]
+    }
+   }
+  }
+ ]
+}

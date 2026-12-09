@@ -1,0 +1,200 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pattern_circ_types",
+ "comment": "1H: circular pattern types on a body pattern (new bodies): Full (360/n), Angle (first and last at 0 and the angle), Symmetric (count per side over +-angle/2), Flip, and the legacy rule (no extentType: angle 90 = Angle).",
+ "source": "1H",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "b",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    10
+   ],
+   "position": [
+    30,
+    0,
+    0
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "c1",
+   "type": "pattern_circ",
+   "bodies": [
+    "b"
+   ],
+   "operation": "new",
+   "axis": {
+    "world": "Z"
+   },
+   "extentType": "full",
+   "count": "4",
+   "angle": "90"
+  },
+  {
+   "id": "c2",
+   "type": "pattern_circ",
+   "bodies": [
+    "b"
+   ],
+   "operation": "new",
+   "axis": {
+    "world": "Z"
+   },
+   "extentType": "angle",
+   "count": "3",
+   "angle": "90"
+  },
+  {
+   "id": "c3",
+   "type": "pattern_circ",
+   "bodies": [
+    "b"
+   ],
+   "operation": "new",
+   "axis": {
+    "world": "Z"
+   },
+   "extentType": "symmetric",
+   "count": "2",
+   "angle": "90"
+  },
+  {
+   "id": "c4",
+   "type": "pattern_circ",
+   "bodies": [
+    "b"
+   ],
+   "operation": "new",
+   "axis": "Z",
+   "extentType": "angle",
+   "count": "2",
+   "angle": "90",
+   "flip": true
+  },
+  {
+   "id": "c5",
+   "type": "pattern_circ",
+   "bodies": [
+    "b"
+   ],
+   "operation": "new",
+   "axis": "Z",
+   "count": "3",
+   "angle": "90"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "positions",
+   "features": {
+    "*": "ok"
+   },
+   "bodyCount": 11,
+   "bodies": {
+    "*": {
+     "solids": 1,
+     "volume": 1000
+    },
+    "c1": {
+     "min": [
+      -5,
+      25,
+      0
+     ],
+     "max": [
+      5,
+      35,
+      10
+     ],
+     "bboxTol": 0.02
+    },
+    "c1.2": {
+     "min": [
+      -35,
+      -5,
+      0
+     ],
+     "bboxTol": 0.02
+    },
+    "c1.3": {
+     "min": [
+      -5,
+      -35,
+      0
+     ],
+     "bboxTol": 0.02
+    },
+    "c2": {
+     "min": [
+      14.142,
+      14.142,
+      0
+     ],
+     "max": [
+      28.284,
+      28.284,
+      10
+     ],
+     "bboxTol": 0.02
+    },
+    "c2.2": {
+     "min": [
+      -5,
+      25,
+      0
+     ],
+     "bboxTol": 0.02
+    },
+    "c3": {
+     "min": [
+      14.142,
+      14.142,
+      0
+     ],
+     "bboxTol": 0.02
+    },
+    "c3.2": {
+     "min": [
+      14.142,
+      -28.284,
+      0
+     ],
+     "bboxTol": 0.02
+    },
+    "c4": {
+     "min": [
+      -5,
+      -35,
+      0
+     ],
+     "bboxTol": 0.02
+    },
+    "c5": {
+     "min": [
+      14.142,
+      14.142,
+      0
+     ],
+     "bboxTol": 0.02
+    },
+    "c5.2": {
+     "min": [
+      -5,
+      25,
+      0
+     ],
+     "bboxTol": 0.02
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,32 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "rib_two_bodies_tool_entry",
+ "comment": "2C: a rib whose curves attach to two bodies registers one tool entry holding both pieces (it used to keep only the last body's). Proof: a feature pattern of the rib (2 instances, 5 mm along Y) re-applies the gusset to BOTH L-brackets: each gets 6080 + 2*624.",
+ "source": "2C",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "a1", "type": "box", "size": [40, 20, 4], "position": [0, 0, 0]},
+  {"id": "a2", "type": "box", "size": [4, 20, 40], "position": [-18, 0, 0], "operation": "join"},
+  {"id": "b1", "type": "box", "size": [40, 20, 4], "position": [60, 0, 0], "operation": "new"},
+  {"id": "b2", "type": "box", "size": [4, 20, 40], "position": [42, 0, 0], "operation": "join", "targets": ["b1"]},
+  {
+    "id": "rs",
+    "type": "sketch",
+    "plane": "XZ",
+    "points": {"a": [-16, 20], "b": [10, 4], "c": [44, 20], "d": [70, 4]},
+    "entities": [{"id": "l1", "type": "line", "p1": "a", "p2": "b"}, {"id": "l2", "type": "line", "p1": "c", "p2": "d"}],
+    "constraints": []
+  },
+  {"id": "rib", "type": "rib", "sketch": "rs", "thickness": 3},
+  {"id": "pat", "type": "pattern_rect", "features": ["rib"], "dir1": "Y", "count1": 2, "spacing1": 5}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"*": "ok"}, "bodyCount": 2,
+   "bodies": {"a1": {"volume": 7328, "solids": 1, "valid": true}, "b1": {"volume": 7328, "solids": 1, "valid": true}}}
+ ]
+}

@@ -1,0 +1,19 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "f1_intersect_tool_encloses_body",
+ "comment": "F1: an intersect with an explicit target that the tool encloses removes nothing -> warning, body unchanged.",
+ "source": "F1 acceptance (roadmap Stage 0b)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [10, 10, 10], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {"id": "i", "type": "box", "size": [50, 50, 50], "position": [-20, -20, -20], "centered": false, "operation": "intersect", "targets": ["bx"]}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "warns", "features": {"bx": "ok", "i": {"status": "warning", "msg~": "(?i)removed no material"}}, "bodyCount": 1, "bodies": {"bx": {"volume": 1000}}}
+ ]
+}

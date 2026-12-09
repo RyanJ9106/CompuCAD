@@ -1,0 +1,24 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "fillet_overlap_invalid_solid",
+ "comment": "V2 (critical, T1): fillet r1.5 on both top long edges of a 2 mm wall (the fillets overlap) reports ok but stores an invalid solid (valid=False). Correct: the fillet errors (1C: with a max-radius hint) and the body stays the valid 40x2x10 box.",
+ "source": "verify.py V2; audit-fillet-chamfer/t9_thin",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 2, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "fl", "type": "fillet", "edges": {"selector": ">Z"}, "radius": 1.5}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "box_built", "features": {"b1": "ok"}},
+  {
+    "name": "fillet_errors",
+    "features": {"fl": {"status": "error", "msg~": "(?i)invalid.*Largest radius that works: 0\\.9", "msg!~": "BRep_API|command not done"}},
+    "bodies": {"b1": {"volume": 800, "valid": true, "bbox": [40, 2, 10]}}
+  }
+ ]
+}

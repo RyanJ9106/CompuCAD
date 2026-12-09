@@ -1,0 +1,19 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "f1_cut_allow_consume",
+ "comment": "F1: a cut that consumes a whole body errors unless the feature sets allowConsume; with it the body is removed and the status is ok.",
+ "source": "F1 acceptance (roadmap Stage 0b)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 30, 10], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {"id": "c", "type": "box", "size": [100, 100, 100], "position": [-30, -30, -30], "centered": false, "operation": "cut", "allowConsume": true}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "consumed_on_purpose", "features": {"*": "ok"}, "bodyCount": 0}
+ ]
+}

@@ -1,0 +1,32 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_revolve_construction_axis",
+ "comment": "Baseline (working behaviour, must PASS): construction line axis at u=20: pi*(15^2-10^2)*20 = 7854 (R05).",
+ "source": "audit-revolve-sweep-loft/R05",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk",
+    "type": "sketch",
+    "plane": "XZ",
+    "points": {"a": [5, 0], "b": [10, 0], "c": [10, 20], "d": [5, 20], "x1": [20, -5], "x2": [20, 30]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"},
+      {"id": "ax", "type": "line", "p1": "x1", "p2": "x2", "construction": true}
+    ],
+    "constraints": []
+  },
+  {"id": "rv", "type": "revolve", "sketch": "sk", "axis": {"entity": "ax"}, "angle": 360}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"*": "ok"}, "bodies": {"rv": {"volume": 7853.982, "solids": 1, "valid": true}}}
+ ]
+}

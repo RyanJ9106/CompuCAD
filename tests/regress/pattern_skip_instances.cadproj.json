@@ -1,0 +1,237 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pattern_skip_instances",
+ "comment": "2G acceptance: rectangular pattern Skip [1,0] removes one instance (5 of 6 holes); skipping the original or a missing index only warns; circular skip by index.",
+ "source": "2G",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "pa",
+   "type": "box",
+   "size": [
+    80,
+    60,
+    5
+   ],
+   "position": [
+    30,
+    20,
+    0
+   ]
+  },
+  {
+   "id": "ha",
+   "type": "cylinder",
+   "diameter": 6,
+   "height": 5,
+   "position": [
+    10,
+    10,
+    0
+   ],
+   "operation": "cut",
+   "targets": [
+    "pa"
+   ]
+  },
+  {
+   "id": "ra",
+   "type": "pattern_rect",
+   "patternType": "features",
+   "features": [
+    "ha"
+   ],
+   "dir1": {
+    "world": "X"
+   },
+   "count1": "3",
+   "spacing1": "20",
+   "dir2": {
+    "world": "Y"
+   },
+   "count2": "2",
+   "spacing2": "20"
+  },
+  {
+   "id": "pb",
+   "type": "box",
+   "size": [
+    80,
+    60,
+    5
+   ],
+   "position": [
+    30,
+    120,
+    0
+   ]
+  },
+  {
+   "id": "hb",
+   "type": "cylinder",
+   "diameter": 6,
+   "height": 5,
+   "position": [
+    10,
+    110,
+    0
+   ],
+   "operation": "cut",
+   "targets": [
+    "pb"
+   ]
+  },
+  {
+   "id": "rb",
+   "type": "pattern_rect",
+   "patternType": "features",
+   "features": [
+    "hb"
+   ],
+   "dir1": {
+    "world": "X"
+   },
+   "count1": "3",
+   "spacing1": "20",
+   "dir2": {
+    "world": "Y"
+   },
+   "count2": "2",
+   "spacing2": "20",
+   "skip": [
+    [
+     1,
+     0
+    ]
+   ]
+  },
+  {
+   "id": "pc",
+   "type": "box",
+   "size": [
+    80,
+    60,
+    5
+   ],
+   "position": [
+    30,
+    220,
+    0
+   ]
+  },
+  {
+   "id": "hc",
+   "type": "cylinder",
+   "diameter": 6,
+   "height": 5,
+   "position": [
+    10,
+    210,
+    0
+   ],
+   "operation": "cut",
+   "targets": [
+    "pc"
+   ]
+  },
+  {
+   "id": "rc",
+   "type": "pattern_rect",
+   "patternType": "features",
+   "features": [
+    "hc"
+   ],
+   "dir1": {
+    "world": "X"
+   },
+   "count1": "3",
+   "spacing1": "20",
+   "skip": [
+    [
+     0,
+     0
+    ],
+    [
+     7,
+     7
+    ],
+    2
+   ]
+  },
+  {
+   "id": "bx",
+   "type": "box",
+   "size": [
+    4,
+    4,
+    4
+   ],
+   "position": [
+    0,
+    -100,
+    0
+   ]
+  },
+  {
+   "id": "cc",
+   "type": "pattern_circ",
+   "patternType": "bodies",
+   "bodies": [
+    "bx"
+   ],
+   "operation": "new",
+   "axis": {
+    "world": "Z"
+   },
+   "count": "4",
+   "skip": [
+    2
+   ]
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "skip",
+   "features": {
+    "rc": {
+     "status": "warning",
+     "msg~": "cannot be skipped"
+    },
+    "*": "ok"
+   },
+   "bodies": {
+    "pa": {
+     "volume": 23151.769983530758,
+     "tol": 0.001
+    },
+    "pb": {
+     "volume": 23293.141652942297,
+     "tol": 0.001
+    },
+    "pc": {
+     "volume": 23717.256661176918,
+     "tol": 0.001
+    },
+    "cc": {
+     "min": [
+      98,
+      -2,
+      0
+     ]
+    },
+    "cc.2": {
+     "min": [
+      -102,
+      -2,
+      0
+     ]
+    }
+   }
+  }
+ ]
+}

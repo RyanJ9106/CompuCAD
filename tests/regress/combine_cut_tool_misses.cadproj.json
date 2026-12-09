@@ -1,0 +1,26 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "combine_cut_tool_misses",
+ "comment": "2F decision: Combine cut whose tool does not intersect the target fails with an error and consumes nothing (it used to delete the tool when Keep tools was off). With two tools where one misses: the other cuts, the missing one stays as its own body + warning.",
+ "source": "roadmap 2F notes",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "fa", "type": "box", "size": [10, 10, 10], "position": [100, 0, 0], "centered": true, "operation": "new"},
+  {"id": "c", "type": "combine", "target": "b1", "tools": ["fa"], "operation": "cut"},
+  {"id": "b2", "type": "box", "size": [40, 30, 20], "position": [0, 100, 0], "centered": true, "operation": "new"},
+  {"id": "in", "type": "box", "size": [10, 10, 10], "position": [0, 100, 15], "centered": true, "operation": "new"},
+  {"id": "out", "type": "box", "size": [10, 10, 10], "position": [100, 100, 0], "centered": true, "operation": "new"},
+  {"id": "c2", "type": "combine", "target": "b2", "tools": ["in", "out"], "operation": "cut"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "miss",
+   "features": {"c": {"status": "error", "msg~": "not intersect"}, "c2": {"status": "warning", "msg~": "does not intersect"}},
+   "bodies": {"b1": {"volume": 24000}, "fa": {"volume": 1000}, "b2": {"volume": 23500}, "out": {"volume": 1000}, "in": null}}
+ ]
+}

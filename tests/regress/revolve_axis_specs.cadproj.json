@@ -1,0 +1,230 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "revolve_axis_specs",
+ "comment": "1E / V6: axis v2 specs on an XZ sketch. World Z lies in the plane (= sketch V) -> ok; world Y is the plane normal -> clean error; a cleared axis (null) -> 'Select an axis'; a tilted axis is projected onto the profile plane ('Project axis'), or errors with projectAxis false; an axis parallel to the plane but offset from it is kept (true revolution about the picked line) unless projectAxis is true.",
+ "source": "1E revolve/sweep spec",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "sk",
+   "type": "sketch",
+   "plane": "XZ",
+   "points": {
+    "a": [
+     5,
+     0
+    ],
+    "b": [
+     10,
+     0
+    ],
+    "c": [
+     10,
+     20
+    ],
+    "d": [
+     5,
+     20
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "wz",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "world": "Z"
+   },
+   "operation": "new"
+  },
+  {
+   "id": "wy",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "world": "Y"
+   },
+   "operation": "new"
+  },
+  {
+   "id": "nul",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": null,
+   "operation": "new"
+  },
+  {
+   "id": "tilt",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "origin": [
+     0,
+     0,
+     0
+    ],
+    "dir": [
+     0,
+     1,
+     1
+    ]
+   },
+   "operation": "new"
+  },
+  {
+   "id": "tiltno",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "origin": [
+     0,
+     0,
+     0
+    ],
+    "dir": [
+     0,
+     1,
+     1
+    ]
+   },
+   "operation": "new",
+   "projectAxis": false
+  },
+  {
+   "id": "offs",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "origin": [
+     0,
+     -10,
+     0
+    ],
+    "dir": [
+     0,
+     0,
+     1
+    ]
+   },
+   "operation": "new",
+   "angle": 90
+  },
+  {
+   "id": "offsproj",
+   "type": "revolve",
+   "sketch": "sk",
+   "profiles": "auto",
+   "axis": {
+    "origin": [
+     0,
+     -10,
+     0
+    ],
+    "dir": [
+     0,
+     0,
+     1
+    ]
+   },
+   "operation": "new",
+   "angle": 90,
+   "projectAxis": true
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "axes",
+   "features": {
+    "sk": "ok",
+    "wz": "ok",
+    "tilt": "ok",
+    "offs": "ok",
+    "offsproj": "ok",
+    "wy": {
+     "status": "error",
+     "msg~": "(?i)perpendicular",
+     "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero|object has no"
+    },
+    "nul": {
+     "status": "error",
+     "msg~": "(?i)select an axis",
+     "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero|object has no"
+    },
+    "tiltno": {
+     "status": "error",
+     "msg~": "(?i)project axis",
+     "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero|object has no"
+    }
+   },
+   "bodies": {
+    "wz": {
+     "volume": 4712.389,
+     "bbox": [
+      20,
+      20,
+      20
+     ]
+    },
+    "tilt": {
+     "volume": 4712.389,
+     "bbox": [
+      20,
+      20,
+      20
+     ]
+    },
+    "offs": {
+     "volume": 1178.097,
+     "solids": 1,
+     "valid": true
+    },
+    "offsproj": {
+     "volume": 1178.097,
+     "min": [
+      0,
+      0,
+      0
+     ]
+    }
+   }
+  }
+ ]
+}

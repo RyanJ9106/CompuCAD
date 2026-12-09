@@ -1,0 +1,21 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "combine_cut_disjoint_tool",
+ "comment": "Audit modify: combine cut with a disjoint tool and an explicit target -> status ok, nothing removed, no warning (the tool is consumed). Correct (1G/F1): warning 'Cut removed no material' or an error.",
+ "source": "audit-shell-draft-split t_cb",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "fa", "type": "box", "size": [10, 10, 10], "position": [100, 0, 0], "centered": true, "operation": "new"},
+  {"id": "c", "type": "combine", "target": "b1", "tools": ["fa"], "operation": "cut"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "target_unchanged", "bodies": {"b1": {"volume": 24000}}},
+  {"name": "reported", "features": {"c": ["warning", "error"]}}
+ ]
+}

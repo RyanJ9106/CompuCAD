@@ -1,0 +1,266 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "hole_refs_follow_box",
+ "comment": "2E acceptance: a hole dimensioned 10/10 from two box edges follows the resized box. Variant with distance 3 and \u00d88 breaks out of both sides, so the removed volume proves the position.",
+ "source": "stage2/2E",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "w": {
+   "expr": "40"
+  }
+ },
+ "features": [
+  {
+   "id": "bx",
+   "type": "box",
+   "size": [
+    "w",
+    "w",
+    "10"
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "h1",
+   "type": "hole",
+   "placement": "face",
+   "face": {
+    "ref": "face",
+    "point": [
+     0,
+     0,
+     10
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "points3d": [
+    [
+     5,
+     5,
+     10
+    ]
+   ],
+   "holeType": "simple",
+   "diameter": 10,
+   "extent": "all",
+   "tapType": "simple",
+   "refs": [
+    {
+     "m": [
+      20,
+      0,
+      10
+     ],
+     "t": "line",
+     "dir": [
+      0,
+      1,
+      0
+     ],
+     "f1": [
+      0,
+      0,
+      1
+     ],
+     "f2": [
+      1,
+      0,
+      0
+     ],
+     "len": 40,
+     "distance": 3
+    },
+    {
+     "m": [
+      0,
+      20,
+      10
+     ],
+     "t": "line",
+     "dir": [
+      1,
+      0,
+      0
+     ],
+     "f1": [
+      0,
+      0,
+      1
+     ],
+     "f2": [
+      0,
+      1,
+      0
+     ],
+     "len": 40,
+     "distance": 3
+    }
+   ]
+  },
+  {
+   "id": "b2",
+   "type": "box",
+   "size": [
+    "w",
+    "w",
+    "10"
+   ],
+   "position": [
+    200,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "h2",
+   "type": "hole",
+   "placement": "face",
+   "face": {
+    "ref": "face",
+    "point": [
+     200,
+     0,
+     10
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "points3d": [
+    [
+     205,
+     5,
+     10
+    ]
+   ],
+   "holeType": "simple",
+   "diameter": 6,
+   "extent": "all",
+   "tapType": "simple",
+   "refs": [
+    {
+     "m": [
+      220,
+      0,
+      10
+     ],
+     "t": "line",
+     "dir": [
+      0,
+      1,
+      0
+     ],
+     "f1": [
+      0,
+      0,
+      1
+     ],
+     "f2": [
+      1,
+      0,
+      0
+     ],
+     "len": 40,
+     "distance": 10
+    },
+    {
+     "m": [
+      200,
+      20,
+      10
+     ],
+     "t": "line",
+     "dir": [
+      1,
+      0,
+      0
+     ],
+     "f1": [
+      0,
+      0,
+      1
+     ],
+     "f2": [
+      0,
+      1,
+      0
+     ],
+     "len": 40,
+     "distance": 10
+    }
+   ]
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "w40",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "bx": {
+     "volume": 15432.775,
+     "solids": 1,
+     "valid": true
+    },
+    "b2": {
+     "volume": 15717.2566615
+    }
+   }
+  },
+  {
+   "name": "w60_follows",
+   "params": {
+    "w": "60"
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "bx": {
+     "volume": 35432.775,
+     "solids": 1,
+     "valid": true
+    },
+    "b2": {
+     "volume": 35717.2566615
+    }
+   }
+  },
+  {
+   "name": "w25_follows",
+   "params": {
+    "w": "25"
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "bx": {
+     "volume": 5682.775
+    },
+    "b2": {
+     "volume": 5967.2566615
+    }
+   }
+  }
+ ]
+}

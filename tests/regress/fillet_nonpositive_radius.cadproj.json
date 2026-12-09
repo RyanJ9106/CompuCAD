@@ -1,0 +1,35 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "fillet_nonpositive_radius",
+ "comment": "Audit fillet t12_neg: radius -1 and 0 fail with 'Fillet failed (radius too large?)' - wrong message. Correct (1C): input validation 'Radius must be > 0'.",
+ "source": "audit-fillet-chamfer/t12_neg",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [20, 20, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "fl1", "type": "fillet", "edges": {"selector": ">Z"}, "radius": "-1"},
+  {"id": "fl2", "type": "fillet", "edges": {"selector": "<Z"}, "radius": "0"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "fails", "features": {"fl1": "error", "fl2": "error"}, "bodies": {"b1": {"volume": 4000}}},
+  {
+    "name": "validation_message",
+    "features": {
+      "fl1": {
+        "status": "error",
+        "msg~": "(?i)radius",
+        "msg!~": "(?i)too large|NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero"
+      },
+      "fl2": {
+        "status": "error",
+        "msg~": "(?i)radius",
+        "msg!~": "(?i)too large|NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero"
+      }
+    }
+  }
+ ]
+}

@@ -1,0 +1,22 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_delete_face_heals",
+ "comment": "Baseline (working behaviour, must PASS): delete the wall of a through hole and the fillets of a box: both heal back to the plain box.",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "h", "type": "cylinder", "diameter": 10, "height": 20, "operation": "cut"},
+  {"id": "d", "type": "delete_face", "faces": {"items": [{"p": [0, 0, 10], "n": [-1, 0, 0]}]}},
+  {"id": "b2", "type": "box", "size": [20, 20, 10], "position": [60, 0, 0], "centered": true, "operation": "new"},
+  {"id": "f", "type": "fillet", "edges": {"selector": "|Z", "body": "b2"}, "radius": 3},
+  {"id": "d2", "type": "delete_face", "faces": {"selector": "%CYLINDER", "body": "b2"}}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"*": "ok"}, "bodies": {"b1": {"volume": 24000, "faces": 6}, "b2": {"volume": 4000, "faces": 6}}}
+ ]
+}

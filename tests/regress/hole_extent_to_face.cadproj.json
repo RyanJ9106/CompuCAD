@@ -1,0 +1,22 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "hole_extent_to_face",
+ "comment": "Audit hole h08: extent 'to' was silently treated as distance. Fixed (1D): the hole stops at the toFace plane; a missing toFace is a clean error (hole_extent_to_missing_face).",
+ "source": "audit-hole-thread/h08_extent_to",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"stop": {"expr": "4"}},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 40, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "h1", "type": "hole", "placement": "face",
+   "face": {"ref": "face", "point": [0, 0, 10], "normal": [0, 0, 1], "body": "bx"},
+   "points3d": [[0, 0, 10]], "diameter": 5, "extent": "to", "toFace": {"ref": "XY", "offset": "stop"}}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "stops_at_plane", "features": {"*": "ok"}, "bodies": {"bx": {"volume": 15882.19, "solids": 1, "valid": true}}},
+  {"name": "follows_param", "params": {"stop": "2"}, "features": {"*": "ok"}, "bodies": {"bx": {"volume": 15842.92}}}
+ ]
+}

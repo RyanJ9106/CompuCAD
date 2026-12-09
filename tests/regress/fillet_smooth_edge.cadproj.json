@@ -1,0 +1,21 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "fillet_smooth_edge",
+ "comment": "t5_stale: the second fillet picks the tangent boundary edge of the first fillet. Before 1C this failed with the misleading 'Fillet failed (radius too large?): There are no suitable edges'. Now: a clean 'the selected edge is smooth' error, and the body keeps the first fillet.",
+ "source": "audit-fillet-chamfer/t5_stale",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "f1", "type": "fillet", "edges": {"items": [{"m": [0, -15, 10], "t": "line"}]}, "radius": "3"},
+  {"id": "f2", "type": "fillet", "edges": {"items": [{"m": [0, -15, 7], "t": "line"}]}, "radius": "1"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "smooth_error", "features": {"b1": "ok", "f1": "ok", "f2": {"status": "error", "msg~": "(?i)smooth", "msg!~": "too large|suitable|BRep_API"}},
+   "bodies": {"b1": {"volume": 11922.743, "valid": true}}}
+ ]
+}

@@ -1,0 +1,24 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pattern_empty_selection",
+ "comment": "V3 (critical, T1): pattern_rect with features=[] and bodies=[] (the dialog's initial state) silently patterns the LAST body: the 40 mm box grows to 60 mm. Cause: `f.get('bodies') or [state.bodies[-1]...]`. Correct: error 'select features or bodies', model unchanged.",
+ "source": "verify.py V3; audit-pattern-mirror-move/t13_errors",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 30, 10], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {"id": "pr", "type": "pattern_rect", "features": [], "bodies": [], "dir1": "X", "count1": 2, "spacing1": 20}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "selection_required",
+    "features": {"pr": "error"},
+    "bodyCount": 1,
+    "bodies": {"bx": {"volume": 12000, "bbox": [40, 30, 10]}}
+  }
+ ]
+}

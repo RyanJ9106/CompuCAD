@@ -1,0 +1,148 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "naming_far_sketch_on_face",
+ "comment": "Stage 3: a sketch on the top face (plane spec with tag b1/top) follows the face 70 mm up (far beyond the F2 tolerance); the boss sits on the moved top.",
+ "source": "stage3/3.0",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "H": {
+   "expr": "10"
+  }
+ },
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    60,
+    40,
+    "H"
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "sk",
+   "type": "sketch",
+   "plane": {
+    "ref": "face",
+    "tag": "b1/top",
+    "point": [
+     -0.0,
+     0.0,
+     10.0
+    ],
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "body": "b1",
+    "q": [
+     10.0,
+     5.0,
+     10.0
+    ]
+   },
+   "points": {
+    "c": [
+     15,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 5
+    }
+   ],
+   "constraints": [
+    {
+     "type": "fix",
+     "p": "c"
+    },
+    {
+     "type": "radius",
+     "e": "c1",
+     "value": 5
+    }
+   ]
+  },
+  {
+   "id": "boss",
+   "type": "extrude",
+   "sketch": "sk",
+   "profiles": "auto",
+   "extent": "distance",
+   "distance": 5,
+   "operation": "join"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "recorded_H10",
+   "features": {
+    "*": "ok"
+   },
+   "sketches": {
+    "sk": {
+     "dof": 0
+    }
+   },
+   "bodies": {
+    "b1": {
+     "volume": 24392.699,
+     "solids": 1,
+     "valid": true,
+     "bbox": [
+      60,
+      40,
+      15
+     ],
+     "max": [
+      30,
+      20,
+      15
+     ]
+    }
+   }
+  },
+  {
+   "name": "H80",
+   "params": {
+    "H": 80
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 192392.699,
+     "solids": 1,
+     "valid": true,
+     "bbox": [
+      60,
+      40,
+      85
+     ],
+     "max": [
+      30,
+      20,
+      85
+     ]
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,26 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_extrude_overlapping_circles",
+ "comment": "Baseline (working behaviour, must PASS): two overlapping circles, auto profiles -> union (audit overlap_auto 2694 mm3).",
+ "source": "audit-extrude/overlap_auto",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk1",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"cac": [0, 0], "cbc": [12, 0]},
+    "entities": [{"id": "ca", "type": "circle", "c": "cac", "r": 10}, {"id": "cb", "type": "circle", "c": "cbc", "r": 10}],
+    "constraints": []
+  },
+  {"id": "ex1", "type": "extrude", "sketch": "sk1", "profiles": "auto", "distance": "5", "operation": "new"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"*": "ok"}, "bodyCount": 1, "bodies": {"ex1": {"volume": 2694.297, "bbox": [32, 20, 5], "solids": 1}}}
+ ]
+}

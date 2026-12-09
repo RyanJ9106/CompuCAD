@@ -1,0 +1,65 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_extrude_errors",
+ "comment": "Baseline (working behaviour, must PASS): clean errors: zero distance, curved body face, unknown target, and a warning for a cut that misses.",
+ "source": "audit-extrude/zero_dist, cut_nocand, bad_target, face_curved",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk1",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"a": [0, 0], "b": [40, 0], "c": [40, 30], "d": [0, 30]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {"id": "ex1", "type": "extrude", "sketch": "sk1", "distance": 10, "operation": "new"},
+  {"id": "zero", "type": "extrude", "sketch": "sk1", "distance": 0, "operation": "new"},
+  {
+    "id": "sk2",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"a": [100, 100], "b": [110, 100], "c": [110, 110], "d": [100, 110]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {"id": "miss", "type": "extrude", "sketch": "sk2", "distance": 5, "operation": "cut"},
+  {"id": "badt", "type": "extrude", "sketch": "sk2", "distance": 5, "operation": "cut", "targets": ["nope"]},
+  {"id": "cyl", "type": "cylinder", "diameter": 40, "height": 40, "position": [0, 100, 0]},
+  {
+    "id": "curved",
+    "type": "extrude",
+    "faces": {"items": [{"p": [20, 100, 20], "n": [1, 0, 0]}]},
+    "profiles": "none",
+    "distance": 5,
+    "operation": "join"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "features": {
+      "ex1": "ok",
+      "zero": {"status": "error", "msg~": "(?i)distance is zero"},
+      "miss": {"status": "warning", "msg~": "(?i)did not intersect"},
+      "badt": {"status": "error", "msg~": "nope"},
+      "curved": {"status": "error", "msg~": "(?i)planar"}
+    },
+    "bodies": {"ex1": {"volume": 12000}}
+  }
+ ]
+}

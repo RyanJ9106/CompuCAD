@@ -1,0 +1,29 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pattern_instance_off_body",
+ "comment": "Audit pattern t16: count n=5, spacing 15 - the 5th hole falls off the plate; ok with no warning (4 holes cut). Correct (1H): warning 'instance 5 had no effect'.",
+ "source": "audit-pattern-mirror-move/t16_param",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"n": {"expr": "5"}, "s": {"expr": "15"}},
+ "features": [
+  {"id": "plate", "type": "box", "size": [60, 40, 5], "operation": "new"},
+  {
+    "id": "skh",
+    "type": "sketch",
+    "plane": {"ref": "XY", "offset": "5"},
+    "points": {"c": [-20, -10]},
+    "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 2}],
+    "constraints": []
+  },
+  {"id": "cut1", "type": "extrude", "sketch": "skh", "profiles": "auto", "extent": "all", "operation": "cut", "bothSides": true},
+  {"id": "pr", "type": "pattern_rect", "features": ["cut1"], "dir1": "X", "count1": "n", "spacing1": "s"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "four_holes", "bodies": {"plate": {"volume": 11748.673}}},
+  {"name": "warns", "features": {"pr": {"status": "warning", "msg~": "^Instance 5 had no effect"}}}
+ ]
+}

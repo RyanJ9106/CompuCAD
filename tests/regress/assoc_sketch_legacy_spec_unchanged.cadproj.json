@@ -1,0 +1,149 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "assoc_sketch_legacy_spec_unchanged",
+ "comment": "3D backward compatibility: the same sketch-on-face spec without the 3D keys `a`, `per`, `xe` (files written before 3D) keeps the 3.0 behaviour: the plane follows the tagged face but the sketch stays at model coordinates, so after a 100 mm move the boss (at model x 15) is off the body and the join leaves it a separate body.",
+ "source": "stage3/3D",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "X": {
+   "expr": "0"
+  }
+ },
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    60,
+    40,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "mv",
+   "type": "move",
+   "bodies": [
+    "b1"
+   ],
+   "moveType": "translate",
+   "translate": [
+    "X",
+    0,
+    0
+   ]
+  },
+  {
+   "id": "sk",
+   "type": "sketch",
+   "plane": {
+    "ref": "face",
+    "tag": "b1/top",
+    "point": [
+     0,
+     0,
+     10
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "body": "b1",
+    "q": [
+     10,
+     5,
+     10
+    ]
+   },
+   "points": {
+    "c": [
+     15,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 5
+    }
+   ],
+   "constraints": [
+    {
+     "type": "fix",
+     "p": "c"
+    },
+    {
+     "type": "radius",
+     "e": "c1",
+     "value": 5
+    }
+   ]
+  },
+  {
+   "id": "boss",
+   "type": "extrude",
+   "sketch": "sk",
+   "profiles": "auto",
+   "extent": "distance",
+   "distance": 5,
+   "operation": "join"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "recorded",
+   "features": {
+    "*": "ok",
+    "mv": [
+     "ok",
+     "warning"
+    ]
+   },
+   "bodyCount": 1,
+   "bodies": {
+    "b1": {
+     "volume": 24392.699
+    }
+   }
+  },
+  {
+   "name": "moved_X100_stays",
+   "params": {
+    "X": "100"
+   },
+   "features": {
+    "b1": "ok",
+    "mv": "ok",
+    "sk": "ok",
+    "boss": [
+     "ok",
+     "warning"
+    ]
+   },
+   "bodyCount": 2,
+   "bodies": {
+    "b1": {
+     "volume": 24000,
+     "min": [
+      70,
+      -20,
+      0
+     ]
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,152 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pp_modify_extrude_end",
+ "comment": "3A: Press Pull Modify Existing Feature on an extrude's end face changes the extrude distance (h -> h + 5) instead of adding an offset; the edit follows the parameter (h = 20 -> 25).",
+ "source": "stage3/3A",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "h": {
+   "expr": "10"
+  }
+ },
+ "features": [
+  {
+   "id": "s1",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "a": [
+     0,
+     0
+    ],
+    "b": [
+     40,
+     0
+    ],
+    "c": [
+     40,
+     30
+    ],
+    "d": [
+     0,
+     30
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "e1",
+   "type": "extrude",
+   "sketch": "s1",
+   "profiles": "auto",
+   "distance": "h",
+   "operation": "new"
+  },
+  {
+   "id": "pp",
+   "type": "press_pull",
+   "faces": {
+    "items": [
+     {
+      "tag": "e1/end",
+      "p": [
+       20,
+       15,
+       10
+      ],
+      "n": [
+       0,
+       0,
+       1
+      ]
+     }
+    ]
+   },
+   "distance": 5,
+   "offsetType": "modify"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "modify",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "e1": {
+     "volume": 18000.0,
+     "bbox": [
+      40.0,
+      30.0,
+      15.0
+     ],
+     "min": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "solids": 1,
+     "valid": true
+    }
+   },
+   "comment": "equals editing the feature: e1 distance 10 → 15 mm"
+  },
+  {
+   "name": "modify_h20",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "e1": {
+     "volume": 30000.0,
+     "bbox": [
+      40.0,
+      30.0,
+      25.0
+     ],
+     "min": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "solids": 1,
+     "valid": true
+    }
+   },
+   "params": {
+    "h": "20"
+   },
+   "comment": "equals editing the feature: e1 distance 20 → 25 mm"
+  }
+ ]
+}

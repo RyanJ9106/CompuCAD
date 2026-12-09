@@ -1,0 +1,19 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "shell_both_sides",
+ "comment": "1G: shell direction 'both' with separate inside / outside thicknesses (2 in, 1 out) on a 40x30x20 box with the top open. Sharp corners (kind intersection, the default): outer 42x32x21, cavity 36x26x18.",
+ "source": "1G",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {"id": "sh", "type": "shell", "faces": {"items": [{"p": [20, 15, 20], "n": [0, 0, 1]}]}, "direction": "both", "insideThickness": 2, "outsideThickness": 1}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "both", "features": {"sh": "ok"}, "bodies": {"bx": {"volume": 11376, "bbox": [42, 32, 21], "min": [-1, -1, -1], "solids": 1, "valid": true, "faces": 11}}}
+ ]
+}

@@ -1,0 +1,18 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "coil_unknown_shape",
+ "comment": "Audit coil: shape 'flat' is silently built as a circle section. Correct (1D): reject unknown shapes.",
+ "source": "audit-hole-thread (coil shape flat)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "co", "type": "coil", "diameter": 20, "section": 2, "pitch": 5, "turns": 3, "shape": "flat", "operation": "new"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "errors", "features": {"co": "error"}}
+ ]
+}

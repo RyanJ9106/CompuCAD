@@ -1,0 +1,98 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "naming_v1_press_pull_top",
+ "comment": "V1 (Stage 3 acceptance): a press-pull face item recorded at L=40 carries the face name b1/top. At L=120 the old {p,n} signature alone matched the side face (F2 made that an error); the name keeps the pull on the TOP face: 120x30x15.",
+ "source": "stage3/3.0",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "L": {
+   "expr": "40"
+  }
+ },
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    "L",
+    30,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": false,
+   "operation": "new"
+  },
+  {
+   "id": "pp",
+   "type": "press_pull",
+   "faces": {
+    "items": [
+     {
+      "p": [
+       20,
+       15,
+       10
+      ],
+      "n": [
+       0,
+       0,
+       1
+      ],
+      "tag": "b1/top"
+     }
+    ]
+   },
+   "distance": 5
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "recorded_L40",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 18000,
+     "solids": 1,
+     "valid": true,
+     "bbox": [
+      40,
+      30,
+      15
+     ]
+    }
+   }
+  },
+  {
+   "name": "L120_top_face",
+   "params": {
+    "L": 120
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 54000,
+     "solids": 1,
+     "valid": true,
+     "bbox": [
+      120,
+      30,
+      15
+     ],
+     "faces": 6
+    }
+   }
+  }
+ ]
+}

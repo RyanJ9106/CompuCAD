@@ -1,0 +1,666 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "sweep_twist_taper_distance",
+ "comment": "2B: sweep Distance (0..1 fraction of the path from the profile; Distance 2 for the other side of a profile in mid-path), Taper angle (+ = shrinks; the farthest profile point moves at the angle) and Twist angle (total, right-hand about the sweep direction). Acceptance: a 90 deg twist sweep is valid. Rect 10x4 / circle r5 / ring r5-r3 on XY swept along a 100 mm Z line (pz), a -50..50 line (pm, profile mid-path) and a line-arc-line bend (pb).",
+ "source": "2B sweep advanced spec",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "tw": {
+   "expr": "90"
+  },
+  "tp": {
+   "expr": "atan(0.025)",
+   "comment": "r 5 -> 2.5 over 100 mm"
+  }
+ },
+ "features": [
+  {
+   "id": "pz",
+   "type": "sketch",
+   "plane": "XZ",
+   "points": {
+    "a": [
+     0,
+     0
+    ],
+    "b": [
+     0,
+     100
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "pm",
+   "type": "sketch",
+   "plane": "XZ",
+   "points": {
+    "a": [
+     0,
+     -50
+    ],
+    "b": [
+     0,
+     50
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "rect",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "p1": [
+     -5.0,
+     -2.0
+    ],
+    "p2": [
+     5.0,
+     -2.0
+    ],
+    "p3": [
+     5.0,
+     2.0
+    ],
+    "p4": [
+     -5.0,
+     2.0
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "p1",
+     "p2": "p2"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "p2",
+     "p2": "p3"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "p3",
+     "p2": "p4"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "p4",
+     "p2": "p1"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "circ",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "c": [
+     0,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 5
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "ring",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "c": [
+     0,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 5
+    },
+    {
+     "id": "c2",
+     "type": "circle",
+     "c": "c",
+     "r": 3
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "pb",
+   "type": "sketch",
+   "plane": "XZ",
+   "points": {
+    "a": [
+     0,
+     0
+    ],
+    "b": [
+     0,
+     40
+    ],
+    "c": [
+     20,
+     60
+    ],
+    "d": [
+     60,
+     60
+    ],
+    "k": [
+     20,
+     40
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "a1",
+     "type": "arc",
+     "c": "k",
+     "p1": "c",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "type": "sweep",
+   "sketch": "rect",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "sketch": "pz",
+    "entities": [
+     "l1"
+    ]
+   },
+   "twist": "tw",
+   "id": "tw90"
+  },
+  {
+   "id": "rect_off",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "p1": [
+     0.0,
+     0.0
+    ],
+    "p2": [
+     10.0,
+     0.0
+    ],
+    "p3": [
+     10.0,
+     4.0
+    ],
+    "p4": [
+     0.0,
+     4.0
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "p1",
+     "p2": "p2"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "p2",
+     "p2": "p3"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "p3",
+     "p2": "p4"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "p4",
+     "p2": "p1"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "type": "sweep",
+   "sketch": "rect_off",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "sketch": "pz",
+    "entities": [
+     "l1"
+    ]
+   },
+   "twist": "45",
+   "id": "tw_sign"
+  },
+  {
+   "type": "sweep",
+   "sketch": "rect",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "sketch": "pb",
+    "entities": [
+     "l1",
+     "a1",
+     "l2"
+    ]
+   },
+   "twist": "180",
+   "id": "tw_bent"
+  },
+  {
+   "type": "sweep",
+   "sketch": "circ",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "sketch": "pz",
+    "entities": [
+     "l1"
+    ]
+   },
+   "taper": "tp",
+   "id": "taper"
+  },
+  {
+   "type": "sweep",
+   "sketch": "circ",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "sketch": "pb",
+    "entities": [
+     "l1",
+     "a1",
+     "l2"
+    ]
+   },
+   "taper": "2",
+   "id": "taper_bent"
+  },
+  {
+   "type": "sweep",
+   "sketch": "ring",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "sketch": "pz",
+    "entities": [
+     "l1"
+    ]
+   },
+   "twist": "90",
+   "taper": "1",
+   "id": "ring_tt"
+  },
+  {
+   "type": "sweep",
+   "sketch": "rect",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "sketch": "pz",
+    "entities": [
+     "l1"
+    ]
+   },
+   "orientation": "parallel",
+   "taper": "1",
+   "id": "par_taper"
+  },
+  {
+   "type": "sweep",
+   "sketch": "rect",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "sketch": "pz",
+    "entities": [
+     "l1"
+    ]
+   },
+   "distance": "0.5",
+   "id": "dist_half"
+  },
+  {
+   "type": "sweep",
+   "sketch": "rect",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "sketch": "pm",
+    "entities": [
+     "l1"
+    ]
+   },
+   "distance2": "0.5",
+   "id": "mid_d2"
+  },
+  {
+   "type": "sweep",
+   "sketch": "rect",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "sketch": "pm",
+    "entities": [
+     "l1"
+    ]
+   },
+   "distance": "0.2",
+   "distance2": "0",
+   "id": "mid_one_side"
+  },
+  {
+   "type": "sweep",
+   "sketch": "rect",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "sketch": "pm",
+    "entities": [
+     "l1"
+    ]
+   },
+   "twist": "90",
+   "id": "mid_twist"
+  },
+  {
+   "type": "sweep",
+   "sketch": "circ",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "sketch": "pm",
+    "entities": [
+     "l1"
+    ]
+   },
+   "taper": "10",
+   "id": "e_collapse"
+  },
+  {
+   "type": "sweep",
+   "sketch": "circ",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "sketch": "pm",
+    "entities": [
+     "l1"
+    ]
+   },
+   "distance": "0",
+   "id": "e_d0"
+  },
+  {
+   "type": "sweep",
+   "sketch": "circ",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "sketch": "pm",
+    "entities": [
+     "l1"
+    ]
+   },
+   "distance": "1.5",
+   "id": "e_d15"
+  },
+  {
+   "type": "sweep",
+   "sketch": "circ",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "sketch": "pm",
+    "entities": [
+     "l1"
+    ]
+   },
+   "distance2": "-0.1",
+   "id": "e_d2neg"
+  },
+  {
+   "type": "sweep",
+   "sketch": "circ",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "sketch": "pm",
+    "entities": [
+     "l1"
+    ]
+   },
+   "taper": "95",
+   "id": "e_taper95"
+  },
+  {
+   "type": "sweep",
+   "sketch": "rect",
+   "profiles": "auto",
+   "operation": "new",
+   "path": {
+    "sketch": "pz",
+    "entities": [
+     "l1"
+    ]
+   },
+   "orientation": "parallel",
+   "twist": "30",
+   "id": "w_par_twist"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "twist_taper_distance",
+   "features": {
+    "*": "ok",
+    "e_collapse": {
+     "status": "error",
+     "msg~": "Taper angle too large.*collapses 28.4 mm"
+    },
+    "e_d0": {
+     "status": "error",
+     "msg~": "Distance must be greater than 0"
+    },
+    "e_d15": {
+     "status": "error",
+     "msg~": "Distance must be"
+    },
+    "e_d2neg": {
+     "status": "error",
+     "msg~": "Distance 2 must be between 0"
+    },
+    "e_taper95": {
+     "status": "error",
+     "msg~": "Taper angle must be"
+    },
+    "w_par_twist": {
+     "status": "warning",
+     "msg~": "twist needs Perpendicular"
+    }
+   },
+   "bodies": {
+    "tw90": {
+     "volume": 4000,
+     "bbox": [
+      10.77,
+      10.77,
+      100
+     ],
+     "bboxTol": 0.02,
+     "solids": 1,
+     "valid": true
+    },
+    "tw_bent": {
+     "volume": 4448,
+     "tol": 0.01,
+     "solids": 1,
+     "valid": true
+    },
+    "taper": {
+     "volume": 4581.4,
+     "bbox": [
+      10,
+      10,
+      100
+     ],
+     "valid": true
+    },
+    "taper_bent": {
+     "volume": 3708,
+     "tol": 0.01,
+     "valid": true
+    },
+    "ring_tt": {
+     "volume": 3476,
+     "tol": 0.005,
+     "valid": true,
+     "solids": 1
+    },
+    "par_taper": {
+     "volume": 2844,
+     "tol": 0.005,
+     "valid": true
+    },
+    "dist_half": {
+     "volume": 2000,
+     "bbox": [
+      10,
+      4,
+      50
+     ],
+     "min": [
+      -5,
+      -2,
+      0
+     ],
+     "valid": true
+    },
+    "mid_d2": {
+     "volume": 3000,
+     "min": [
+      -5,
+      -2,
+      -25
+     ],
+     "max": [
+      5,
+      2,
+      50
+     ],
+     "valid": true
+    },
+    "mid_one_side": {
+     "volume": 400,
+     "min": [
+      -5,
+      -2,
+      0
+     ],
+     "max": [
+      5,
+      2,
+      10
+     ],
+     "valid": true
+    },
+    "mid_twist": {
+     "volume": 4000,
+     "bbox": [
+      null,
+      null,
+      100
+     ],
+     "valid": true
+    },
+    "w_par_twist": {
+     "volume": 4000,
+     "bbox": [
+      10,
+      4,
+      100
+     ]
+    }
+   }
+  },
+  {
+   "name": "twist_45_right_hand",
+   "comment": "rect 0..10 x 0..4 twisted +45 about +Z: the (10,0) corner ends at (7.07, 7.07) and (10,4) at (4.24, 9.90); a left-hand twist would reach y = -7.07",
+   "bodies": {
+    "tw_sign": {
+     "volume": 4000,
+     "min": [
+      null,
+      0,
+      0
+     ],
+     "max": [
+      10,
+      9.8995,
+      100
+     ],
+     "bboxTol": 0.01
+    }
+   }
+  }
+ ]
+}

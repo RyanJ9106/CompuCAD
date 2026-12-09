@@ -1,0 +1,29 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "hole_flip_noop",
+ "comment": "Audit hole h13: flip=true on the top face sends the hole outward: status ok, nothing cut. Correct (1D): error.",
+ "source": "audit-hole-thread/h13_flip",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 40, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {
+    "id": "h1",
+    "type": "hole",
+    "placement": "face",
+    "face": {"ref": "face", "point": [0, 0, 10], "normal": [0, 0, 1]},
+    "points3d": [[0, 0, 10]],
+    "diameter": 5,
+    "extent": "distance",
+    "depth": 5,
+    "flip": true
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "errors", "features": {"h1": "error"}}
+ ]
+}

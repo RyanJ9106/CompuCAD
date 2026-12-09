@@ -1,0 +1,31 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "revolve_angle_over_360",
+ "comment": "Audit revolve R08: angle 400 silently wraps to a 40 deg revolve (523.6 mm3). Correct (1E): 0 < |angle| <= 360, error.",
+ "source": "audit-revolve-sweep-loft/R08",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk",
+    "type": "sketch",
+    "plane": "XZ",
+    "points": {"a": [5, 0], "b": [10, 0], "c": [10, 20], "d": [5, 20]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {"id": "rv", "type": "revolve", "sketch": "sk", "axis": "Y", "angle": 400}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "errors", "features": {"rv": "error"}}
+ ]
+}

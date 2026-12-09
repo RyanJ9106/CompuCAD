@@ -1,0 +1,27 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "hole_wrong_side_noop",
+ "comment": "Audit hole h05: sketch point on XY below a box, blind hole 5 deep goes -Z away from the body: status ok, no material removed, no warning. Correct (1D): error 'No material removed - try Flip'.",
+ "source": "audit-hole-thread/h05_sketch_below",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 40, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {
+    "id": "sk",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"p1": [5, 5]},
+    "entities": [{"id": "pt", "type": "point", "p": "p1"}],
+    "constraints": []
+  },
+  {"id": "h1", "type": "hole", "sketch": "sk", "diameter": 5, "extent": "distance", "depth": 5}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "errors", "features": {"h1": "error"}, "bodies": {"bx": {"volume": 16000}}}
+ ]
+}

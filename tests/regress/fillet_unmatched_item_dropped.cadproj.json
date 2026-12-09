@@ -1,0 +1,29 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "fillet_unmatched_item_dropped",
+ "comment": "Audit fillet t4_baditem: one valid edge item plus one at [500,500,500] that matches nothing. The bad item is silently dropped (status ok). Correct (F2): warning listing the lost item; the valid edge is still filleted.",
+ "source": "audit-fillet-chamfer/t4_baditem",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {
+    "id": "fl1",
+    "type": "fillet",
+    "edges": {"items": [{"m": [0, -15, 10], "t": "line"}, {"m": [500, 500, 500], "t": "line"}]},
+    "radius": "2"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "valid_edge_filleted",
+    "features": {"fl1": ["ok", "warning"]},
+    "bodies": {"b1": {"volume": 11965.664, "solids": 1, "valid": true}}
+  },
+  {"name": "warns", "features": {"fl1": "warning"}}
+ ]
+}

@@ -1,0 +1,125 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "naming_moved_body_edge",
+ "comment": "Stage 3: a chamfer on the top-front edge of a body moved 100 mm (ft [b1/top, b1/front]): the move carries the face names.",
+ "source": "stage3/3.0",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "X": {
+   "expr": "0"
+  }
+ },
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    20,
+    20,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "mv",
+   "type": "move",
+   "bodies": [
+    "b1"
+   ],
+   "moveType": "translate",
+   "translate": [
+    "X",
+    0,
+    0
+   ]
+  },
+  {
+   "id": "c1",
+   "type": "chamfer",
+   "edges": {
+    "items": [
+     {
+      "ft": [
+       "b1/top",
+       "b1/front"
+      ],
+      "m": [
+       0.0,
+       -10.0,
+       10.0
+      ],
+      "t": "line",
+      "len": 20.0,
+      "body": "b1",
+      "dir": [
+       1.0,
+       0.0,
+       -0.0
+      ],
+      "f1": [
+       0.0,
+       -1.0,
+       -0.0
+      ],
+      "f2": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "convex": true
+     }
+    ]
+   },
+   "distance": 2
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "recorded",
+   "features": {
+    "*": [
+     "ok",
+     "warning"
+    ]
+   },
+   "bodies": {
+    "b1": {
+     "volume": 3960,
+     "solids": 1,
+     "valid": true
+    }
+   }
+  },
+  {
+   "name": "moved_100",
+   "params": {
+    "X": 100
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 3960,
+     "solids": 1,
+     "valid": true,
+     "min": [
+      90,
+      -10,
+      0
+     ]
+    }
+   }
+  }
+ ]
+}

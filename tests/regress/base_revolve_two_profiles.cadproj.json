@@ -1,0 +1,39 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_revolve_two_profiles",
+ "comment": "Baseline (working behaviour, must PASS): two disjoint profiles in one sketch -> separate bodies rv, rv.2 (R12).",
+ "source": "audit-revolve-sweep-loft/R12",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk",
+    "type": "sketch",
+    "plane": "XZ",
+    "points": {"a": [5, 0], "b": [10, 0], "c": [10, 5], "d": [5, 5], "qa": [15, 0], "qb": [20, 0], "qc": [20, 5], "qd": [15, 5]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"},
+      {"id": "ql1", "type": "line", "p1": "qa", "p2": "qb"},
+      {"id": "ql2", "type": "line", "p1": "qb", "p2": "qc"},
+      {"id": "ql3", "type": "line", "p1": "qc", "p2": "qd"},
+      {"id": "ql4", "type": "line", "p1": "qd", "p2": "qa"}
+    ],
+    "constraints": []
+  },
+  {"id": "rv", "type": "revolve", "sketch": "sk", "axis": "Y", "angle": 360}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "features": {"*": "ok"},
+    "bodyCount": 2,
+    "bodies": {"rv": {"volume": 1178.097, "solids": 1}, "rv.2": {"volume": 2748.894, "solids": 1}}
+  }
+ ]
+}

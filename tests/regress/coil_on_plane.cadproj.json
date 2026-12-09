@@ -1,0 +1,82 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "coil_on_plane",
+ "comment": "2E: coil placed on a picked face (plane spec): axis = the face normal, centre projected onto it; join to the block.",
+ "source": "stage2/2E",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "bx",
+   "type": "box",
+   "size": [
+    40,
+    40,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "c1",
+   "type": "coil",
+   "diameter": 20,
+   "section": 2,
+   "shape": "circle",
+   "position": [
+    5,
+    0,
+    3
+   ],
+   "direction": [
+    0,
+    0,
+    1
+   ],
+   "operation": "new",
+   "coilType": "revHeight",
+   "turns": 3,
+   "height": 15,
+   "plane": {
+    "ref": "face",
+    "point": [
+     0,
+     0,
+     10
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   }
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "c1": {
+     "min": [
+      -6,
+      -11,
+      9
+     ],
+     "bboxTol": 0.3,
+     "valid": true
+    }
+   }
+  }
+ ]
+}

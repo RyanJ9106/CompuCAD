@@ -1,0 +1,186 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "press_pull_extrude_type",
+ "comment": "1B: offsetType 'extrude' keeps the old prism behaviour (a block standing on the fillets) through the checked F1 operations; a cut through the whole body is an error (never a silently deleted body); operation new makes an exact prism body (no 1 um overlap).",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "D": {
+   "expr": "-5"
+  }
+ },
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    40,
+    30,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "fl",
+   "type": "fillet",
+   "edges": {
+    "selector": ">Z",
+    "body": "b1"
+   },
+   "radius": 3
+  },
+  {
+   "id": "b2",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    10
+   ],
+   "position": [
+    50,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "pp",
+   "type": "press_pull",
+   "faces": {
+    "items": [
+     {
+      "p": [
+       0,
+       0,
+       10
+      ],
+      "n": [
+       0,
+       0,
+       1
+      ]
+     }
+    ]
+   },
+   "distance": 5,
+   "offsetType": "extrude"
+  },
+  {
+   "id": "pn",
+   "type": "press_pull",
+   "faces": {
+    "items": [
+     {
+      "p": [
+       50,
+       0,
+       10
+      ],
+      "n": [
+       0,
+       0,
+       1
+      ]
+     }
+    ]
+   },
+   "distance": 3,
+   "offsetType": "extrude",
+   "operation": "new"
+  },
+  {
+   "id": "pc",
+   "type": "press_pull",
+   "faces": {
+    "items": [
+     {
+      "p": [
+       50,
+       0,
+       10
+      ],
+      "n": [
+       0,
+       0,
+       1
+      ],
+      "body": "b2"
+     }
+    ]
+   },
+   "distance": "D",
+   "offsetType": "extrude"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "join_step",
+   "features": {
+    "*": "ok"
+   },
+   "bodyCount": 3,
+   "bodies": {
+    "b1": {
+     "volume": 15819.956,
+     "bbox": [
+      40,
+      30,
+      15
+     ],
+     "faces": 14,
+     "valid": true
+    },
+    "b2": {
+     "volume": 500,
+     "bbox": [
+      10,
+      10,
+      5
+     ]
+    },
+    "pn": {
+     "volume": 300,
+     "min": [
+      45,
+      -5,
+      10
+     ],
+     "max": [
+      55,
+      5,
+      13
+     ]
+    }
+   }
+  },
+  {
+   "name": "cut_through",
+   "params": {
+    "D": "-15"
+   },
+   "features": {
+    "pc": {
+     "status": "error",
+     "msg~": "remove the whole body"
+    }
+   },
+   "bodyCount": 3,
+   "bodies": {
+    "b2": {
+     "volume": 1000
+    }
+   }
+  }
+ ]
+}

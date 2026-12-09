@@ -1,0 +1,29 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_import_step",
+ "comment": "Baseline (working behaviour, must PASS): STEP import (tests/regress/data/block_hole.step: 20x10x5 block with a d4 hole), scaled 2 and translated.",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "im", "type": "import", "file": "tests/regress/data/block_hole.step", "operation": "new"},
+  {
+    "id": "im2",
+    "type": "import",
+    "file": "tests/regress/data/block_hole.step",
+    "scale": 2,
+    "translate": [50, 0, 0],
+    "operation": "new"
+  },
+  {"id": "miss", "type": "import", "file": "tests/regress/data/missing.step"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "features": {"im": "ok", "im2": "ok", "miss": {"status": "error", "msg~": "(?i)not found"}},
+    "bodies": {"im": {"volume": 937.168, "bbox": [20, 10, 5], "solids": 1}, "im2": {"volume": 7497.345, "bbox": [40, 20, 10]}}
+  }
+ ]
+}

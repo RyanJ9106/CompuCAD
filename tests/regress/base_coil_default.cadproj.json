@@ -1,0 +1,33 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_coil_default",
+ "comment": "Baseline (working behaviour, must PASS): default coil D20, section 2, pitch 5, 5 turns: pi*1 * 2*pi*10*5 = 986.96; square section; pitch < section errors.",
+ "source": "audit-hole-thread (coil default)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "co", "type": "coil", "diameter": 20, "section": 2, "pitch": 5, "turns": 5, "operation": "new"},
+  {
+    "id": "sq",
+    "type": "coil",
+    "diameter": 20,
+    "section": 2,
+    "pitch": 5,
+    "turns": 2,
+    "shape": "square",
+    "position": [40, 0, 0],
+    "operation": "new"
+  },
+  {"id": "bad", "type": "coil", "diameter": 20, "section": 6, "pitch": 5, "turns": 2, "operation": "new"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "features": {"co": "ok", "sq": "ok", "bad": {"status": "error", "msg~": "(?i)pitch"}},
+    "bodies": {"co": {"volume": 986.96, "tol": 0.002, "solids": 1, "valid": true}, "sq": {"volume": 502.655, "tol": 0.002, "solids": 1}}
+  }
+ ]
+}

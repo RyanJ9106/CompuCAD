@@ -1,0 +1,24 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "hole_diameter_offset_loose",
+ "comment": "1D: ISO 273 'loose' fit (M3 -> 3.6) and the FDM diameterOffset allowance (M3 clearance 3.4 + 0.2 = 3.6). Both holes through a 10 mm plate.",
+ "source": "audit-hole-thread/h02_badfit, h11_customdia_std",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 40, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "h1", "type": "hole", "placement": "face",
+   "face": {"ref": "face", "point": [0, 0, 10], "normal": [0, 0, 1], "body": "bx"},
+   "points3d": [[-10, 0, 10]], "standard": {"size": "M3", "fit": "loose"}, "extent": "all"},
+  {"id": "h2", "type": "hole", "placement": "face",
+   "face": {"ref": "face", "point": [0, 0, 10], "normal": [0, 0, 1], "body": "bx"},
+   "points3d": [[10, 0, 10]], "standard": {"size": "M3", "fit": "clearance"}, "diameterOffset": "0.2", "extent": "all"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "both_3_6", "features": {"*": "ok"}, "bodies": {"bx": {"volume": 15796.42, "solids": 1, "valid": true}}}
+ ]
+}

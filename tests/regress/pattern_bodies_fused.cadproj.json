@@ -1,0 +1,24 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pattern_bodies_fused",
+ "comment": "Audit pattern t06: a rectangular pattern of a 10 mm cube body (3 copies, 20 mm apart) becomes ONE body with solids=3. Correct (1H): three separate bodies.",
+ "source": "audit-pattern-mirror-move/t06_body_pattern",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b", "type": "box", "size": [10, 10, 10], "operation": "new"},
+  {"id": "pr", "type": "pattern_rect", "bodies": ["b"], "dir1": "X", "count1": "3", "spacing1": "20"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "copies", "features": {"*": "ok"}, "totalVolume": 3000},
+  {
+    "name": "three_bodies",
+    "bodyCount": 3,
+    "bodies": {"*": {"solids": 1, "volume": 1000}}
+  }
+ ]
+}

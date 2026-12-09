@@ -1,0 +1,20 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "combine_join_apart",
+ "comment": "1G: combine join with a tool that does not touch the target leaves both bodies as they are and warns (no multi-lump body).",
+ "source": "1G",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {"id": "b2", "type": "box", "size": [10, 10, 10], "position": [60, 0, 0], "centered": false, "operation": "new"},
+  {"id": "c", "type": "combine", "target": "bx", "tools": ["b2"], "operation": "join"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "warns", "features": {"c": {"status": "warning", "msg~": "(?i)does not touch"}}, "bodyCount": 2, "bodies": {"bx": {"volume": 24000}, "b2": {"volume": 1000}}}
+ ]
+}

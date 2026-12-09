@@ -1,0 +1,120 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "hole_sketch_point_ids",
+ "comment": "2E: holes at picked sketch points (point ids / point entity ids); a missing id = reference-lost error.",
+ "source": "stage2/2E",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "bx",
+   "type": "box",
+   "size": [
+    "40",
+    "40",
+    "10"
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "sk",
+   "type": "sketch",
+   "plane": {
+    "ref": "face",
+    "point": [
+     0,
+     0,
+     10
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "points": {
+    "p1": [
+     10,
+     10
+    ],
+    "p2": [
+     -10,
+     10
+    ],
+    "p3": [
+     -10,
+     -10
+    ]
+   },
+   "entities": [
+    {
+     "id": "e1",
+     "type": "point",
+     "p": "p1"
+    },
+    {
+     "id": "e2",
+     "type": "point",
+     "p": "p2"
+    },
+    {
+     "id": "e3",
+     "type": "point",
+     "p": "p3"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "h1",
+   "type": "hole",
+   "sketch": "sk",
+   "points": [
+    "p1",
+    "e3"
+   ],
+   "diameter": 4,
+   "extent": "all",
+   "tapType": "simple"
+  },
+  {
+   "id": "h2",
+   "type": "hole",
+   "sketch": "sk",
+   "points": [
+    "zz"
+   ],
+   "diameter": 4,
+   "extent": "all",
+   "tapType": "simple"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "features": {
+    "bx": "ok",
+    "sk": "ok",
+    "h1": "ok",
+    "h2": {
+     "status": "error",
+     "msg~": "(?i)no longer exist"
+    }
+   },
+   "bodies": {
+    "bx": {
+     "volume": 15748.672588
+    }
+   }
+  }
+ ]
+}

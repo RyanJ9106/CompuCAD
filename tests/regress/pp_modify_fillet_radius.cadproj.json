@@ -1,0 +1,87 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pp_modify_fillet_radius",
+ "comment": "3A: Modify on a convex fillet face: -1 mm (removes material) makes the fillet radius 3 -> 4 (Press Pull edits the fillet).",
+ "source": "stage3/3A",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    40,
+    30,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "f1",
+   "type": "fillet",
+   "edges": {
+    "selector": "|Z",
+    "body": "b1"
+   },
+   "radius": 3
+  },
+  {
+   "id": "pp",
+   "type": "press_pull",
+   "faces": {
+    "items": [
+     {
+      "p": [
+       19.121,
+       14.121,
+       5
+      ],
+      "n": [
+       0.70710678,
+       0.70710678,
+       0
+      ]
+     }
+    ]
+   },
+   "distance": -1,
+   "offsetType": "modify"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "modify",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 11862.655,
+     "bbox": [
+      40.0,
+      30.0,
+      10.0
+     ],
+     "min": [
+      -20.0,
+      -15.0,
+      0.0
+     ],
+     "solids": 1,
+     "valid": true
+    }
+   },
+   "comment": "equals editing the feature: f1 radius 3 → 4 mm"
+  }
+ ]
+}

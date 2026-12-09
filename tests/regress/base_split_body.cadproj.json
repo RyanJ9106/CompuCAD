@@ -1,0 +1,27 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_split_body",
+ "comment": "Baseline (working behaviour, must PASS): split by plane XY+10 into two 12000 halves; split by a sphere tool body (tool kept).",
+ "source": "audit-shell-draft-split t_split",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "s", "type": "split_body", "bodies": ["b1"], "plane": {"ref": "XY", "offset": 10}},
+  {"id": "c", "type": "box", "size": [20, 20, 20], "position": [60, 0, 0], "centered": true, "operation": "new"},
+  {"id": "sp", "type": "sphere", "diameter": 20, "position": [70, 10, 20], "operation": "new"},
+  {"id": "s2", "type": "split_body", "bodies": ["c"], "toolBody": "sp"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "features": {"*": "ok"},
+    "bodyCount": 5,
+    "bodies": {"b1": {"volume": 12000, "bbox": [40, 30, 10]}, "s": {"volume": 12000, "bbox": [40, 30, 10]}, "sp": {"volume": 4188.79}},
+    "totalVolume": 36188.79
+  }
+ ]
+}

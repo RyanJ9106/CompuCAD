@@ -1,0 +1,55 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_extrude_to_face",
+ "comment": "Baseline (working behaviour, must PASS): extent 'to' a parallel face (audit to_parallel): circle at z=30 extruded down to the top face, joined.",
+ "source": "audit-extrude/to_parallel",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk1",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"a": [0, 0], "b": [40, 0], "c": [40, 30], "d": [0, 30]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {
+    "id": "ex1",
+    "type": "extrude",
+    "sketch": "sk1",
+    "profiles": "auto",
+    "extent": "distance",
+    "distance": "10",
+    "operation": "new"
+  },
+  {
+    "id": "sk2",
+    "type": "sketch",
+    "plane": {"ref": "XY", "offset": "30"},
+    "points": {"cc": [20, 15]},
+    "entities": [{"id": "c", "type": "circle", "c": "cc", "r": 4}],
+    "constraints": []
+  },
+  {
+    "id": "ex2",
+    "type": "extrude",
+    "sketch": "sk2",
+    "extent": "to",
+    "toFace": {"ref": "face", "point": [20, 15, 10], "normal": [0, 0, 1]},
+    "operation": "join"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"*": "ok"}, "bodyCount": 1, "bodies": {"ex1": {"volume": 13005.31, "bbox": [40, 30, 30], "solids": 1}}}
+ ]
+}

@@ -1,0 +1,20 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "f1_intersect_partial_overlap",
+ "comment": "F1: an intersect only changes the bodies that really share volume with the tool (not every bbox overlap); a body whose bbox overlaps the tool but that does not touch it is kept.",
+ "source": "F1 acceptance (roadmap Stage 0b)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "a", "type": "box", "size": [10, 10, 10], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {"id": "far", "type": "cylinder", "diameter": 4, "height": 10, "position": [30, 30, 0], "operation": "new"},
+  {"id": "i", "type": "cylinder", "diameter": 80, "height": 5, "position": [0, 0, 0], "operation": "intersect"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "trimmed", "features": {"*": "ok"}, "bodyCount": 2, "bodies": {"a": {"volume": 500, "bbox": [10, 10, 5]}, "far": {"volume": 125.664, "bbox": [4, 4, 10]}}}
+ ]
+}

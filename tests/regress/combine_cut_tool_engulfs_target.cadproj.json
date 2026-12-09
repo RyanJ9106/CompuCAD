@@ -1,0 +1,25 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "combine_cut_tool_engulfs_target",
+ "comment": "Audit modify (critical): combine cut where the tool engulfs the target -> all bodies gone, status ok. Correct (F1): error 'This would remove the whole body', state intact.",
+ "source": "audit-shell-draft-split t_cb",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "small", "type": "box", "size": [5, 5, 5], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "big", "type": "box", "size": [50, 50, 50], "position": [0, 0, -10], "centered": true, "operation": "new"},
+  {"id": "c", "type": "combine", "target": "small", "tools": ["big"], "operation": "cut"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "errors",
+    "features": {"c": {"status": "error", "msg~": "(?i)whole body"}},
+    "bodyCount": 2,
+    "bodies": {"small": {"volume": 125}}
+  }
+ ]
+}

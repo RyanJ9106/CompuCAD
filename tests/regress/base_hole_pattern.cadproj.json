@@ -1,0 +1,46 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_hole_pattern",
+ "comment": "Baseline (working behaviour, must PASS): rectangular pattern (3x2) + mirror of a counterbore hole feature (t12).",
+ "source": "audit-pattern-mirror-move/t12_hole_pattern",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "plate", "type": "box", "size": [60, 40, 5], "operation": "new"},
+  {
+    "id": "skp",
+    "type": "sketch",
+    "plane": {"ref": "XY", "offset": "5"},
+    "points": {"a": [-20, -10]},
+    "entities": [{"id": "h", "type": "point", "p": "a"}],
+    "constraints": []
+  },
+  {
+    "id": "h1",
+    "type": "hole",
+    "sketch": "skp",
+    "standard": {"size": "M3", "fit": "clearance"},
+    "holeType": "counterbore",
+    "extent": "all"
+  },
+  {
+    "id": "pr",
+    "type": "pattern_rect",
+    "features": ["h1"],
+    "dir1": "X",
+    "count1": "3",
+    "spacing1": "20",
+    "dir2": "Y",
+    "count2": "2",
+    "spacing2": "20"
+  },
+  {"id": "m", "type": "mirror", "features": ["h1"], "plane": "YZ"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"comment": "F1: the mirrored hole lands on the pattern hole at x=+20, so the mirror cut removes nothing and warns (honest result).", "features": {"*": "ok", "m": {"status": "warning", "msg~": "(?i)removed no material"}}, "bodies": {"plate": {"volume": 11250.367, "solids": 1, "valid": true}}}
+ ]
+}

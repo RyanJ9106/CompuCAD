@@ -1,0 +1,32 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "shell_tangent_chain_per_face",
+ "comment": "2F Shell inputs. b1: per-face thickness - top removed, 2 mm walls but the front wall 5 mm (cavity 36 x 23 x 18 -> 9096). b2/b3: one top edge filleted; removing the top with tangentChain also removes the fillet and the front face tangent to it (an L-shaped opening). b3: the same without the chain - OCCT cannot open the shell along the smooth top/fillet edge -> error that suggests Tangent chain.",
+ "source": "roadmap 2F",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "sh1", "type": "shell", "thickness": 2, "faces": {"items": [{"p": [0, 0, 20], "n": [0, 0, 1]}]},
+   "faceThickness": [{"face": {"p": [0, -15, 10], "n": [0, -1, 0]}, "thickness": 5}]},
+  {"id": "b2", "type": "box", "size": [40, 30, 20], "position": [100, 0, 0], "centered": true, "operation": "new"},
+  {"id": "f2", "type": "fillet", "radius": 4, "edges": {"items": [{"m": [100, -15, 20], "t": "line"}]}},
+  {"id": "sh2", "type": "shell", "thickness": 2, "tangentChain": true, "faces": {"items": [{"p": [100, 2, 20], "n": [0, 0, 1]}]}},
+  {"id": "b3", "type": "box", "size": [40, 30, 20], "position": [200, 0, 0], "centered": true, "operation": "new"},
+  {"id": "f3", "type": "fillet", "radius": 4, "edges": {"items": [{"m": [200, -15, 20], "t": "line"}]}},
+  {"id": "sh3", "type": "shell", "thickness": 2, "faces": {"items": [{"p": [200, 2, 20], "n": [0, 0, 1]}]}},
+  {"id": "b4", "type": "box", "size": [40, 30, 20], "position": [300, 0, 0], "centered": true, "operation": "new"},
+  {"id": "x1", "type": "shell", "thickness": 2, "faces": {"items": [{"p": [300, 0, 20], "n": [0, 0, 1]}]},
+   "faceThickness": [{"face": {"p": [300, -15, 10], "n": [0, -1, 0]}, "thickness": 0}]}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "shell_inputs",
+   "features": {"*": "ok", "x1": {"status": "error", "msg~": "Per-face thickness 1"}, "sh3": {"status": "error", "msg~": "Tangent chain"}},
+   "bodies": {"b1": {"volume": 9096, "valid": true, "solids": 1, "bbox": [40, 30, 20]},
+              "b2": {"valid": true, "solids": 1, "volume": 5842.27}, "b3": {"volume": 23862.66}}}
+ ]
+}

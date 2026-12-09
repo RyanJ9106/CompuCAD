@@ -1,0 +1,277 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "fillet_face_tags_live",
+ "comment": "3C: face picks of fillet sets resolve by their face name, so they survive parameter changes that move the face far beyond the F2 signature tolerance. b1: live face pick {tag b1/top} recorded at H=10, then a slot sl1 (inserted before the fillet) splits the top into two pieces b1/top#1, #2: the pick stands for both pieces = the '>Z' selector on the identical b2. b3: rule fillet Between faces [b3/top] and [b3/front] = the one top-front edge, also at H=60.",
+ "source": "stage3/3C",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "H": {
+   "expr": "10"
+  },
+  "S": {
+   "expr": "6"
+  }
+ },
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    60,
+    40,
+    "H"
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "b2",
+   "type": "box",
+   "size": [
+    60,
+    40,
+    "H"
+   ],
+   "position": [
+    0,
+    100,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "b3",
+   "type": "box",
+   "size": [
+    60,
+    40,
+    "H"
+   ],
+   "position": [
+    0,
+    200,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "sl1",
+   "type": "box",
+   "size": [
+    "S",
+    60,
+    3
+   ],
+   "position": [
+    0,
+    0,
+    "H-3"
+   ],
+   "centered": true,
+   "operation": "cut",
+   "targets": [
+    "b1"
+   ]
+  },
+  {
+   "id": "sl2",
+   "type": "box",
+   "size": [
+    "S",
+    60,
+    3
+   ],
+   "position": [
+    0,
+    100,
+    "H-3"
+   ],
+   "centered": true,
+   "operation": "cut",
+   "targets": [
+    "b2"
+   ]
+  },
+  {
+   "id": "fl1",
+   "type": "fillet",
+   "edges": {
+    "items": [],
+    "faces": [
+     {
+      "tag": "b1/top",
+      "p": [
+       0,
+       0,
+       10
+      ],
+      "q": [
+       20,
+       10,
+       10
+      ],
+      "n": [
+       0,
+       0,
+       1
+      ],
+      "t": "plane",
+      "a": 2400,
+      "body": "b1"
+     }
+    ]
+   },
+   "radius": 1
+  },
+  {
+   "id": "fl2",
+   "type": "fillet",
+   "edges": {
+    "selector": ">Z",
+    "body": "b2"
+   },
+   "radius": 1
+  },
+  {
+   "id": "rf3",
+   "type": "fillet",
+   "filletType": "rule",
+   "rule": "between",
+   "faces": {
+    "items": [
+     {
+      "tag": "b3/top",
+      "p": [
+       0,
+       200,
+       10
+      ],
+      "q": [
+       5,
+       205,
+       10
+      ],
+      "n": [
+       0,
+       0,
+       1
+      ],
+      "t": "plane",
+      "a": 2400,
+      "body": "b3"
+     }
+    ]
+   },
+   "faces2": {
+    "items": [
+     {
+      "tag": "b3/front",
+      "p": [
+       0,
+       180,
+       5
+      ],
+      "q": [
+       5,
+       180,
+       5
+      ],
+      "n": [
+       0,
+       -1,
+       0
+      ],
+      "t": "plane",
+      "a": 600,
+      "body": "b3"
+     }
+    ]
+   },
+   "radius": 2
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "H10",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 23223.254,
+     "faces": 18,
+     "valid": true
+    },
+    "b2": {
+     "volume": 23223.254,
+     "faces": 18,
+     "valid": true
+    },
+    "b3": {
+     "volume": 23948.496,
+     "faces": 7,
+     "valid": true
+    }
+   }
+  },
+  {
+   "name": "H60",
+   "params": {
+    "H": 60
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 143223.254,
+     "faces": 18,
+     "valid": true
+    },
+    "b2": {
+     "volume": 143223.254,
+     "faces": 18,
+     "valid": true
+    },
+    "b3": {
+     "volume": 143948.496,
+     "faces": 7,
+     "valid": true
+    }
+   }
+  },
+  {
+   "name": "H60_S20",
+   "params": {
+    "H": 60,
+    "S": 20
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 141549.263,
+     "faces": 18,
+     "valid": true
+    },
+    "b2": {
+     "volume": 141549.263,
+     "faces": 18,
+     "valid": true
+    }
+   }
+  }
+ ]
+}

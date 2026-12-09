@@ -1,0 +1,28 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_pattern_circ",
+ "comment": "Baseline (working behaviour, must PASS): 6x full-circle pattern of a through cut on a d60 disc (t03: pi*900*5 - 6*pi*4*5).",
+ "source": "audit-pattern-mirror-move/t03_circ",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "disc", "type": "cylinder", "diameter": "60", "height": "5", "operation": "new"},
+  {
+    "id": "skh",
+    "type": "sketch",
+    "plane": {"ref": "XY", "offset": "5"},
+    "points": {"c": [22, 0]},
+    "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 2}],
+    "constraints": []
+  },
+  {"id": "cut1", "type": "extrude", "sketch": "skh", "profiles": "auto", "extent": "all", "operation": "cut", "bothSides": true},
+  {"id": "pc", "type": "pattern_circ", "features": ["cut1"], "axis": "Z", "count": "6", "angle": "360"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"*": "ok"}, "bodies": {"disc": {"volume": 13760.176, "solids": 1, "valid": true}}}
+ ]
+}

@@ -1,0 +1,19 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "scale_nonuniform_volume_warning",
+ "comment": "1G: non-uniform scale of a cylinder is approximated by BSplines (+0.86 % volume); the feature warns with the deviation.",
+ "source": "1G",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "c1", "type": "cylinder", "diameter": 20, "height": 30, "position": [0, 0, 0], "operation": "new"},
+  {"id": "s", "type": "scale", "bodies": ["c1"], "nonUniform": true, "factors": [1, 2, 0.5]}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "warns", "features": {"s": {"status": "warning", "msg~": "(?i)volume"}}, "bodies": {"c1": {"bbox": [20, 40, 15], "valid": true}}}
+ ]
+}

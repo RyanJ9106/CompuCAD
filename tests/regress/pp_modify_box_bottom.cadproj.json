@@ -1,0 +1,78 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pp_modify_box_bottom",
+ "comment": "3A: Modify on a box's bottom face: the box grows downwards (size Z 10 -> 15, position Z 0 -> -5); the top stays put.",
+ "source": "stage3/3A",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    40,
+    30,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "pp",
+   "type": "press_pull",
+   "faces": {
+    "items": [
+     {
+      "p": [
+       0,
+       0,
+       0
+      ],
+      "n": [
+       0,
+       0,
+       -1
+      ]
+     }
+    ]
+   },
+   "distance": 5,
+   "offsetType": "modify"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "modify",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 18000.0,
+     "bbox": [
+      40.0,
+      30.0,
+      15.0
+     ],
+     "min": [
+      -20.0,
+      -15.0,
+      -5.0
+     ],
+     "solids": 1,
+     "valid": true
+    }
+   },
+   "comment": "equals editing the feature: b1 size Z 10 → 15 mm"
+  }
+ ]
+}

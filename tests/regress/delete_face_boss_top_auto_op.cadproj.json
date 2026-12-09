@@ -1,0 +1,126 @@
+{
+  "format": "cadproj",
+  "version": 1,
+  "name": "delete face: boss top of an auto-operation extrude",
+  "units": "mm",
+  "description": "3A / 1B: an extrude with operation auto that resolves to join is a boss too; deleting only its top errors (provenance via the resolved op).",
+  "parameters": {},
+  "features": [
+    {
+      "id": "b1",
+      "type": "box",
+      "size": [
+        40,
+        30,
+        10
+      ],
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "centered": true,
+      "operation": "new"
+    },
+    {
+      "id": "s1",
+      "type": "sketch",
+      "plane": {
+        "ref": "XY",
+        "offset": 10
+      },
+      "points": {
+        "a": [
+          -5,
+          -5
+        ],
+        "b": [
+          5,
+          -5
+        ],
+        "c": [
+          5,
+          5
+        ],
+        "d": [
+          -5,
+          5
+        ]
+      },
+      "entities": [
+        {
+          "id": "l1",
+          "type": "line",
+          "p1": "a",
+          "p2": "b"
+        },
+        {
+          "id": "l2",
+          "type": "line",
+          "p1": "b",
+          "p2": "c"
+        },
+        {
+          "id": "l3",
+          "type": "line",
+          "p1": "c",
+          "p2": "d"
+        },
+        {
+          "id": "l4",
+          "type": "line",
+          "p1": "d",
+          "p2": "a"
+        }
+      ],
+      "constraints": []
+    },
+    {
+      "id": "e1",
+      "type": "extrude",
+      "sketch": "s1",
+      "profiles": "auto",
+      "distance": 5,
+      "operation": "auto"
+    },
+    {
+      "id": "d1",
+      "type": "delete_face",
+      "faces": {
+        "items": [
+          {
+            "p": [
+              0,
+              0,
+              15
+            ],
+            "n": [
+              0,
+              0,
+              1
+            ],
+            "tag": "e1/end"
+          }
+        ]
+      }
+    }
+  ],
+  "bodies": {},
+  "expect": [
+    {
+      "features": {
+        "d1": {
+          "status": "error",
+          "msg~": "boss made by e1.*Select all faces"
+        },
+        "*": "ok"
+      },
+      "bodies": {
+        "b1": {
+          "volume": 12500,
+          "valid": true
+        }
+      }
+    }
+  ]
+}

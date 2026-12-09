@@ -1,0 +1,24 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_thread_external",
+ "comment": "Baseline (working behaviour, must PASS): M8 thread on a 6.6 mm shaft starting at z=0.5 (works; the z=0 case is the V8 bug). The thread changes the volume.",
+ "source": "verify.py V8 thread_minor_pos05",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "cy", "type": "cylinder", "diameter": 6.6, "height": 20, "position": [0, 0, 0]},
+  {"id": "th", "type": "thread", "diameter": 8, "pitch": 1.25, "length": 15, "position": [0, 0, 0.5], "direction": [0, 0, 1]}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "features": {"*": "ok"},
+    "bodyCount": 1,
+    "bodies": {"cy": {"solids": 1, "valid": true}},
+    "anyOf": [{"bodies": {"cy": {"volume>": 691}}}, {"bodies": {"cy": {"volume<": 677}}}]
+  }
+ ]
+}

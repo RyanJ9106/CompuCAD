@@ -1,0 +1,120 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "sweep_path_default_noconstruction",
+ "comment": "1E: with entities null the path is every non-construction curve - construction lines are not swept along.",
+ "source": "1E sweep spec",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "pth",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "p0": [
+     0,
+     0
+    ],
+    "p1": [
+     40,
+     0
+    ],
+    "p2": [
+     50,
+     10
+    ],
+    "p3": [
+     50,
+     50
+    ],
+    "ac": [
+     40,
+     10
+    ],
+    "q": [
+     40,
+     -20
+    ]
+   },
+   "entities": [
+    {
+     "id": "e1",
+     "type": "line",
+     "p1": "p0",
+     "p2": "p1"
+    },
+    {
+     "id": "e2",
+     "type": "arc",
+     "c": "ac",
+     "p1": "p1",
+     "p2": "p2"
+    },
+    {
+     "id": "e3",
+     "type": "line",
+     "p1": "p2",
+     "p2": "p3"
+    },
+    {
+     "id": "cl",
+     "type": "line",
+     "p1": "p3",
+     "p2": "q",
+     "construction": true
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "prof",
+   "type": "sketch",
+   "plane": "YZ",
+   "points": {
+    "c": [
+     0,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 3
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "sw",
+   "type": "sweep",
+   "sketch": "prof",
+   "profiles": "auto",
+   "path": {
+    "sketch": "pth",
+    "entities": null
+   },
+   "operation": "new"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "default",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "sw": {
+     "volume": 2706.079,
+     "solids": 1,
+     "valid": true
+    }
+   }
+  }
+ ]
+}

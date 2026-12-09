@@ -1,0 +1,32 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pattern3b_faces_pocket",
+ "comment": "Stage 3 / 3B: 'Faces' object type. The wall and floor of a blind pocket are patterned (rectangular, 3 x 30 mm; 5 = one instance half off the plate, one beyond it = warning) and mirrored across YZ; the faces enclose removed material, so every instance cuts a pocket.",
+ "source": "roadmap Stage 3 / 3B",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"n": {"expr": "3"}},
+ "features": [
+  {"id": "plate", "type": "box", "size": [100, 30, 5], "operation": "new"},
+  {"id": "skp", "type": "sketch", "plane": {"ref": "XY", "offset": "5"},
+   "points": {"c": [-40, 0]}, "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 4}], "constraints": []},
+  {"id": "pk", "type": "extrude", "sketch": "skp", "profiles": "auto", "distance": "3", "operation": "cut"},
+  {"id": "pt1", "type": "pattern_rect", "patternType": "faces",
+   "faces": {"items": [{"tag": "pk/side/c1", "p": [-40, 0, 3.5], "n": [1, 0, 0], "t": "cylinder", "r": 4},
+                       {"tag": "pk/end", "p": [-40, 0, 2], "n": [0, 0, 1], "t": "plane"}]},
+   "dir1": {"world": "X"}, "count1": "n", "spacing1": "30"},
+  {"id": "mr1", "type": "mirror", "patternType": "faces",
+   "faces": {"items": [{"tag": "pk/side/c1", "p": [-40, 0, 3.5], "n": [1, 0, 0], "t": "cylinder", "r": 4},
+                       {"tag": "pk/end", "p": [-40, 0, 2], "n": [0, 0, 1], "t": "plane"}]},
+   "plane": "YZ"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "faces_rect3_and_mirror", "features": {"*": "ok"},
+   "bodies": {"plate": {"volume": 14396.8, "tol": 1e-4, "solids": 1, "valid": true, "faces": 14}}},
+  {"name": "faces_rect5_half_off_the_edge", "params": {"n": "5"}, "features": {"pt1": {"status": "warning", "msg~": "Instance 5 had no effect"}, "mr1": "ok"},
+   "bodies": {"plate": {"volume": 14321.4, "tol": 1e-4, "solids": 1, "valid": true}}}
+ ]
+}

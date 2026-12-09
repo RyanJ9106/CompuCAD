@@ -1,0 +1,311 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "move_pivot_options",
+ "comment": "1H: Move rotation pivots: 'center' (default for world axes: spins in place), 'axis' (orbit the axis), 'point' (+pivotPoint), legacy rotate.origin, a picked edge as the axis (turns about itself), copy, rotate-then-translate order, clean errors.",
+ "source": "1H",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    10
+   ],
+   "position": [
+    50,
+    0,
+    0
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "b2",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    10
+   ],
+   "position": [
+    50,
+    0,
+    20
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "b3",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    10
+   ],
+   "position": [
+    50,
+    0,
+    40
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "b4",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    10
+   ],
+   "position": [
+    50,
+    0,
+    60
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "b5",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    10
+   ],
+   "position": [
+    50,
+    0,
+    80
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "b6",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    10
+   ],
+   "position": [
+    50,
+    0,
+    100
+   ],
+   "operation": "new"
+  },
+  {
+   "id": "m1",
+   "type": "move",
+   "bodies": [
+    "b1"
+   ],
+   "rotateAxis": {
+    "world": "Z"
+   },
+   "rotateAngle": "90",
+   "pivot": "axis"
+  },
+  {
+   "id": "m2",
+   "type": "move",
+   "bodies": [
+    "b2"
+   ],
+   "rotateAxis": {
+    "world": "Z"
+   },
+   "rotateAngle": "90",
+   "pivot": "point",
+   "pivotPoint": [
+    "55",
+    "5",
+    "0"
+   ]
+  },
+  {
+   "id": "m3",
+   "type": "move",
+   "bodies": [
+    "b3"
+   ],
+   "rotate": {
+    "axis": "Z",
+    "angle": "90",
+    "origin": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "id": "m4",
+   "type": "move",
+   "bodies": [
+    "b4"
+   ],
+   "rotateAxis": {
+    "edge": {
+     "m": [
+      55,
+      5,
+      65
+     ],
+     "t": "line"
+    }
+   },
+   "rotateAngle": "180",
+   "copy": true
+  },
+  {
+   "id": "m5",
+   "type": "move",
+   "bodies": [
+    "b5"
+   ],
+   "rotateAxis": "Z",
+   "rotateAngle": "45",
+   "translate": [
+    0,
+    0,
+    "100"
+   ]
+  },
+  {
+   "id": "m6",
+   "type": "move",
+   "bodies": [
+    "b6"
+   ],
+   "rotateAxis": null,
+   "rotateAngle": "30"
+  },
+  {
+   "id": "m7",
+   "type": "move",
+   "bodies": [
+    "b6"
+   ],
+   "rotateAxis": "X",
+   "rotateAngle": "30",
+   "pivot": "point"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "pivots",
+   "features": {
+    "*": "ok",
+    "m6": {
+     "status": "error",
+     "msg~": "Select a rotation axis"
+    },
+    "m7": {
+     "status": "error",
+     "msg~": "Select a pivot point"
+    }
+   },
+   "bodyCount": 7,
+   "bodies": {
+    "b1": {
+     "min": [
+      -5,
+      45,
+      0
+     ],
+     "max": [
+      5,
+      55,
+      10
+     ],
+     "bboxTol": 0.02
+    },
+    "b2": {
+     "min": [
+      55,
+      -5,
+      20
+     ],
+     "max": [
+      65,
+      5,
+      30
+     ],
+     "bboxTol": 0.02
+    },
+    "b3": {
+     "min": [
+      -5,
+      45,
+      40
+     ],
+     "max": [
+      5,
+      55,
+      50
+     ],
+     "bboxTol": 0.02
+    },
+    "b4": {
+     "min": [
+      45,
+      -5,
+      60
+     ],
+     "max": [
+      55,
+      5,
+      70
+     ],
+     "bboxTol": 0.02
+    },
+    "m4": {
+     "min": [
+      55,
+      5,
+      60
+     ],
+     "max": [
+      65,
+      15,
+      70
+     ],
+     "bboxTol": 0.02
+    },
+    "b5": {
+     "min": [
+      42.929,
+      -7.071,
+      180
+     ],
+     "max": [
+      57.071,
+      7.071,
+      190
+     ],
+     "bboxTol": 0.02
+    },
+    "b6": {
+     "min": [
+      45,
+      -5,
+      100
+     ],
+     "max": [
+      55,
+      5,
+      110
+     ],
+     "bboxTol": 0.02
+    }
+   }
+  }
+ ]
+}

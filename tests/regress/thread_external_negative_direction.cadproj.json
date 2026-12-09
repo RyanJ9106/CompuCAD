@@ -1,0 +1,24 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "thread_external_negative_direction",
+ "comment": "V8 variant (t05): thread starting at the top end (z=20) running in -Z on a 6.6 mm shaft: status ok, thread silently dropped (volume = bare cylinder 684.24).",
+ "source": "audit-hole-thread/t05_dir_negz",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "cy", "type": "cylinder", "diameter": 6.6, "height": 20, "position": [0, 0, 0]},
+  {"id": "th", "type": "thread", "diameter": 8, "pitch": 1.25, "length": 15, "position": [0, 0, 20], "direction": [0, 0, -1]}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "thread_present",
+    "features": {"th": "ok"},
+    "bodies": {"cy": {"solids": 1, "valid": true}},
+    "anyOf": [{"bodies": {"cy": {"volume>": 691}}}, {"bodies": {"cy": {"volume<": 677}}}]
+  }
+ ]
+}

@@ -1,0 +1,325 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "assoc_hole_follows_moved_body",
+ "comment": "3D: a face-placed hole (face tag b1/top + area a) follows the body moved / rotated by an earlier Move: the clicked centre moves with the face (h1), and a hole dimensioned from two edges (h2, ft names) keeps its distances after the move turned the edges. Without following, h1's centre is off the face (error).",
+ "source": "stage3/3D",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "X": {
+   "expr": "0"
+  },
+  "A": {
+   "expr": "0"
+  }
+ },
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    60,
+    40,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "mv",
+   "type": "move",
+   "bodies": [
+    "b1"
+   ],
+   "moveType": "free",
+   "translate": [
+    "X",
+    0,
+    0
+   ],
+   "angles": [
+    0,
+    0,
+    "A"
+   ],
+   "pivot": "point",
+   "pivotPoint": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "h1",
+   "type": "hole",
+   "placement": "face",
+   "face": {
+    "ref": "face",
+    "tag": "b1/top",
+    "point": [
+     0,
+     0,
+     10
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "a": 2400,
+    "body": "b1",
+    "q": [
+     -25,
+     0,
+     10
+    ],
+    "per": 200,
+    "xe": {
+     "ft": [
+      "b1/top",
+      "b1/right"
+     ],
+     "m": [
+      30,
+      0,
+      10
+     ],
+     "len": 40,
+     "d": [
+      0,
+      1,
+      0
+     ]
+    }
+   },
+   "points3d": [
+    [
+     -25,
+     0,
+     10
+    ]
+   ],
+   "holeType": "simple",
+   "tapType": "simple",
+   "diameter": 6,
+   "extent": "distance",
+   "depth": 5,
+   "drillPoint": "flat"
+  },
+  {
+   "id": "h2",
+   "type": "hole",
+   "placement": "face",
+   "face": {
+    "ref": "face",
+    "tag": "b1/top",
+    "point": [
+     0,
+     0,
+     10
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ],
+    "a": 2400,
+    "body": "b1",
+    "q": [
+     20,
+     10,
+     10
+    ],
+    "per": 200,
+    "xe": {
+     "ft": [
+      "b1/top",
+      "b1/right"
+     ],
+     "m": [
+      30,
+      0,
+      10
+     ],
+     "len": 40,
+     "d": [
+      0,
+      1,
+      0
+     ]
+    }
+   },
+   "points3d": [
+    [
+     20,
+     10,
+     10
+    ]
+   ],
+   "holeType": "simple",
+   "tapType": "simple",
+   "diameter": 8,
+   "extent": "all",
+   "refs": [
+    {
+     "ft": [
+      "b1/top",
+      "b1/right"
+     ],
+     "m": [
+      30,
+      0,
+      10
+     ],
+     "t": "line",
+     "dir": [
+      0,
+      1,
+      0
+     ],
+     "f1": [
+      0,
+      0,
+      1
+     ],
+     "f2": [
+      1,
+      0,
+      0
+     ],
+     "len": 40,
+     "body": "b1",
+     "distance": 3
+    },
+    {
+     "ft": [
+      "b1/top",
+      "b1/back"
+     ],
+     "m": [
+      0,
+      20,
+      10
+     ],
+     "t": "line",
+     "dir": [
+      1,
+      0,
+      0
+     ],
+     "f1": [
+      0,
+      0,
+      1
+     ],
+     "f2": [
+      0,
+      1,
+      0
+     ],
+     "len": 60,
+     "body": "b1",
+     "distance": 10
+    }
+   ]
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "recorded",
+   "features": {
+    "*": "ok",
+    "mv": [
+     "ok",
+     "warning"
+    ]
+   },
+   "bodyCount": 1,
+   "bodies": {
+    "b1": {
+     "valid": true,
+     "solids": 1,
+     "volume": 23392.238
+    }
+   }
+  },
+  {
+   "name": "moved_X100",
+   "params": {
+    "X": "100"
+   },
+   "features": {
+    "*": "ok",
+    "mv": [
+     "ok",
+     "warning"
+    ]
+   },
+   "bodyCount": 1,
+   "bodies": {
+    "b1": {
+     "valid": true,
+     "volume": 23392.238,
+     "min": [
+      70,
+      -20,
+      0
+     ]
+    }
+   }
+  },
+  {
+   "name": "rotated_A90",
+   "params": {
+    "A": "90"
+   },
+   "features": {
+    "*": "ok",
+    "mv": [
+     "ok",
+     "warning"
+    ]
+   },
+   "bodyCount": 1,
+   "bodies": {
+    "b1": {
+     "valid": true,
+     "volume": 23392.238,
+     "bbox": [
+      40,
+      60,
+      10
+     ]
+    }
+   }
+  },
+  {
+   "name": "rotated_A37",
+   "params": {
+    "A": "37"
+   },
+   "features": {
+    "*": "ok",
+    "mv": [
+     "ok",
+     "warning"
+    ]
+   },
+   "bodyCount": 1,
+   "bodies": {
+    "b1": {
+     "valid": true,
+     "volume": 23392.238
+    }
+   }
+  }
+ ]
+}

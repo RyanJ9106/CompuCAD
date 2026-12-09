@@ -1,0 +1,34 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "hole_counterbore_deeper_than_hole",
+ "comment": "Audit hole h09: counterbore depth 8 > hole depth 5 - ok, no warning; the counterbore swallows the whole hole. Correct (1D): depth validation (warning or error).",
+ "source": "audit-hole-thread/h09_cb_deeper",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 40, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {
+    "id": "h1",
+    "type": "hole",
+    "placement": "face",
+    "face": {"ref": "face", "point": [0, 0, 10], "normal": [0, 0, 1]},
+    "points3d": [[0, 0, 10]],
+    "holeType": "counterbore",
+    "diameter": 3,
+    "cbDiameter": 6,
+    "cbDepth": 8,
+    "extent": "distance",
+    "depth": 5
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "reported",
+    "features": {"h1": ["warning", "error"]}
+  }
+ ]
+}

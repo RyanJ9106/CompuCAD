@@ -1,0 +1,27 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_move_copy_remove",
+ "comment": "Baseline (working behaviour, must PASS): translate+rotate, copy, rotate about a picked edge (t09); remove a body.",
+ "source": "audit-pattern-mirror-move/t09_move",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b", "type": "box", "size": [10, 20, 5], "operation": "new"},
+  {"id": "mv", "type": "move", "bodies": ["b"], "translate": ["30", "0", "0"], "rotate": {"axis": "Z", "angle": "90"}},
+  {"id": "cp", "type": "move", "bodies": ["b"], "translate": ["0", "0", "10"], "copy": true},
+  {"id": "mve", "type": "move", "bodies": ["cp"], "rotate": {"axis": {"edge": {"m": [30, 5, 10]}}, "angle": "90"}},
+  {"id": "tmp", "type": "box", "size": [5, 5, 5], "position": [0, -50, 0], "centered": false, "operation": "new"},
+  {"id": "rm", "type": "remove", "bodies": ["tmp"]}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "features": {"*": "ok"},
+    "bodyCount": 2,
+    "bodies": {"b": {"volume": 1000, "bbox": [20, 10, 5]}, "cp": {"volume": 1000, "bbox": [20.0, 5.0, 10.0]}, "tmp": null}
+  }
+ ]
+}

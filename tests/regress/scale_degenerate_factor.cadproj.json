@@ -1,0 +1,23 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "scale_degenerate_factor",
+ "comment": "Audit modify: non-uniform scale with factors [0,1,1] gives status ok and a zero-volume 'valid' body. Correct (1G): factors must be > 0, error.",
+ "source": "audit-shell-draft-split t_sc",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "s", "type": "scale", "bodies": ["b1"], "nonUniform": true, "factors": [0, 1, 1]}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "errors",
+    "features": {"s": "error"},
+    "bodies": {"b1": {"volume": 24000}}
+  }
+ ]
+}

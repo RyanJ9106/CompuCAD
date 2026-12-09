@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CompuCAD</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M4 10l12-6 12 6v12l-12 6-12-6z' fill='%23f39c34'/><path d='M4 10l12 6 12-6M16 16v12' stroke='%23fff' stroke-width='2' fill='none'/></svg>">
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <div class="brand"><svg viewBox="0 0 32 32" width="20" height="20"><path d="M4 10l12-6 12 6v12l-12 6-12-6z" fill="#f39c34"/><path d="M4 10l12 6 12-6M16 16v12" stroke="#fff" stroke-width="2" fill="none"/></svg>CompuCAD</div>
+    <div class="menu">
+      <button class="menu-btn" data-menu="file">File<span class="chev" data-ui-icon="chevron"></span></button>
+      <span class="tsep"></span>
+      <button class="icon-btn" id="btn-save" title="Save (Ctrl+S)" data-ui-icon="save"></button>
+      <button class="icon-btn" id="btn-undo" title="Undo (Ctrl+Z)" data-ui-icon="undo"></button>
+      <button class="icon-btn" id="btn-redo" title="Redo (Ctrl+Y)" data-ui-icon="redo"></button>
+    </div>
+    <div id="doc-title" title="Project name (click to rename)">Untitled</div>
+    <div id="save-state" class="muted"></div>
+    <div class="spacer"></div>
+    <div id="live-state" class="pill" title="Live link: the app reloads when the project file changes on disk (e.g. edited by a script)">● live</div>
+  </header>
+
+  <nav id="toolbar">
+    <div class="tabs" id="tabs">
+      <button class="tab active" data-tab="solid">SOLID</button>
+      <button class="tab" data-tab="inspect">INSPECT</button>
+      <button class="tab" data-tab="print">PRINT</button>
+      <button class="tab sketch-only" data-tab="sketch">SKETCH</button>
+    </div>
+    <div class="tool-groups" id="tool-groups"></div>
+  </nav>
+
+  <main id="workspace">
+    <aside id="browser" class="panel">
+      <div class="panel-head">Browser</div>
+      <div id="browser-tree"></div>
+      <div id="props"></div>
+    </aside>
+    <section id="viewport">
+      <canvas id="view"></canvas>
+      <canvas id="viewcube" width="120" height="120"></canvas>
+      <div id="labels"></div>
+      <div id="sketch-banner" class="hidden">
+        <span id="sketch-banner-text">Sketch</span>
+        <span id="sketch-dof"></span>
+        <button id="btn-finish-sketch" class="primary">Finish Sketch</button>
+      </div>
+      <div id="hint" class="hidden"></div>
+      <div id="navbar">
+        <button data-nav="fit" title="Fit all (Shift+F)" data-ui-icon="fit"></button>
+        <button data-nav="home" title="Home view" data-ui-icon="home"></button>
+        <span class="nsep"></span>
+        <button data-nav="proj" title="Perspective / Orthographic" data-ui-icon="persp"></button>
+        <button data-nav="display" title="Display: shaded + edges / shaded / wireframe" data-ui-icon="display"></button>
+        <span class="nsep"></span>
+        <button data-nav="grid" title="Toggle grid" data-ui-icon="grid"></button>
+        <button data-nav="bed" title="Toggle printer bed" data-ui-icon="bed"></button>
+      </div>
+      <div id="typein" class="hidden"><input id="typein-input" placeholder="value"></div>
+    </section>
+    <aside id="dialog" class="panel hidden"></aside>
+  </main>
+
+  <footer id="timeline-bar">
+    <div class="tl-controls">
+      <button data-tl="start" title="Roll to start" data-ui-icon="first"></button>
+      <button data-tl="prev" title="Step back" data-ui-icon="prev"></button>
+      <button data-tl="next" title="Step forward" data-ui-icon="next"></button>
+      <button data-tl="end" title="Roll to end" data-ui-icon="last"></button>
+    </div>
+    <div id="timeline"></div>
+    <div id="status" class="muted">Ready</div>
+  </footer>
+</div>
+
+<div id="menu-pop" class="popmenu hidden"></div>
+<div id="ctx-menu" class="popmenu hidden"></div>
+<div id="modal-wrap" class="hidden"><div id="modal"></div></div>
+<div id="toasts"></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

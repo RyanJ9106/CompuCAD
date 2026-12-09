@@ -1,0 +1,233 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "naming_fillet_inner_corner",
+ "comment": "t6_param_b (Stage 3 acceptance): the fillet edge item names its two faces [ex1/side/l3, ex1/side/l4]. After t=12, dep=60 the recorded midpoint is far from the inner corner; the names still pick it: 41760 + 0.2146*9*60.",
+ "source": "stage3/3.0",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "w": {
+   "expr": "40"
+  },
+  "h": {
+   "expr": "30"
+  },
+  "t": {
+   "expr": "5"
+  },
+  "dep": {
+   "expr": "20"
+  }
+ },
+ "features": [
+  {
+   "id": "sk1",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "a": [
+     0,
+     0
+    ],
+    "b": [
+     40,
+     0
+    ],
+    "c": [
+     40,
+     5
+    ],
+    "d": [
+     5,
+     5
+    ],
+    "e": [
+     5,
+     30
+    ],
+    "f": [
+     0,
+     30
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "e"
+    },
+    {
+     "id": "l5",
+     "type": "line",
+     "p1": "e",
+     "p2": "f"
+    },
+    {
+     "id": "l6",
+     "type": "line",
+     "p1": "f",
+     "p2": "a"
+    }
+   ],
+   "constraints": [
+    {
+     "type": "coincident",
+     "a": "a",
+     "b": "O"
+    },
+    {
+     "type": "horizontal",
+     "e": "l1"
+    },
+    {
+     "type": "vertical",
+     "e": "l2"
+    },
+    {
+     "type": "horizontal",
+     "e": "l3"
+    },
+    {
+     "type": "vertical",
+     "e": "l4"
+    },
+    {
+     "type": "horizontal",
+     "e": "l5"
+    },
+    {
+     "type": "vertical",
+     "e": "l6"
+    },
+    {
+     "type": "length",
+     "e": "l1",
+     "value": "w"
+    },
+    {
+     "type": "length",
+     "e": "l6",
+     "value": "h"
+    },
+    {
+     "type": "length",
+     "e": "l2",
+     "value": "t"
+    },
+    {
+     "type": "length",
+     "e": "l5",
+     "value": "t"
+    }
+   ]
+  },
+  {
+   "id": "ex1",
+   "type": "extrude",
+   "sketch": "sk1",
+   "profiles": "auto",
+   "extent": "distance",
+   "distance": "dep",
+   "operation": "new"
+  },
+  {
+   "id": "fl1",
+   "type": "fillet",
+   "edges": {
+    "items": [
+     {
+      "ft": [
+       "ex1/side/l3",
+       "ex1/side/l4"
+      ],
+      "m": [
+       5.0,
+       5.0,
+       10.0
+      ],
+      "t": "line",
+      "len": 20.0,
+      "body": "ex1",
+      "dir": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "f1": [
+       -0.0,
+       1.0,
+       -0.0
+      ],
+      "f2": [
+       1.0,
+       -0.0,
+       -0.0
+      ],
+      "convex": false
+     }
+    ]
+   },
+   "radius": "3"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "recorded",
+   "features": {
+    "*": "ok"
+   },
+   "sketches": {
+    "sk1": {
+     "dof": 0
+    }
+   },
+   "bodies": {
+    "ex1": {
+     "volume": 6538.628,
+     "solids": 1,
+     "valid": true
+    }
+   }
+  },
+  {
+   "name": "after_param_change",
+   "params": {
+    "t": 12,
+    "dep": 60
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "ex1": {
+     "volume": 41875.885,
+     "solids": 1,
+     "valid": true,
+     "faces": 9
+    }
+   }
+  }
+ ]
+}

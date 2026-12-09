@@ -1,0 +1,36 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_draft",
+ "comment": "Baseline (working behaviour, must PASS): four side faces drafted 5 deg about XY (21632); drafting the top face errors.",
+ "source": "audit-shell-draft-split t_draft",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 20], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {
+    "id": "d",
+    "type": "draft",
+    "faces": {
+      "items": [
+        {"p": [0, -15, 10], "n": [0, -1, 0]},
+        {"p": [0, 15, 10], "n": [0, 1, 0]},
+        {"p": [-20, 0, 10], "n": [-1, 0, 0]},
+        {"p": [20, 0, 10], "n": [1, 0, 0]}
+      ]
+    },
+    "plane": "XY",
+    "angle": 5
+  },
+  {"id": "dt", "type": "draft", "faces": {"items": [{"p": [0, 0, 20], "n": [0, 0, 1]}]}, "plane": "XY", "angle": 5}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "features": {"d": "ok", "dt": "error"},
+    "bodies": {"b1": {"volume": 21632, "tol": 0.002, "solids": 1, "valid": true, "bbox": [40, 30, 20]}}
+  }
+ ]
+}

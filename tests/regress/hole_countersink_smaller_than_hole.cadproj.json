@@ -1,0 +1,39 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "hole_countersink_smaller_than_hole",
+ "comment": "Audit hole h03: countersink diameter 4 < hole diameter 6 fails with raw OCCT text 'Standard_DomainError: cone with negative or null height'. Correct (1D): clean validation message.",
+ "source": "audit-hole-thread/h03_csk_small",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 40, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {
+    "id": "h1",
+    "type": "hole",
+    "placement": "face",
+    "face": {"ref": "face", "point": [0, 0, 10], "normal": [0, 0, 1]},
+    "points3d": [[0, 0, 10]],
+    "holeType": "countersink",
+    "diameter": 6,
+    "csDiameter": 4,
+    "extent": "all"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "fails", "features": {"h1": "error"}},
+  {
+    "name": "clean_message",
+    "features": {
+      "h1": {
+        "status": "error",
+        "msg~": "(?i)countersink|diameter",
+        "msg!~": "NoneType|subscriptable|KeyError|BRep_API|BRepSweep|Standard_|Constructor|Traceback|division by zero|cone with"
+      }
+    }
+  }
+ ]
+}

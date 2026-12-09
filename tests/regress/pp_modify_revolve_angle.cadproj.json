@@ -1,0 +1,122 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "pp_modify_revolve_angle",
+ "comment": "3A: Modify on the end face of a 90° revolve turns the end by the arc length at the face centre (1 mm at r = 7.5 -> +7.64°).",
+ "source": "stage3/3A",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "s1",
+   "type": "sketch",
+   "plane": "XZ",
+   "points": {
+    "a": [
+     5,
+     0
+    ],
+    "b": [
+     10,
+     0
+    ],
+    "c": [
+     10,
+     10
+    ],
+    "d": [
+     5,
+     10
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "r1",
+   "type": "revolve",
+   "sketch": "s1",
+   "profiles": "auto",
+   "axis": {
+    "world": "Z"
+   },
+   "angle": 90
+  },
+  {
+   "id": "pp",
+   "type": "press_pull",
+   "faces": {
+    "items": [
+     {
+      "p": [
+       0,
+       7.5,
+       5
+      ],
+      "n": [
+       -1,
+       0,
+       0
+      ]
+     }
+    ]
+   },
+   "distance": 1,
+   "offsetType": "modify"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "modify",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "r1": {
+     "volume": 639.049,
+     "bbox": [
+      11.329,
+      10.0,
+      10.0
+     ],
+     "min": [
+      -1.329,
+      0.0,
+      0.0
+     ],
+     "solids": 1,
+     "valid": true
+    }
+   },
+   "comment": "equals editing the feature: r1 angle 90 → 97.639437°"
+  }
+ ]
+}

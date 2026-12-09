@@ -1,0 +1,101 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "naming_shell_top",
+ "comment": "Shell h=60 (Stage 3 acceptance): the face item recorded at h=20 names b1/top; at h=60 the top face is removed (not the front one): 72000 - 36*26*58 = 17712.",
+ "source": "stage3/3.0",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "h": {
+   "expr": "20"
+  }
+ },
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    40,
+    30,
+    "h"
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "s",
+   "type": "shell",
+   "faces": {
+    "items": [
+     {
+      "tag": "b1/top",
+      "p": [
+       -0.0,
+       -0.0,
+       20.0
+      ],
+      "n": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "t": "plane",
+      "a": 1200.0,
+      "body": "b1",
+      "q": [
+       5.0,
+       5.0,
+       20.0
+      ]
+     }
+    ]
+   },
+   "thickness": 2
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "recorded_h20",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 7152,
+     "solids": 1,
+     "valid": true
+    }
+   }
+  },
+  {
+   "name": "h60_top_face",
+   "params": {
+    "h": 60
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 17712,
+     "solids": 1,
+     "valid": true,
+     "bbox": [
+      40,
+      30,
+      60
+     ],
+     "faces": 11
+    }
+   }
+  }
+ ]
+}

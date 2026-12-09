@@ -1,0 +1,33 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_extrude_distance",
+ "comment": "Baseline (working behaviour, must PASS): 40x30 rectangle extruded 10 (expression h*2 with h=5).",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"h": {"expr": "5"}},
+ "features": [
+  {
+    "id": "sk",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"a": [0, 0], "b": [40, 0], "c": [40, 30], "d": [0, 30]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {"id": "ex", "type": "extrude", "sketch": "sk", "distance": "h*2", "operation": "new"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "features": {"*": "ok"},
+    "bodies": {"ex": {"volume": 12000, "bbox": [40, 30, 10], "min": [0, 0, 0], "solids": 1, "valid": true}}
+  }
+ ]
+}

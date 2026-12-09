@@ -1,0 +1,31 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_revolve_profile_edge_axis",
+ "comment": "Baseline (working behaviour, must PASS): the profile's own edge l4 as the axis: pi*10^2*20 = 6283 (R09).",
+ "source": "audit-revolve-sweep-loft/R09",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk",
+    "type": "sketch",
+    "plane": "XZ",
+    "points": {"a": [0, 0], "b": [10, 0], "c": [10, 20], "d": [0, 20]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {"id": "rv", "type": "revolve", "sketch": "sk", "axis": {"entity": "l4"}, "angle": 360}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"*": "ok"}, "bodies": {"rv": {"volume": 6283.185, "solids": 1, "valid": true}}}
+ ]
+}

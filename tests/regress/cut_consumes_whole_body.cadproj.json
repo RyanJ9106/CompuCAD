@@ -1,0 +1,24 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "cut_consumes_whole_body",
+ "comment": "V4 (critical, T1): a cut whose tool engulfs the body deletes the body with status ok and no warning. Correct (F1): FeatureError 'This would remove the whole body', previous state kept.",
+ "source": "verify.py V4",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "bx", "type": "box", "size": [40, 30, 10], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {"id": "c", "type": "box", "size": [100, 100, 100], "position": [-30, -30, -30], "centered": false, "operation": "cut"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "body_kept",
+    "features": {"c": {"status": "error", "msg~": "(?i)whole body"}},
+    "bodyCount": 1,
+    "bodies": {"bx": {"volume": 12000}}
+  }
+ ]
+}

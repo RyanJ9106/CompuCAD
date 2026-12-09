@@ -1,0 +1,43 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "loft_profile_count_mismatch",
+ "comment": "Audit loft L05: first section sketch has two rectangles, second one circle. Only the first rectangle is used (2685 mm3), no warning. Correct (1F): error (profile count mismatch).",
+ "source": "audit-revolve-sweep-loft/L05",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "s1",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"a": [-20, -5], "b": [-10, -5], "c": [-10, 5], "d": [-20, 5], "qa": [10, -5], "qb": [20, -5], "qc": [20, 5], "qd": [10, 5]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"},
+      {"id": "ql1", "type": "line", "p1": "qa", "p2": "qb"},
+      {"id": "ql2", "type": "line", "p1": "qb", "p2": "qc"},
+      {"id": "ql3", "type": "line", "p1": "qc", "p2": "qd"},
+      {"id": "ql4", "type": "line", "p1": "qd", "p2": "qa"}
+    ],
+    "constraints": []
+  },
+  {
+    "id": "s2",
+    "type": "sketch",
+    "plane": {"ref": "XY", "offset": 30},
+    "points": {"c": [0, 0]},
+    "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 5}],
+    "constraints": []
+  },
+  {"id": "lf", "type": "loft", "sections": [{"sketch": "s1", "profiles": "auto"}, {"sketch": "s2"}]}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "errors", "features": {"lf": {"status": "error", "msg~": "(?i)section 2 has 1 profile.*section 1 has 2"}}}
+ ]
+}

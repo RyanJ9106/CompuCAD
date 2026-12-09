@@ -1,0 +1,35 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "revolve_axis_normal_to_sketch",
+ "comment": "V6 (critical): revolve of an XY sketch about axis 'Z' (what the dialog's axis clear button sets) gives a zero-volume, 'valid' body with status ok. Correct (1E): error, the axis must lie in the sketch plane.",
+ "source": "verify.py V6; audit-revolve-sweep-loft/R04",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+    "id": "sk",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"a": [5, 0], "b": [10, 0], "c": [10, 10], "d": [5, 10]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {"id": "rv", "type": "revolve", "sketch": "sk", "profiles": "auto", "axis": "Z", "angle": 360}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "axis_rejected",
+    "features": {"rv": "error"},
+    "bodyCount": 0
+  }
+ ]
+}

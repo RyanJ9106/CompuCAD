@@ -1,0 +1,24 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "refs_face_ambiguous",
+ "comment": "F2: a legacy face item {p, n} that lies exactly between the top faces of two boxes (0.5 mm gap) matches both equally well. It must fail as an ambiguous reference instead of picking one of them at random.",
+ "source": "roadmap F2 (ambiguity margin)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "a", "type": "box", "size": [10, 10, 10], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {"id": "b", "type": "box", "size": [10, 10, 10], "position": [10.5, 0, 0], "centered": false, "operation": "new"},
+  {"id": "pp", "type": "press_pull", "faces": {"items": [{"p": [10.25, 5, 10], "n": [0, 0, 1]}]}, "distance": 2}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "ambiguous",
+    "features": {"a": "ok", "b": "ok", "pp": {"status": "error", "msg~": "Face reference lost.*ambiguous"}},
+    "bodies": {"a": {"volume": 1000}, "b": {"volume": 1000}}
+  }
+ ]
+}

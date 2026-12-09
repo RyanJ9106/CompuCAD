@@ -1,0 +1,168 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_legacy_all_features",
+ "comment": "Golden snapshot (statuses, volumes, sizes) of tests/all_features.py. Update deliberately when a fix changes these values on purpose; any other change is a regression.",
+ "source": "tests/all_features.py",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"n": {"expr": "6"}},
+ "features": [
+  {
+    "id": "s1",
+    "type": "sketch",
+    "plane": "XY",
+    "points": {"a": [-20.0, -20.0], "b": [20.0, -20.0], "c": [20.0, 20.0], "d": [-20.0, 20.0]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {"id": "e1", "type": "extrude", "sketch": "s1", "distance": "20", "operation": "new"},
+  {"id": "sh", "type": "shell", "faces": {"items": [{"p": [0, 0, 20], "n": [0, 0, 1]}]}, "thickness": "2"},
+  {
+    "id": "s2",
+    "type": "sketch",
+    "plane": "XZ",
+    "points": {"a": [30, 0], "b": [36, 0], "c": [36, 10], "d": [30, 10]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {"id": "rv", "type": "revolve", "sketch": "s2", "axis": "Y", "angle": "360", "operation": "new"},
+  {"id": "cy", "type": "cylinder", "position": [33, 0, 10], "diameter": 3, "height": 5, "operation": "join"},
+  {"id": "pc", "type": "pattern_circ", "features": ["cy"], "axis": "Z", "count": "n"},
+  {"id": "bx", "type": "box", "size": [3, 3, 30], "position": [-12, -12, -5], "operation": "cut"},
+  {
+    "id": "pr",
+    "type": "pattern_rect",
+    "features": ["bx"],
+    "dir1": "X",
+    "count1": 3,
+    "spacing1": 12,
+    "dir2": "Y",
+    "count2": 3,
+    "spacing2": 12
+  },
+  {
+    "id": "s3",
+    "type": "sketch",
+    "plane": {"ref": "YZ", "offset": "50"},
+    "points": {"c": [0, 5]},
+    "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 2}],
+    "constraints": []
+  },
+  {
+    "id": "s4",
+    "type": "sketch",
+    "plane": "XZ",
+    "points": {"a": [50, 5], "b": [70, 5], "c": [70, 25], "m": [70, 5]},
+    "entities": [{"id": "l1", "type": "line", "p1": "a", "p2": "b"}],
+    "constraints": []
+  },
+  {"id": "sw", "type": "sweep", "sketch": "s3", "path": {"sketch": "s4"}, "operation": "new"},
+  {
+    "id": "s5",
+    "type": "sketch",
+    "plane": {"ref": "XY", "offset": "40"},
+    "points": {"a": [-10.0, -10.0], "b": [10.0, -10.0], "c": [10.0, 10.0], "d": [-10.0, 10.0]},
+    "entities": [
+      {"id": "l1", "type": "line", "p1": "a", "p2": "b"},
+      {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+      {"id": "l3", "type": "line", "p1": "c", "p2": "d"},
+      {"id": "l4", "type": "line", "p1": "d", "p2": "a"}
+    ],
+    "constraints": []
+  },
+  {
+    "id": "s6",
+    "type": "sketch",
+    "plane": {"ref": "XY", "offset": "60"},
+    "points": {"c": [0, 0]},
+    "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 6}],
+    "constraints": []
+  },
+  {"id": "lf", "type": "loft", "sections": [{"sketch": "s5"}, {"sketch": "s6"}], "operation": "new"},
+  {"id": "mi", "type": "mirror", "bodies": ["lf"], "plane": {"ref": "XY", "offset": "70"}, "join": false},
+  {"id": "pl", "type": "plane", "base": "XY", "offset": "100"},
+  {
+    "id": "s7",
+    "type": "sketch",
+    "plane": {"ref": "plane", "id": "pl"},
+    "points": {"c": [0, 0]},
+    "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 5}],
+    "constraints": [{"type": "radius", "e": "c1", "value": "5"}]
+  },
+  {"id": "e7", "type": "extrude", "sketch": "s7", "distance": "10", "operation": "new"},
+  {"id": "mv", "type": "move", "bodies": ["e7"], "translate": [0, 0, 5], "rotate": {"axis": "X", "angle": "0"}},
+  {"id": "th", "type": "thread", "diameter": 10, "pitch": 1.5, "length": 10, "position": [0, 0, 105], "operation": "new"},
+  {"id": "cb", "type": "combine", "target": "e7", "tools": ["th"], "operation": "join"},
+  {
+    "id": "sc",
+    "type": "script",
+    "code": "result = cq.Workplane('XY').center(80,0).polygon(P['n'], 20).extrude(8).edges('|Z').fillet(1)",
+    "operation": "new"
+  },
+  {"id": "sp", "type": "sphere", "diameter": 10, "position": [80, 0, 8], "operation": "cut"},
+  {"id": "rm", "type": "remove", "bodies": ["sw"]}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "golden",
+    "features": {
+      "s1": "ok",
+      "e1": "ok",
+      "sh": "ok",
+      "s2": "ok",
+      "rv": "ok",
+      "cy": "ok",
+      "pc": "ok",
+      "bx": "ok",
+      "pr": "ok",
+      "s3": "ok",
+      "s4": "ok",
+      "sw": "ok",
+      "s5": "ok",
+      "s6": "ok",
+      "lf": "ok",
+      "mi": "ok",
+      "pl": "ok",
+      "s7": "ok",
+      "e7": "ok",
+      "mv": "ok",
+      "th": "ok",
+      "cb": {"status": "warning", "msg~": "(?i)added no material"},
+      "sc": "ok",
+      "sp": "ok",
+      "rm": "ok"
+    },
+    "bodyCount": 6,
+    "bodies": {
+      "e1": {"volume": 8510.0, "bbox": [40.0, 40.0, 20.0], "solids": 1, "valid": true},
+      "rv": {"volume": 12652.764, "bbox": [72.0, 72.0, 15.0], "solids": 1, "valid": true},
+      "lf": {"volume": 4861.155, "bbox": [20.0, 20.0, 20.0], "solids": 1, "valid": true},
+      "mi": {"volume": 4861.155, "bbox": [20.0, 20.0, 20.0], "solids": 1, "valid": true},
+      "e7": {"volume": 785.398, "bbox": [10.0, 10.0, 10.0], "solids": 1, "valid": true},
+      "sc": {"volume": 1814.082, "bbox": [19.691, 17.321, 8.0], "solids": 1, "valid": true}
+    },
+    "sketches": {
+      "s1": {"dof": 8, "regions": 1},
+      "s2": {"dof": 8, "regions": 1},
+      "s3": {"dof": 3, "regions": 1},
+      "s4": {"dof": 8, "regions": 0},
+      "s5": {"dof": 8, "regions": 1},
+      "s6": {"dof": 3, "regions": 1},
+      "s7": {"dof": 2, "regions": 1}
+    }
+  }
+ ]
+}

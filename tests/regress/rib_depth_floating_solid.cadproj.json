@@ -1,0 +1,32 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "rib_depth_floating_solid",
+ "comment": "Audit rib B03: rib with depth=5 leaves the bracket body with solids=2 (the rib bar floats inside the body). Correct (1F): the solid count stays 1.",
+ "source": "audit-revolve-sweep-loft/B03",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 20, 4], "position": [0, 0, 0]},
+  {"id": "b2", "type": "box", "size": [4, 20, 40], "position": [-18, 0, 0], "operation": "join"},
+  {
+    "id": "rs",
+    "type": "sketch",
+    "plane": "XZ",
+    "points": {"a": [-16, 20], "b": [10, 4]},
+    "entities": [{"id": "l1", "type": "line", "p1": "a", "p2": "b"}],
+    "constraints": []
+  },
+  {"id": "rib", "type": "rib", "sketch": "rs", "thickness": 3, "depth": 5}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "one_solid",
+    "features": {"rib": "ok"},
+    "bodies": {"b1": {"solids": 1, "valid": true, "volume": 6453.92, "comment": "depth band of the 208 mm2 corner triangle: 208 - 208*((13.627-5)/13.627)^2 = 124.6 mm2 x 3"}}
+  }
+ ]
+}

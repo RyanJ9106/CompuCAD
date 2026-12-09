@@ -1,0 +1,41 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "thicken_faces",
+ "comment": "2F Thicken. c1: cylinder side +2 -> tube (new body). c2: half cylinder (split body) side +2 -> a valid tube segment (roadmap acceptance). c3: inward -2. c4: symmetric 2. b5: flat top +3 joined to its box. b6: filleted box top with tangent chain -> the fillets are thickened too (more volume than the top alone). x1: inward 12 on R10 -> error naming the max. x2: thickness 0 -> error.",
+ "source": "roadmap 2F",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"t": {"expr": "2"}},
+ "features": [
+  {"id": "c1", "type": "cylinder", "diameter": 20, "height": 20, "position": [0, 0, 0], "operation": "new"},
+  {"id": "th1", "type": "thicken", "faces": {"items": [{"p": [10, 0, 10], "n": [1, 0, 0], "t": "cylinder", "r": 10}]}, "thickness": "t"},
+  {"id": "c2", "type": "cylinder", "diameter": 20, "height": 20, "position": [100, 0, 0], "operation": "new"},
+  {"id": "sp2", "type": "split_body", "bodies": ["c2"], "plane": {"origin": [100, 0, 0], "xDir": [1, 0, 0], "normal": [0, 1, 0]}, "keep": "above"},
+  {"id": "th2", "type": "thicken", "faces": {"items": [{"p": [100, 10, 10], "n": [0, 1, 0], "t": "cylinder", "r": 10}]}, "thickness": "t"},
+  {"id": "c3", "type": "cylinder", "diameter": 20, "height": 20, "position": [200, 0, 0], "operation": "new"},
+  {"id": "th3", "type": "thicken", "faces": {"items": [{"p": [210, 0, 10], "n": [1, 0, 0], "t": "cylinder", "r": 10}]}, "thickness": "-t"},
+  {"id": "c4", "type": "cylinder", "diameter": 20, "height": 20, "position": [300, 0, 0], "operation": "new"},
+  {"id": "th4", "type": "thicken", "faces": {"items": [{"p": [310, 0, 10], "n": [1, 0, 0], "t": "cylinder", "r": 10}]}, "thickness": "t", "direction": "symmetric"},
+  {"id": "b5", "type": "box", "size": [40, 30, 20], "position": [400, 0, 0], "centered": true, "operation": "new"},
+  {"id": "th5", "type": "thicken", "faces": {"items": [{"p": [400, 0, 20], "n": [0, 0, 1]}]}, "thickness": 3, "operation": "join"},
+  {"id": "b6", "type": "box", "size": [40, 30, 20], "position": [500, 0, 0], "centered": true, "operation": "new"},
+  {"id": "f6", "type": "fillet", "radius": 4, "edges": {"selector": ">Z", "body": "b6"}},
+  {"id": "th6", "type": "thicken", "faces": {"items": [{"p": [500, 0, 20], "n": [0, 0, 1]}]}, "thickness": 2},
+  {"id": "c7", "type": "cylinder", "diameter": 20, "height": 20, "position": [600, 0, 0], "operation": "new"},
+  {"id": "x1", "type": "thicken", "faces": {"items": [{"p": [610, 0, 10], "n": [1, 0, 0], "t": "cylinder", "r": 10}]}, "thickness": -12},
+  {"id": "x2", "type": "thicken", "faces": {"items": [{"p": [610, 0, 10], "n": [1, 0, 0], "t": "cylinder", "r": 10}]}, "thickness": 0}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "thicken",
+   "features": {"*": "ok", "x1": {"status": "error", "msg~": "max"}, "x2": {"status": "error", "msg~": "not be 0"}, "th6": {"status": "warning", "msg~": "rounded"}},
+   "bodies": {"th1": {"volume": 2764.60, "solids": 1, "valid": true, "bbox": [24, 24, 20]},
+              "th2": {"volume": 1382.30, "solids": 1, "valid": true},
+              "th3": {"volume": 2261.95, "solids": 1, "valid": true},
+              "th4": {"volume": 2513.27, "solids": 1, "valid": true},
+              "b5": {"volume": 27600, "solids": 1, "valid": true, "bbox": [40, 30, 23]},
+              "c1": {"volume": 6283.19}, "th6": {"volume": 8177.62, "valid": true, "bbox": [44, 34, 22]}}}
+ ]
+}

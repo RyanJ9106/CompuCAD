@@ -1,0 +1,19 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_fillet_too_large",
+ "comment": "Baseline (working behaviour, must PASS): radius 12 on a 10 mm high box fails loudly (t1b); the body stays the plain box.",
+ "source": "audit-fillet-chamfer/t1b_toolarge",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "fl1", "type": "fillet", "edges": {"items": [{"m": [0, -15, 10], "t": "line"}]}, "radius": "12"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"b1": "ok", "fl1": "error"}, "bodies": {"b1": {"volume": 12000, "valid": true}}}
+ ]
+}

@@ -1,0 +1,33 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "fillet_rule_two_pass",
+ "comment": "2D: OCCT cannot blend the L-bracket base's top face edges in one maker (the concave inside corner ends where the convex front / back edges end). Before 2D the failure diagnosis called StripeStatus on the contour index OCCT reported past NbContours and crashed the whole process (access violation). Now a plain fillet of that face (fl1) and a Rule fillet (Rounds + fillets) of the same face (fl2) fillet the concave edge first and the convex edges on that result (warning, one valid solid); Rounds only of the face rounds just the 3 convex edges (9728.732). Two-pass volume 9724.473 = that + the concave fillet (+6.438) - the round that follows the tangent chain up the wall's front and back edges (2 x 25 x (1-pi/4) = 10.73).",
+ "source": "2D (rule fillet; crash found by tests/fillet_browser.py)",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, 5], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "w1", "type": "box", "size": [5, 30, 30], "position": [-17.5, 0, 0], "centered": true, "operation": "join", "targets": ["b1"]},
+  {"id": "b2", "type": "box", "size": [40, 30, 5], "position": [0, 100, 0], "centered": true, "operation": "new"},
+  {"id": "w2", "type": "box", "size": [5, 30, 30], "position": [-17.5, 100, 0], "centered": true, "operation": "join", "targets": ["b2"]},
+  {"id": "b3", "type": "box", "size": [40, 30, 5], "position": [0, 200, 0], "centered": true, "operation": "new"},
+  {"id": "w3", "type": "box", "size": [5, 30, 30], "position": [-17.5, 200, 0], "centered": true, "operation": "join", "targets": ["b3"]},
+  {"id": "fl1", "type": "fillet", "edges": {"items": [], "faces": [{"p": [2.5, 0, 5], "n": [0, 0, 1], "q": [5, 0, 5]}]}, "radius": "1"},
+  {"id": "fl2", "type": "fillet", "filletType": "rule", "rule": "all", "faces": {"items": [{"p": [2.5, 100, 5], "n": [0, 0, 1], "q": [5, 100, 5]}]}, "edgeFilter": "both", "radius": "1"},
+  {"id": "fl3", "type": "fillet", "filletType": "rule", "rule": "all", "faces": {"items": [{"p": [2.5, 200, 5], "n": [0, 0, 1], "q": [5, 200, 5]}]}, "edgeFilter": "rounds", "radius": "1"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "no_crash_two_pass",
+   "features": {"b1": "ok", "w1": "ok", "b2": "ok", "w2": "ok", "b3": "ok", "w3": "ok",
+                "fl1": {"status": "warning", "msg~": "(?i)concave.*filleted first"},
+                "fl2": {"status": "warning", "msg~": "(?i)concave.*filleted first"},
+                "fl3": "ok"},
+   "bodies": {"b1": {"volume": 9724.473, "solids": 1, "valid": true},
+              "b2": {"volume": 9724.473, "solids": 1, "valid": true},
+              "b3": {"volume": 9728.732, "solids": 1, "valid": true}}}
+ ]
+}

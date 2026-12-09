@@ -1,0 +1,32 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "rib_short_line_not_extended",
+ "comment": "Audit rib B02: a short rib line that does not reach the wall makes a trapezoid attached only to the base. Correct (1F): open ends extend to the body -> triangle (-16,4),(-16,17.6),(6.67,4) x 3 thick = 462.4 mm3 on top of the 6080 mm3 bracket.",
+ "source": "audit-revolve-sweep-loft/B02",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 20, 4], "position": [0, 0, 0]},
+  {"id": "b2", "type": "box", "size": [4, 20, 40], "position": [-18, 0, 0], "operation": "join"},
+  {
+    "id": "rs",
+    "type": "sketch",
+    "plane": "XZ",
+    "points": {"a": [-10, 14], "b": [0, 8]},
+    "entities": [{"id": "l1", "type": "line", "p1": "a", "p2": "b"}],
+    "constraints": []
+  },
+  {"id": "rib", "type": "rib", "sketch": "rs", "thickness": 3}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+    "name": "reaches_wall",
+    "features": {"rib": "ok"},
+    "bodies": {"b1": {"solids": 1, "valid": true, "volume": 6542.4, "tol": 0.005}}
+  }
+ ]
+}

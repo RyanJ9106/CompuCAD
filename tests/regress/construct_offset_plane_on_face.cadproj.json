@@ -1,0 +1,42 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "construct_offset_plane_on_face",
+ "comment": "2H acceptance: an offset plane from a body face is drawn on that face (display rectangle centred on the face, sized to it, moved by the offset), follows the face when the body moves (parameter), and a plane offset from a construction plane inherits its rectangle. Origin-plane offsets cover the model.: Offset Plane, Resize = Default fits the selected geometry.",
+ "source": "2H",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"x0": {"expr": "50"}, "h": {"expr": "10"}},
+ "features": [
+  {"id": "b1", "type": "box", "size": [40, 30, "h"], "position": ["x0", 20, 0], "operation": "new"},
+  {"id": "pl1", "type": "plane", "mode": "offset", "base": {"ref": "face", "point": [50, 20, 10], "normal": [0, 0, 1], "q": [55, 25, 10], "body": "b1"}, "offset": "5"},
+  {"id": "pl2", "type": "plane", "mode": "offset", "base": {"ref": "plane", "id": "pl1"}, "offset": "-3"},
+  {"id": "pl3", "type": "plane", "mode": "offset", "base": {"ref": "face", "point": [70, 20, 5], "normal": [1, 0, 0], "body": "b1"}, "offset": "2"},
+  {"id": "pl4", "type": "plane", "mode": "offset", "base": "XY", "offset": "-4"},
+  {"id": "sk1", "type": "sketch", "plane": {"ref": "plane", "id": "pl1"}, "points": {"c": [0, 0]},
+   "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 3}], "constraints": []},
+  {"id": "e1", "type": "extrude", "sketch": "sk1", "profiles": "auto", "distance": "2", "operation": "new"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"name": "on_face",
+   "features": {"*": "ok"},
+   "construction": {
+     "pl1": {"normal": [0, 0, 1], "contains": [[0, 0, 15]], "center": [50, 20, 15], "size": [46.4, 36.4]},
+     "pl2": {"normal": [0, 0, 1], "contains": [[0, 0, 12]], "center": [50, 20, 12], "size": [46.4, 36.4]},
+     "pl3": {"normal": [1, 0, 0], "contains": [[72, 0, 0]], "center": [72, 20, 5]},
+     "pl4": {"normal": [0, 0, 1], "contains": [[0, 0, -4]]}
+   },
+   "bodies": {"e1": {"volume": 56.549, "min": [null, null, 15], "max": [null, null, 17]}}},
+  {"name": "follows_the_body",
+   "comment": "small parameter change (face references re-bind within the F2 tolerance)",
+   "params": {"x0": "51", "h": "10.5"},
+   "features": {"*": "ok"},
+   "construction": {
+     "pl1": {"contains": [[0, 0, 15.5]], "center": [51, 20, 15.5], "size": [46.4, 36.4]},
+     "pl2": {"contains": [[0, 0, 12.5]], "center": [51, 20, 12.5], "size": [46.4, 36.4]},
+     "pl3": {"contains": [[73, 0, 0]], "center": [73, 20, 5.25]}
+   }}
+ ]
+}

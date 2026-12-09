@@ -1,0 +1,18 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "base_unknown_feature_type",
+ "comment": "Baseline (working behaviour, must PASS): an unknown feature type errors cleanly and leaves the model untouched.",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {"id": "b", "type": "box", "size": [10, 10, 10], "position": [0, 0, 0], "centered": false, "operation": "new"},
+  {"id": "x", "type": "no_such_feature"}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {"features": {"b": "ok", "x": {"status": "error", "msg~": "Unknown feature type"}}, "bodyCount": 1}
+ ]
+}

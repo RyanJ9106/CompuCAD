@@ -1,0 +1,142 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "extrude_flip_explicit_vs_auto",
+ "comment": "1A: flip absent/null = auto direction: a Cut drawn on the top face whose normal points out of the material is turned into the block (ex3 removes the hole). An explicit flip:false keeps the user's direction, so ex2 removes nothing and warns.",
+ "source": "stage1/1A",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "sk1",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "a": [
+     0,
+     0
+    ],
+    "b": [
+     40,
+     0
+    ],
+    "c": [
+     40,
+     30
+    ],
+    "d": [
+     0,
+     30
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "b",
+     "p2": "c"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "a"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "ex1",
+   "type": "extrude",
+   "sketch": "sk1",
+   "profiles": "auto",
+   "distance": 10,
+   "operation": "new"
+  },
+  {
+   "id": "sk2",
+   "type": "sketch",
+   "plane": {
+    "ref": "face",
+    "point": [
+     20,
+     15,
+     10
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "points": {
+    "cc": [
+     20,
+     15
+    ]
+   },
+   "entities": [
+    {
+     "id": "c",
+     "type": "circle",
+     "c": "cc",
+     "r": 4
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "ex2",
+   "type": "extrude",
+   "sketch": "sk2",
+   "distance": 5,
+   "flip": false,
+   "operation": "cut"
+  },
+  {
+   "id": "ex3",
+   "type": "extrude",
+   "sketch": "sk2",
+   "distance": 5,
+   "operation": "cut"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "explicit_and_auto",
+   "features": {
+    "sk1": "ok",
+    "ex1": "ok",
+    "sk2": "ok",
+    "ex2": {
+     "status": "warning",
+     "msg~": "(?i)removed no material"
+    },
+    "ex3": "ok"
+   },
+   "bodyCount": 1,
+   "bodies": {
+    "ex1": {
+     "volume": 11748.672587712817,
+     "solids": 1,
+     "valid": true
+    }
+   }
+  }
+ ]
+}

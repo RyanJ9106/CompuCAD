@@ -1,0 +1,144 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "extrude_thin_curves",
+ "comment": "2A Thin Extrude on picked curves: a single line (Side 1 = left of +X = +Y); branching curves error; zero wall thickness errors.",
+ "source": "2A",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "sk",
+   "type": "sketch",
+   "plane": "XY",
+   "points": {
+    "a": [
+     0,
+     0
+    ],
+    "b": [
+     40,
+     0
+    ],
+    "c": [
+     0,
+     20
+    ],
+    "d": [
+     20,
+     20
+    ],
+    "e": [
+     10,
+     30
+    ],
+    "f": [
+     30,
+     20
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "a",
+     "p2": "b"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "c",
+     "p2": "d"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "d",
+     "p2": "e"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "d",
+     "p2": "f"
+    }
+   ],
+   "constraints": []
+  },
+  {
+   "id": "line",
+   "type": "extrude",
+   "sketch": "sk",
+   "thin": true,
+   "entities": [
+    "l1"
+   ],
+   "thickness": "3",
+   "distance": "5",
+   "operation": "new"
+  },
+  {
+   "id": "branch",
+   "type": "extrude",
+   "sketch": "sk",
+   "thin": true,
+   "thickness": "1",
+   "distance": "5",
+   "curves": {
+    "sketch": "sk",
+    "entities": [
+     "l2",
+     "l3",
+     "l4"
+    ]
+   },
+   "operation": "new"
+  },
+  {
+   "id": "zero",
+   "type": "extrude",
+   "sketch": "sk",
+   "thin": true,
+   "entities": [
+    "l1"
+   ],
+   "thickness": "0",
+   "distance": "5",
+   "operation": "new"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "curves",
+   "features": {
+    "*": "ok",
+    "branch": {
+     "status": "error",
+     "msg~": "(?i)branch"
+    },
+    "zero": {
+     "status": "error",
+     "msg~": "(?i)positive"
+    }
+   },
+   "bodies": {
+    "line": {
+     "volume": 600,
+     "min": [
+      0,
+      0,
+      0
+     ],
+     "max": [
+      40,
+      3,
+      5
+     ]
+    }
+   }
+  }
+ ]
+}

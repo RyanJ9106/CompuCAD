@@ -1,0 +1,105 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "naming_far_press_pull",
+ "comment": "Stage 3: press pull of the top face (tag b1/top, clicked point recorded at z=10) still pulls the top after it moved to z=80.",
+ "source": "stage3/3.0",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "H": {
+   "expr": "10"
+  }
+ },
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    60,
+    40,
+    "H"
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "pp",
+   "type": "press_pull",
+   "faces": {
+    "items": [
+     {
+      "tag": "b1/top",
+      "p": [
+       -0.0,
+       0.0,
+       10.0
+      ],
+      "n": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "t": "plane",
+      "a": 2400.0,
+      "body": "b1",
+      "q": [
+       20.0,
+       10.0,
+       10.0
+      ]
+     }
+    ]
+   },
+   "distance": 4
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "recorded_H10",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 33600,
+     "solids": 1,
+     "valid": true,
+     "bbox": [
+      60,
+      40,
+      14
+     ]
+    }
+   }
+  },
+  {
+   "name": "H80",
+   "params": {
+    "H": 80
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 201600,
+     "solids": 1,
+     "valid": true,
+     "bbox": [
+      60,
+      40,
+      84
+     ]
+    }
+   }
+  }
+ ]
+}

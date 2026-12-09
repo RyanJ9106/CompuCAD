@@ -1,0 +1,101 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "naming_far_draft",
+ "comment": "Stage 3: a 5 deg draft of the right face (tag b1/right) follows the face from x=30 to x=100.",
+ "source": "stage3/3.0",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "W": {
+   "expr": "60"
+  }
+ },
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    "W",
+    40,
+    20
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "dr",
+   "type": "draft",
+   "faces": {
+    "items": [
+     {
+      "tag": "b1/right",
+      "p": [
+       30.0,
+       0.0,
+       10.0
+      ],
+      "n": [
+       1.0,
+       0.0,
+       -0.0
+      ],
+      "t": "plane",
+      "a": 800.0,
+      "body": "b1",
+      "q": [
+       30.0,
+       5.0,
+       12.0
+      ]
+     }
+    ]
+   },
+   "plane": "XY",
+   "angle": 5
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "recorded_W60",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 47300.091,
+     "solids": 1,
+     "valid": true
+    }
+   }
+  },
+  {
+   "name": "W200",
+   "params": {
+    "W": 200
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 159300.091,
+     "solids": 1,
+     "valid": true,
+     "bbox": [
+      200,
+      40,
+      20
+     ]
+    }
+   }
+  }
+ ]
+}

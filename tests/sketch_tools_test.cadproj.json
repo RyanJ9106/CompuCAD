@@ -1,0 +1,60 @@
+{
+  "format": "cadproj", "version": 1, "name": "Sketch tools test", "units": "mm", "material": "PLA",
+  "parameters": {
+    "off": {"expr": "3", "comment": "offset distance"},
+    "minor": {"expr": "8", "comment": "ellipse minor radius"}
+  },
+  "features": [
+    {"id": "sk1", "type": "sketch", "name": "Spline + ellipse", "plane": "XY",
+     "points": {
+       "s1": [0, 0], "s2": [30, -5], "s3": [45, 15], "s4": [25, 35], "s5": [5, 25],
+       "ec": [80, 15], "em": [100, 15]
+     },
+     "entities": [
+       {"id": "sp1", "type": "spline", "pts": ["s1", "s2", "s3", "s4", "s5"], "closed": true},
+       {"id": "el1", "type": "ellipse", "c": "ec", "p1": "em", "r2": 7}
+     ],
+     "constraints": [
+       {"type": "coincident", "a": "s1", "b": "O"},
+       {"type": "fix", "p": "s2"}, {"type": "fix", "p": "s3"}, {"type": "fix", "p": "s4"}, {"type": "fix", "p": "s5"},
+       {"type": "hdistance", "a": "O", "b": "ec", "value": "80"},
+       {"type": "vdistance", "a": "O", "b": "ec", "value": "15"},
+       {"type": "horizontal", "a": "ec", "b": "em"},
+       {"type": "distance", "a": "ec", "b": "em", "value": "20"},
+       {"type": "radius", "e": "el1", "value": "minor"}
+     ],
+     "profiles": "auto"},
+    {"id": "ex1", "type": "extrude", "sketch": "sk1", "profiles": "auto", "operation": "new", "extent": "distance", "distance": 10},
+    {"id": "sk2", "type": "sketch", "name": "Offset rect + circle + open spline", "plane": {"ref": "XY", "offset": "10"},
+     "points": {
+       "a": [60, -30], "b": [100, -30], "c": [100, -10], "d": [60, -10],
+       "a2": [57, -33], "b2": [103, -33], "c2": [103, -7], "d2": [57, -7],
+       "cc": [80, 15], "q1": [5, 5], "q2": [20, 0], "q3": [35, 5]
+     },
+     "entities": [
+       {"id": "l1", "type": "line", "p1": "a", "p2": "b"}, {"id": "l2", "type": "line", "p1": "b", "p2": "c"},
+       {"id": "l3", "type": "line", "p1": "c", "p2": "d"}, {"id": "l4", "type": "line", "p1": "d", "p2": "a"},
+       {"id": "m1", "type": "line", "p1": "a2", "p2": "b2"}, {"id": "m2", "type": "line", "p1": "b2", "p2": "c2"},
+       {"id": "m3", "type": "line", "p1": "c2", "p2": "d2"}, {"id": "m4", "type": "line", "p1": "d2", "p2": "a2"},
+       {"id": "ci1", "type": "circle", "c": "cc", "r": 4},
+       {"id": "ci2", "type": "circle", "c": "cc", "r": 6.5},
+       {"id": "sp2", "type": "spline", "pts": ["q1", "q2", "q3"], "construction": true}
+     ],
+     "constraints": [
+       {"type": "hdistance", "a": "O", "b": "a", "value": "60"}, {"type": "vdistance", "a": "O", "b": "a", "value": "-30"},
+       {"type": "horizontal", "e": "l1"}, {"type": "horizontal", "e": "l3"}, {"type": "vertical", "e": "l2"}, {"type": "vertical", "e": "l4"},
+       {"type": "length", "e": "l1", "value": "40"}, {"type": "length", "e": "l2", "value": "20"},
+       {"type": "parallel", "e1": "l1", "e2": "m1"}, {"type": "distance", "e1": "l1", "e2": "m1", "value": "off"},
+       {"type": "parallel", "e1": "l2", "e2": "m2"}, {"type": "distance", "e1": "l2", "e2": "m2", "value": "off"},
+       {"type": "parallel", "e1": "l3", "e2": "m3"}, {"type": "distance", "e1": "l3", "e2": "m3", "value": "off"},
+       {"type": "parallel", "e1": "l4", "e2": "m4"}, {"type": "distance", "e1": "l4", "e2": "m4", "value": "off"},
+       {"type": "hdistance", "a": "O", "b": "cc", "value": "80"}, {"type": "vdistance", "a": "O", "b": "cc", "value": "-20"},
+       {"type": "radius", "e": "ci1", "value": "4"}, {"type": "distance", "e1": "ci1", "e2": "ci2", "value": "off - 0.5"},
+       {"type": "fix", "p": "q1"}, {"type": "fix", "p": "q2"}, {"type": "fix", "p": "q3"}
+     ],
+     "profiles": "auto"},
+    {"id": "ex2", "type": "extrude", "sketch": "sk2", "profiles": "auto", "operation": "new", "extent": "distance", "distance": 4}
+  ],
+  "bodies": {"ex1": {"name": "Spline+Ellipse", "color": "#5aa9f0"}, "ex2": {"name": "Offset frame", "color": "#c49a6c"}},
+  "rollback": null
+}
