@@ -1,0 +1,405 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "motion_link_loop",
+ "units": "mm",
+ "material": "PLA",
+ "comment": "Stage 5B: motion links that come back to where they started (j1 -> j2 -> j3 -> j1) are errors naming the link; the joints still solve with their stored values. A link to a missing joint is an error too.",
+ "source": "stage5/5B",
+ "parameters": {
+  "A": {
+   "expr": "30"
+  }
+ },
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    90,
+    30,
+    5
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": false,
+   "operation": "new",
+   "component": "c1"
+  },
+  {
+   "id": "b2",
+   "type": "box",
+   "size": [
+    20,
+    4,
+    3
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": false,
+   "operation": "new",
+   "component": "c2"
+  },
+  {
+   "id": "b3",
+   "type": "box",
+   "size": [
+    20,
+    4,
+    3
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": false,
+   "operation": "new",
+   "component": "c3"
+  },
+  {
+   "id": "b4",
+   "type": "box",
+   "size": [
+    20,
+    4,
+    3
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": false,
+   "operation": "new",
+   "component": "c4"
+  }
+ ],
+ "components": {
+  "c1": {
+   "name": "Base",
+   "bodies": [
+    "b1"
+   ],
+   "grounded": true
+  },
+  "c2": {
+   "name": "Arm1",
+   "bodies": [
+    "b2"
+   ],
+   "position": {
+    "t": [
+     0,
+     0,
+     100
+    ],
+    "r": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "c3": {
+   "name": "Arm2",
+   "bodies": [
+    "b3"
+   ],
+   "position": {
+    "t": [
+     0,
+     0,
+     200
+    ],
+    "r": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "c4": {
+   "name": "Arm3",
+   "bodies": [
+    "b4"
+   ],
+   "position": {
+    "t": [
+     0,
+     0,
+     300
+    ],
+    "r": [
+     0,
+     0,
+     0
+    ]
+   }
+  }
+ },
+ "joints": [
+  {
+   "id": "j1",
+   "name": "Pivot1",
+   "type": "revolute",
+   "a": {
+    "component": "c2",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      0,
+      0
+     ],
+     "z": [
+      0,
+      0,
+      1
+     ]
+    }
+   },
+   "b": {
+    "component": "c1",
+    "origin": {
+     "kind": "point",
+     "p": [
+      15,
+      15,
+      5
+     ],
+     "z": [
+      0,
+      0,
+      1
+     ]
+    }
+   },
+   "flip": false,
+   "angle": "0",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "value": {
+    "rot": "A"
+   },
+   "limits": {
+    "rot": {
+     "min": "-90",
+     "max": "200",
+     "rest": "0"
+    }
+   }
+  },
+  {
+   "id": "j2",
+   "name": "Pivot2",
+   "type": "revolute",
+   "a": {
+    "component": "c3",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      0,
+      0
+     ],
+     "z": [
+      0,
+      0,
+      1
+     ]
+    }
+   },
+   "b": {
+    "component": "c1",
+    "origin": {
+     "kind": "point",
+     "p": [
+      45,
+      15,
+      5
+     ],
+     "z": [
+      0,
+      0,
+      1
+     ]
+    }
+   },
+   "flip": false,
+   "angle": "0",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "value": {
+    "rot": "0"
+   },
+   "limits": {
+    "rot": {
+     "min": "-90",
+     "max": "200",
+     "rest": "0"
+    }
+   }
+  },
+  {
+   "id": "j3",
+   "name": "Pivot3",
+   "type": "revolute",
+   "a": {
+    "component": "c4",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      0,
+      0
+     ],
+     "z": [
+      0,
+      0,
+      1
+     ]
+    }
+   },
+   "b": {
+    "component": "c1",
+    "origin": {
+     "kind": "point",
+     "p": [
+      75,
+      15,
+      5
+     ],
+     "z": [
+      0,
+      0,
+      1
+     ]
+    }
+   },
+   "flip": false,
+   "angle": "0",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "value": {
+    "rot": "0"
+   },
+   "limits": {
+    "rot": {
+     "min": "-90",
+     "max": "200",
+     "rest": "0"
+    }
+   }
+  }
+ ],
+ "motionLinks": [
+  {
+   "id": "ml1",
+   "name": "Ratio 2",
+   "a": {
+    "joint": "j1",
+    "key": "rot"
+   },
+   "b": {
+    "joint": "j2",
+    "key": "rot"
+   },
+   "ratio": "2",
+   "offset": "0"
+  },
+  {
+   "id": "ml2",
+   "name": "Chain",
+   "a": {
+    "joint": "j2",
+    "key": "rot"
+   },
+   "b": {
+    "joint": "j3",
+    "key": "rot"
+   },
+   "ratio": "-0.5"
+  },
+  {
+   "id": "ml3",
+   "name": "Back",
+   "a": {
+    "joint": "j3",
+    "key": "rot"
+   },
+   "b": {
+    "joint": "j1",
+    "key": "rot"
+   },
+   "ratio": "1"
+  },
+  {
+   "id": "ml4",
+   "name": "Missing",
+   "a": {
+    "joint": "jx",
+    "key": "rot"
+   },
+   "b": {
+    "joint": "j1",
+    "key": "rot"
+   },
+   "ratio": "1"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "loop",
+   "features": {
+    "*": "ok"
+   },
+   "joints": {
+    "ml1": {
+     "status": "error",
+     "msg~": "loop"
+    },
+    "ml2": {
+     "status": "error",
+     "msg~": "loop"
+    },
+    "ml3": {
+     "status": "error",
+     "msg~": "loop"
+    },
+    "ml4": {
+     "status": "error",
+     "msg~": "does not exist"
+    },
+    "j1": {
+     "status": "ok",
+     "values": {
+      "rot": 30
+     }
+    },
+    "j2": {
+     "values": {
+      "rot": 0
+     }
+    }
+   }
+  }
+ ]
+}

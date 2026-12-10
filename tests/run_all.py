@@ -48,6 +48,7 @@ STEPS = [
     ("tests/solver_test.py", [PY, "tests/solver_test.py"], None),  # 4C: clustered solver vs the pre-4C one, drag, conflict checks
     ("tests/assembly_core_test.py", [PY, "tests/assembly_core_test.py"], None),  # 5.0: components payload, placed export / interference
     ("tests/joints_test.py", [PY, "tests/joints_test.py"], None),  # 5A: joints payload, motion data, no rebuild on joint edits
+    ("tests/motion_test.py", [PY, "tests/motion_test.py"], None),  # 5B: joint limits, motion links, collision stop, interference
     ("tests/linked_test.py", [PY, "tests/linked_test.py"], None),  # 5C: linked components, instances, BOM
     ("tests/export_assembly_test.py", [PY, "tests/export_assembly_test.py"], None),  # 5D: STEP assembly, per-component export, print grouping
 ]

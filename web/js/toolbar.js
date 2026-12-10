@@ -41,6 +41,8 @@ export const COMMANDS = [
   // ASSEMBLE (5A, web/js/joints.js): joints / rigid groups are assembly items; Joint Origin is a timeline feature
   { name: 'joint', group: 'ASSEMBLE', title: 'Joint (J): position a component on another and leave its motion free', label: 'Joint' },
   { name: 'joint_asbuilt', group: 'ASSEMBLE', title: 'As-built Joint: add motion between components where they are now', label: 'As-built Joint' },
+  { name: 'drive_joints', group: 'ASSEMBLE', title: 'Drive Joints: move joints with sliders or animate them, optionally stopping at the first contact', label: 'Drive Joints' },
+  { name: 'motion_link', group: 'ASSEMBLE', title: 'Motion Link: one joint motion follows another by a ratio', label: 'Motion Link', more: true },
   { name: 'rigid_group', group: 'ASSEMBLE', title: 'Rigid Group: lock components together', label: 'Rigid Group', more: true },
   { name: 'joint_origin', group: 'ASSEMBLE', title: 'Joint Origin: a named frame on a component for joints', label: 'Joint Origin', more: true },
   { name: 'pattern_rect', group: 'PATTERN', title: 'Rectangular Pattern', label: 'Rectangular Pattern' },

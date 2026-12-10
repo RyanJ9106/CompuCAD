@@ -211,6 +211,21 @@ textarea.code { font-family: var(--mono); font-size: 12px; min-height: 220px; re
 #comp-move-bar { position: fixed; top: 118px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; z-index: 40;
   background: rgba(24, 29, 36, .94); border: 1px solid var(--line); border-radius: 8px; padding: 5px 5px 5px 14px; box-shadow: var(--shadow); }
 #comp-move-bar .btn { height: 28px; padding: 0 12px; }
+/* Stage 5B drive joints panel (assembly/motion.js) */
+#drive-panel { position: fixed; top: 118px; right: 16px; width: 330px; max-height: calc(100vh - 160px); overflow: auto; z-index: 40;
+  background: rgba(24, 29, 36, .96); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; box-shadow: var(--shadow); font-size: 12px; }
+#drive-panel .dp-head { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+#drive-panel .dp-head b { flex: 1; font-size: 13px; }
+#drive-panel .dj { border-top: 1px solid var(--line); padding: 5px 0; }
+#drive-panel .dj-h { display: flex; justify-content: space-between; margin-bottom: 3px; }
+#drive-panel .djr { display: flex; gap: 6px; align-items: center; margin: 2px 0; }
+#drive-panel .djr .lab { min-width: 54px; }
+#drive-panel .djr input[type=range] { flex: 1; min-width: 0; }
+#drive-panel .djr input[type=text] { width: 58px; }
+#drive-panel .dp-foot { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; border-top: 1px solid var(--line); padding-top: 6px; }
+#drive-panel .dp-note { margin-top: 6px; min-height: 16px; }
+#drive-panel .btn.mini { height: 22px; padding: 0 8px; }
+table.interf tr.sel td { background: rgba(229, 83, 75, .25); }
 .tnode.tcomp.active .name { color: var(--accent, #3d9df3); }
 /* Stage 5A joints (joints.js): dialog values + play, browser rows */
 .jmotion { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }

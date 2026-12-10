@@ -11,7 +11,7 @@ Needs a running CompuCAD server (FORGE_URL) and Edge (helpers from tests/manip_b
      the joint is listed in the Joints folder, its glyph is drawn.
   3. Edit the joint (double-click the row): the origin triads and the rotation handle show; set 45; Play motion runs
      and restores; OK writes 45.
-  4. Move on the Lid's component is refused (positioned by a joint); Suppress from the row menu puts the Lid back
+  4. Move on the Lid's component only moves it along the joint (5B, see motion_browser.py); Suppress from the row menu puts the Lid back
      at its captured position, Unsuppress brings the joint back.
   5. As-built Joint: click the Block (component 1), then the Box's right face centre: the Block keeps its place
      (identity placement), the joint is stored asBuilt with B's origin on the Box's right face.
@@ -239,7 +239,8 @@ async def run(b, out):
     # ---- 4. no free move of a jointed component; suppress / unsuppress
     await right_click(b, *await el_xy(b, "document.querySelector('#browser-tree .tcomp[data-comp=c2]')"))
     await menu(b, "Move")
-    check("Move on the jointed Lid is refused (no triad)", not await b.js("!!app.compMove") and not await b.js("app.viewer.getHandles().length"))
+    check("Move on the jointed Lid starts a move constrained to the joint (5B): triad shown", await b.js("!!(app.compMove && app.compMove.jplan)") and await b.js("app.viewer.getHandles().length") > 0)
+    await b.js("app.endComponentMove(true); 1")
     await right_click(b, *await el_xy(b, "document.querySelector('#browser-tree .tjoint')"))
     await menu(b, "Suppress")
     await settle(b, 1.5)

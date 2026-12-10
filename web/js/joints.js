@@ -18,6 +18,8 @@ import { FeatureDialog } from './dialogs/core.js';
 import { matrixPosition } from './components.js';
 import { faceItem, edgeItem, toComponentFrame } from './selection.js';
 
+const okRep = (r) => !!r && (r.status === 'ok' || r.status === 'warning');   // a limit clamp is a warning, the joint still works
+
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const r6 = (v) => +(+v).toFixed(6);
 const DEG = Math.PI / 180;
@@ -87,17 +89,19 @@ export const JointsPart = {
   // is component cid positioned by a joint / rigid group (it cannot be dragged freely in 5A)
   jointDriven(cid) {
     const p = this.payload || {};
-    if ((p.joints || []).some((r) => r.status === 'ok' && (r.moves || []).includes(cid))) return true;
-    return (p.rigidGroups || []).some((g) => g.status === 'ok' && (g.components || []).includes(cid) && (p.joints || []).some((r) => r.status === 'ok' && (r.moves || []).some((m) => g.components.includes(m))));
+    if ((p.joints || []).some((r) => okRep(r) && (r.moves || []).includes(cid))) return true;
+    return (p.rigidGroups || []).some((g) => g.status === 'ok' && (g.components || []).includes(cid) && (p.joints || []).some((r) => okRep(r) && (r.moves || []).some((m) => g.components.includes(m))));
   },
 
-  isAssembleTool(name) { return ['joint', 'joint_asbuilt', 'rigid_group'].includes(name); },
+  isAssembleTool(name) { return ['joint', 'joint_asbuilt', 'rigid_group', 'drive_joints', 'motion_link'].includes(name); },
 
   runAssembleTool(name) {
     if (!this.hasComponents()) { this.toast('Joints connect components: make components first (right-click the Components folder)', 'err'); return; }
     if (name === 'joint') this.openAssemblyDialog('joint');
     else if (name === 'joint_asbuilt') this.openAssemblyDialog('joint_asbuilt');
     else if (name === 'rigid_group') this.openAssemblyDialog('rigid_group');
+    else if (name === 'drive_joints') this.openDriveJoints();   // 5B (assembly/motion.js)
+    else if (name === 'motion_link') this.openMotionLink();
   },
 
   _newItemId(list, prefix) { const used = new Set(list.map((x) => x && x.id)); let n = 1; while (used.has(prefix + n)) n++; return prefix + n; },
@@ -119,7 +123,10 @@ export const JointsPart = {
     const wel = document.querySelector('#welcome'); if (wel) wel.remove();
     this.pushUndo();
     let it = item;
-    if (type === 'rigid_group') {
+    if (type === 'motion_link') {
+      const list = this._links();
+      if (!it) { it = { id: this._newItemId(list, 'ml'), name: this._newItemName(list, 'MotionLink'), a: { joint: null, key: null }, b: { joint: null, key: null }, ratio: '1', offset: '0' }; list.push(it); }
+    } else if (type === 'rigid_group') {
       const list = this._groups();
       if (!it) { it = { id: this._newItemId(list, 'rg'), name: this._newItemName(list, 'RigidGroup'), components: [] }; list.push(it); }
     } else {
@@ -147,6 +154,10 @@ export const JointsPart = {
     if (d.type === 'rigid_group') {
       if ((f.components || []).length < 2) return { status: 'ok', info: 'Click two or more components to lock together', block: true };
       return this.groupReport(f.id);
+    }
+    if (d.type === 'motion_link') {
+      if (!f.a || !f.a.joint || !f.a.key || !f.b || !f.b.joint || !f.b.key) return { status: 'ok', info: 'Pick the driving motion (A) and the driven motion (B)', block: true };
+      return ((this.payload && this.payload.motionLinks) || []).find((r) => r.id === f.id) || { status: 'ok' };
     }
     const asb = d.type === 'joint_asbuilt';
     if (!f.a || f.a.component == null || (!asb && !f.a.origin)) return { status: 'ok', info: asb ? 'Click component 1 (the one that moves)' : 'Pick the joint origin on component 1 (the one that moves)', block: true };
@@ -306,18 +317,12 @@ export const JointsPart = {
     this._jointAnimF = requestAnimationFrame(step);
   },
 
-  // placements of the components a joint moves at values q (client side, no backend): {cid: Matrix4}
+  // placements of the components the joints move when joint j is at values q (client side, no backend; limits and
+  // motion links applied, assembly/motion.js): {cid: Matrix4}, null when the joint is not solved
   jointPlacementsAt(j, q) {
     const r = this.jointReport(j.id);
-    if (!r || r.status !== 'ok' || !r.pre || !r.child) return null;
-    let M = jointMotion(j, q);
-    if (r.inv) M = M.clone().invert();
-    const child = M4(r.pre).multiply(M).multiply(M4(r.post));
-    const old = this.compMatrix(r.child) || new THREE.Matrix4();
-    const delta = child.clone().multiply(old.clone().invert());
-    const out = {};
-    for (const c of r.moves || [r.child]) out[c] = c === r.child ? child : delta.clone().multiply(this.compMatrix(c) || new THREE.Matrix4());
-    return out;
+    if (!okRep(r) || !r.pre || !r.child) return null;
+    return this.jointSolveClient({ [j.id]: q }, { clamp: true });
   },
 
   jointValues(j) {
@@ -366,6 +371,8 @@ export const JointsPart = {
   // the dialog manipulator dragged a DOF value: the components follow at once (no backend)
   jointLiveValue(j, key, v) {
     j.value = j.value || {};
+    const L = this.jointLimit(j.id, key);   // limits (assembly/motion.js): the handle stops at them
+    if (L) { if (L.min != null && v < L.min) v = L.min; if (L.max != null && v > L.max) v = L.max; }
     j.value[key] = String(+(+v).toFixed(3));
     const pl = this.jointPlacementsAt(j, this.jointValues(j));
     if (pl) { this._livePlace = pl; this._redrawPlaced(); }
@@ -389,7 +396,7 @@ export const JointsPart = {
     const p = this.payload || {};
     const comps = this.project.components || {};
     const cname = (c) => (c === '' ? 'Root' : (comps[c] && comps[c].name) || c || '?');
-    const badge = (r) => (r && r.status === 'error' ? `<span class="tbadge err" title="${esc(r.message || 'Error')}">!</span>` : '');
+    const badge = (r) => (r && r.status === 'error' ? `<span class="tbadge err" title="${esc(r.message || 'Error')}">!</span>` : r && r.status === 'warning' ? `<span class="tbadge warn" title="${esc(r.message || 'Warning')}">!</span>` : '');
     for (const j of this.project.joints || []) {
       const r = (p.joints || []).find((x) => x.id === j.id);
       const label = `${JOINT_TYPE_LABEL[j.type] || j.type}${j.asBuilt ? ', as-built' : ''}`;

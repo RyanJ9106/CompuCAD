@@ -11,6 +11,7 @@ import { pickSnapPoint } from './dialogs/snap.js';
 import { facePlaneSpec, setBodyEdgeSource, setPlacementSource, toComponentFrame } from './selection.js';
 import { ComponentsPart } from './components.js';
 import { JointsPart } from './joints.js';
+import { MotionPart } from './assembly/motion.js';
 import { LinkedPart } from './assembly/linked.js';
 import { PrintMode } from './print.js';
 import { IS_MAC, isDeleteKey, isMultiSelect, keyLabel, localizeTitles, navMode } from './platform.js';
@@ -41,7 +42,7 @@ class App {
     this.viewer.navMode = () => navMode(this.prefs);   // mouse | trackpad (platform.js)
     this.sketcher = new Sketcher(this);
     this.print = new PrintMode(this);   // PRINT tab (print.js)
-    this.viewer.onPointer = (type, e) => (this.sketcher.active ? this.sketcher.onPointer(type, e) : this.jointPointer(type, e));   // 5A: joint origin snap hover
+    this.viewer.onPointer = (type, e) => (this.sketcher.active ? this.sketcher.onPointer(type, e) : (this.jointDragEvent(type, e) || this.jointPointer(type, e)));   // 5A: joint origin snap hover
     this.viewer.onPick = (hit, e) => this.handlePick(hit, e);
     this.viewer.onHover = (hit) => this.onHover(hit);
     this.viewer.onContext = (hit, e) => this.viewportContext(hit, e);
@@ -240,7 +241,7 @@ class App {
     // before setBodies: it may trim mesh-cache entries the preview still needs
     const pv = this.dialog && p.preview && p.preview.id === this.dialog.f.id ? p.preview : null;
     const drawn = { ...(this.viewer.compPlace || {}) };   // 5A: where components were drawn (joint preview glides from there)
-    if (!this.compMove && !this._jointPlay) this._livePlace = null;   // the payload carries the captured placement now
+    if (!this.compMove && !this._jointPlay && !this.driveOpen && !this._jdrag) this._livePlace = null;   // the payload carries the captured placement now
     this.applyPlacements();   // Stage 5.0 component placements (components.js), before any drawing
     this.viewer.setPreviewBodies(pv);
     this.viewer.setBodies(this.viewerBodies());
@@ -555,7 +556,7 @@ class App {
     if (name === 'measure') { this.toggleMeasure(); return; }
     if (name === 'section') { this.openSection(); return; }
     if (name === 'overhang') { this.toggleOverhang(); return; }
-    if (name === 'interference') { this.runInterference(); return; }
+    if (name === 'interference') { if (this.hasComponents()) this.runComponentInterference(); else this.runInterference(); return; }
     if (name === 'bom') { this.openBom(); return; }
     if (name === 'com') { this.toggleCOM(); return; }
     if (name === 'palette') { this.openPalette(); return; }
@@ -901,7 +902,7 @@ class App {
     }
     // joints and rigid groups (5A, joints.js)
     {
-      const rows = this.jointRows(node);
+      const rows = [...this.jointRows(node), ...this.motionLinkRows(node)];
       if (rows.length) { section('joints', 'Joints', rows.length, 'folder', rows); [...el.querySelectorAll('.tsection')].pop().dataset.section = 'joints'; }
     }
     // sketches
@@ -1464,7 +1465,8 @@ class App {
     if (this.print.active && !this.dialog && this.print.onKey(e)) { e.preventDefault(); return; }
     if (this.sketcher.active && this.sketcher.onKey(e)) { this.refreshToolbar(); return; }
     if (e.key === 'Escape') {
-      if (this.compMove) this.endComponentMove(true);
+      if (this.driveOpen) { if (this.driveOpen.anim) this.stopDriveAnimation(); else this.closeDriveJoints(false); }
+      else if (this.compMove) this.endComponentMove(true);
       else if (this.dialog) this.closeDialog(false);
       else if (this.measure) this.toggleMeasure();
       else if (this.sketcher.active) this.finishSketch();
@@ -1485,6 +1487,7 @@ class App {
 
 Object.assign(App.prototype, LinkedPart);   // Stage 5C linked components, instances, BOM (assembly/linked.js)
 Object.assign(App.prototype, ComponentsPart);   // Stage 5.0 components (components.js)
+Object.assign(App.prototype, MotionPart);   // Stage 5B motion: limits, drag, drive, links, interference (assembly/motion.js)
 Object.assign(App.prototype, JointsPart);   // Stage 5A joints (joints.js)
 
 window.app = new App();

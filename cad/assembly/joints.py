@@ -9,7 +9,7 @@ Project format (top level, next to `components`):
                 "flip": false, "angle": "0", "offset": [0, 0, "0"],    # alignment of the two frames (in B's frame)
                 "axis": "z" | "x" | "y",                               # revolute / slider / cylindrical motion axis
                 "value": {"rot": "30", "slide": "0"},                  # current position of the free DOF (expressions)
-                "limits": {"rot": {"min": "0", "max": "110", "rest": "0"}},   # stored only (5B enforces them)
+                "limits": {"rot": {"min": "0", "max": "110", "rest": "0"}},   # 5B: values are clamped, a warning names the joint
                 "asBuilt": false, "suppressed": false}],
     "rigidGroups": [["c1", "c3"], ...]           # (or {"id", "name", "components": [...], "suppressed"})
 
@@ -374,15 +374,47 @@ def _values_of(j, values):
     return out
 
 
-def solve(project, values, state):
-    """(mats {cid: 4x4} for the components the joints place, report {"joints": [...], "rigidGroups": [...]}).
-    Cached on the state per (joints, groups, components, values)."""
-    key = hashlib.sha1(json.dumps([project.get("joints"), project.get("rigidGroups"), project.get("components"), values],
+def _limits_of(j, values):
+    """{key: {min, max, rest}} numbers (None = unbounded / unset) of the DOF keys a joint has."""
+    lim = j.get("limits") if isinstance(j.get("limits"), dict) else {}
+    out = {}
+    for k, _kind, _ax in dof_of(j):
+        L = lim.get(k)
+        if not isinstance(L, dict):
+            continue
+        d = {n: (None if L.get(n) in (None, "") else _num(L.get(n), values)) for n in ("min", "max", "rest")}
+        if d["min"] is not None and d["max"] is not None and d["min"] > d["max"]:
+            raise JointError(f"limit of {k}: min {d['min']:g} is above max {d['max']:g}")
+        if any(v is not None for v in d.values()):
+            out[k] = d
+    return out
+
+
+def _clamp(v, L):
+    if not L:
+        return v
+    if L.get("min") is not None and v < L["min"]:
+        v = L["min"]
+    if L.get("max") is not None and v > L["max"]:
+        v = L["max"]
+    return v
+
+
+def _fmt(v):
+    return f"{v:.6g}"
+
+
+def solve(project, values, state, overrides=None):
+    """(mats {cid: 4x4} for the components the joints place, report {"joints", "rigidGroups", "motionLinks"}).
+    `overrides` {joint id: {key: number}} replace the stored values (collision stop / drive paths).
+    Cached on the state per (joints, groups, links, components, values, overrides)."""
+    key = hashlib.sha1(json.dumps([project.get("joints"), project.get("rigidGroups"), project.get("motionLinks"),
+                                   project.get("components"), values, overrides],
                                   sort_keys=True, default=str).encode()).hexdigest()
     cached = getattr(state, "_joint_solve", None) if state is not None else None
     if cached and cached[0] == key:
         return cached[1]
-    res = _solve(project, values or {}, state)
+    res = _solve(project, values or {}, state, overrides)
     if state is not None:
         try:
             state._joint_solve = (key, res)
@@ -400,20 +432,27 @@ def report(project, values, state):
     return solve(project, values, state)[1]
 
 
-def _solve(project, values, state):
+def _prep(project, values, state):
+    """Everything that does not depend on the joint VALUES: the origins resolved on the bodies (the slow part: face /
+    edge matching), so driving a joint along a path resolves them once. Cached on the state."""
+    key = hashlib.sha1(json.dumps([[{k: v for k, v in j.items() if k not in ("value", "limits")} if isinstance(j, dict) else j
+                                    for j in project.get("joints") or []],
+                                   project.get("rigidGroups"), project.get("components"), values],
+                                  sort_keys=True, default=str).encode()).hexdigest()
+    cached = getattr(state, "_joint_prep", None) if state is not None else None
+    if cached and cached[0] == key:
+        return cached[1]
     comps = assembly.components_of(project)
     known = set(comps) | {assembly.ROOT}
     captured = {cid: assembly.position_matrix(c.get("position"), values) for cid, c in comps.items()}
     captured[assembly.ROOT] = np.eye(4)
-    grounded = [assembly.ROOT] + [cid for cid, c in comps.items() if c.get("grounded")]
     bmap = assembly.body_components(project, state) if state is not None else {}
     bodies_of = {}
     for b in (state.bodies if state is not None else []):
         bodies_of.setdefault(bmap.get(b["id"], assembly.ROOT), []).append(b)
     jorigins = getattr(state, "joint_origins", {}) if state is not None else {}
     cache = {}
-
-    reports, edges = [], []   # edge: {kind, idx, a, b, L, R, j}  (A = B . L . motion . R)
+    items = []   # joints: {j, r (base report), ca, cb, L, R, ok}
     for j in project.get("joints") or []:
         if not isinstance(j, dict):
             continue
@@ -422,7 +461,8 @@ def _solve(project, values, state):
         b = j.get("b") if isinstance(j.get("b"), dict) else {}
         r["a"], r["b"] = a.get("component"), b.get("component")
         r["dof"] = [{"key": k, "kind": kind, "axis": [float(x) for x in ax]} for k, kind, ax in dof_of(j)]
-        reports.append(r)
+        it = {"j": j, "r": r, "ca": a.get("component"), "cb": b.get("component"), "ok": False}
+        items.append(it)
         if j.get("suppressed"):
             r["status"] = "suppressed"
             continue
@@ -435,8 +475,6 @@ def _solve(project, values, state):
                     raise JointError(f"component {side} " + (f"'{c}' does not exist" if c is not None else "is not selected"))
             if ca == cb:
                 raise JointError("both sides are in the same component")
-            q = _values_of(j, values)
-            r["q"] = q
             try:
                 FB = resolve_origin(b.get("origin"), bodies_of.get(cb, []), values, jorigins, cache)
             except JointError as exc:
@@ -455,10 +493,156 @@ def _solve(project, values, state):
                 R = (np.eye(4) if j.get("flip") else MATE) @ assembly.invert(FA)
                 r["frameA"] = assembly.flat(FA)
             r["frameB"] = assembly.flat(FB)
-            edges.append({"kind": "joint", "a": ca, "b": cb, "L": L, "R": R, "j": j, "r": r, "q": q})
+            it.update(L=L, R=R, ok=True)
         except (JointError, FeatureError) as exc:
             r["status"] = "error"
             r["message"] = f"Joint '{_jlabel(j)}': {exc}"
+    prep = {"comps": comps, "known": known, "captured": captured, "items": items}
+    if state is not None:
+        try:
+            state._joint_prep = (key, prep)
+        except Exception:  # noqa: BLE001
+            pass
+    return prep
+
+
+def _link_graph(project, joint_items, values):
+    """Validate the motion links: ([ok links], [link reports]); loops, unknown joints / keys and a DOF driven twice are
+    errors naming the link (those links do nothing)."""
+    reps, good = [], []
+    byid = {str(it["j"].get("id")): it for it in joint_items}
+    taken = {}
+    for k, ln in enumerate(project.get("motionLinks") or []):
+        if not isinstance(ln, dict):
+            continue
+        lid = str(ln.get("id") or f"ml{k + 1}")
+        name = ln.get("name") or lid
+        r = {"id": lid, "name": name, "status": "ok", "a": ln.get("a"), "b": ln.get("b")}
+        reps.append(r)
+        if ln.get("suppressed"):
+            r["status"] = "suppressed"
+            continue
+        try:
+            ends = []
+            for side in ("a", "b"):
+                e = ln.get(side) if isinstance(ln.get(side), dict) else {}
+                jid, key = str(e.get("joint")), e.get("key")
+                if jid not in byid:
+                    raise JointError(f"joint {side.upper()} " + ("is not selected" if e.get("joint") is None else f"'{jid}' does not exist"))
+                keys = [d[0] for d in dof_of(byid[jid]["j"])]
+                if key not in keys:
+                    raise JointError(f"joint '{byid[jid]['r']['name']}' has no motion '{key}'" + (f" (it has {', '.join(keys)})" if keys else " (it is rigid)"))
+                ends.append((jid, key))
+            if ends[0] == ends[1]:
+                raise JointError("it links a motion to itself")
+            if ends[1] in taken:
+                raise JointError(f"{byid[ends[1][0]]['r']['name']} {ends[1][1]} is already driven by link '{taken[ends[1]]}'")
+            ratio = _num(ln.get("ratio", 1), values)
+            offs = _num(ln.get("offset", 0) or 0, values)
+            taken[ends[1]] = name
+            good.append({"id": lid, "r": r, "a": ends[0], "b": ends[1], "ratio": ratio, "offset": offs})
+        except (JointError, FeatureError) as exc:
+            r["status"] = "error"
+            r["message"] = f"Motion link '{name}': {exc}"
+    # loops: every link that lies on a cycle is an error (links downstream of a loop are fine)
+    indeg = {}
+    for ln in good:
+        indeg[ln["a"]] = indeg.get(ln["a"], 0)
+        indeg[ln["b"]] = indeg.get(ln["b"], 0) + 1
+    queue = [n for n, d in indeg.items() if d == 0]
+    done = set()
+    while queue:
+        n = queue.pop()
+        done.add(n)
+        for ln in good:
+            if ln["a"] == n:
+                indeg[ln["b"]] -= 1
+                if indeg[ln["b"]] == 0:
+                    queue.append(ln["b"])
+    rest = [ln for ln in good if ln["a"] not in done and ln["b"] not in done]
+    while True:   # prune links that only lead out of the loops: what remains is the cycles
+        heads = {ln["a"] for ln in rest}
+        keep = [ln for ln in rest if ln["b"] in heads]
+        if len(keep) == len(rest):
+            break
+        rest = keep
+    if rest:
+        names = " -> ".join(byid[ln["a"][0]]["r"]["name"] for ln in rest)
+        for ln in rest:
+            ln["r"]["status"] = "error"
+            ln["r"]["message"] = f"Motion link '{ln['r']['name']}' is part of a loop ({names}): a link chain must not come back to where it started"
+        good = [ln for ln in good if ln not in rest]
+    return good, reps
+
+
+def _solve(project, values, state, overrides=None):
+    prep = _prep(project, values, state)
+    comps, known, captured = prep["comps"], prep["known"], prep["captured"]
+    grounded = [assembly.ROOT] + [cid for cid, c in comps.items() if c.get("grounded")]
+
+    # ---- joint values: stored (or overridden) -> motion links -> limits
+    jitems = [dict(it, r=dict(it["r"])) for it in prep["items"]]
+    for it in jitems:
+        it["q"], it["lim"], it["warn"] = None, {}, []
+        r, j = it["r"], it["j"]
+        if r["status"] != "ok":
+            continue
+        try:
+            it["q"] = _values_of(j, values)
+            it["lim"] = _limits_of(j, values)
+            for k, v in ((overrides or {}).get(str(j.get("id"))) or {}).items():
+                if k in it["q"]:
+                    it["q"][k] = float(v)
+        except (JointError, FeatureError) as exc:
+            r["status"], r["message"] = "error", f"Joint '{_jlabel(j)}': {exc}"
+    live = [it for it in jitems if it["q"] is not None]
+    byid = {str(it["j"].get("id")): it for it in live}
+    links, lreports = _link_graph(project, live, values)
+    linked = {}
+    # clamp the free values first, then walk the links in order (a -> b), clamping what they drive
+    for it in live:
+        for k in it["q"]:
+            if (str(it["j"].get("id")), k) in {ln["b"] for ln in links}:
+                continue
+            v = it["q"][k]
+            c = _clamp(v, it["lim"].get(k))
+            if c != v:
+                it["warn"].append(f"{k} {_fmt(v)} is outside its limits ({_lim_text(it['lim'][k])}): stopped at {_fmt(c)}")
+                it["q"][k] = c
+    pending = list(links)
+    guard = 0
+    while pending and guard < 1000:
+        guard += 1
+        nxt = []
+        for ln in pending:
+            if any(o["b"] == ln["a"] for o in pending if o is not ln):
+                nxt.append(ln)
+                continue
+            ja, ka = ln["a"]
+            jb, kb = ln["b"]
+            v = byid[ja]["q"][ka] * ln["ratio"] + ln["offset"]
+            it = byid[jb]
+            c = _clamp(v, it["lim"].get(kb))
+            if c != v:
+                it["warn"].append(f"{kb} driven to {_fmt(v)} by link '{ln['r']['name']}' is outside its limits ({_lim_text(it['lim'][kb])}): stopped at {_fmt(c)}")
+            it["q"][kb] = c
+            linked.setdefault(jb, {})[kb] = ln["id"]
+        pending = nxt
+    for it in live:
+        r = it["r"]
+        r["values"] = {k: float(v) for k, v in it["q"].items()}
+        r["limits"] = {k: dict(v) for k, v in it["lim"].items()}
+        if linked.get(str(it["j"].get("id"))):
+            r["linked"] = linked[str(it["j"].get("id"))]
+        if it["warn"] and r["status"] == "ok":
+            r["status"] = "warning"
+            r["message"] = f"Joint '{_jlabel(it['j'])}': " + "; ".join(it["warn"])
+
+    reports, edges = [], []   # edge: {kind, a, b, L, R, j, r, q}  (A = B . L . motion . R)
+    for it in jitems:
+        reports.append(it["r"])
+        if it["ok"] and it["q"] is not None and it["r"]["status"] != "error":
+            edges.append({"kind": "joint", "a": it["ca"], "b": it["cb"], "L": it["L"], "R": it["R"], "j": it["j"], "r": it["r"], "q": it["q"]})
     greports = []
     for g in _groups(project):
         r = {"id": g["id"], "name": g.get("name") or g["id"], "components": g["components"], "status": "ok"}
@@ -480,6 +664,7 @@ def _solve(project, values, state):
 
     placed, parent = {}, {}
     used = set()
+    order = []
 
     def K(e):
         if e["j"] is None:
@@ -518,6 +703,8 @@ def _solve(project, values, state):
                     e["child"] = other
                 parent[other] = e["r"]["name"]
                 e["tree"] = True
+                e["order"] = len(order)
+                order.append(e)
                 queue.append(other)
 
     for g in grounded:
@@ -557,15 +744,20 @@ def _solve(project, values, state):
         if r["status"] == "error" or not e.get("tree"):
             continue
         if e["child"] == e["a"]:
-            r.update(child=e["a"], pre=assembly.flat(WB @ e["L"]), post=assembly.flat(e["R"]), inv=False)
+            r.update(child=e["a"], parent=e["b"], pre=assembly.flat(WB @ e["L"]), post=assembly.flat(e["R"]), inv=False)
         else:
-            r.update(child=e["b"], pre=assembly.flat(WA @ np.linalg.inv(e["R"])), post=assembly.flat(np.linalg.inv(e["L"])), inv=True)
+            r.update(child=e["b"], parent=e["a"], pre=assembly.flat(WA @ np.linalg.inv(e["R"])), post=assembly.flat(np.linalg.inv(e["L"])), inv=True)
         r["moves"] = subtree(r["child"])
+        r["order"] = e["order"]
 
     mats = {cid: M for cid, M in placed.items() if cid != assembly.ROOT}
-    for r in reports:
-        r.pop("q", None)
-    return mats, {"joints": reports, "rigidGroups": greports}
+    return mats, {"joints": reports, "rigidGroups": greports, "motionLinks": lreports}
+
+
+def _lim_text(L):
+    lo = "-inf" if L.get("min") is None else _fmt(L["min"])
+    hi = "inf" if L.get("max") is None else _fmt(L["max"])
+    return f"{lo} to {hi}"
 
 
 # --------------------------------------------------------------------------- joint_origin timeline feature

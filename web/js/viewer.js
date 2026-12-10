@@ -12,6 +12,7 @@ import { ManipulatorPart } from './viewer/manipulator.js';
 import { PickingPart } from './viewer/picking.js';
 import { PreviewPart } from './viewer/preview.js';
 import { JointsViewPart } from './viewer/joints.js';
+import { MotionViewPart } from './viewer/motion.js';
 import { ViewCube } from './viewer/viewcube.js';
 
 export {
@@ -161,3 +162,4 @@ mixin(Viewer, PreviewPart); // feature preview while a dialog is open (F3)
 mixin(Viewer, ConstructionPart); // construction planes / axes / points (2H)
 mixin(Viewer, CosmeticPart); // cosmetic threads (2E)
 mixin(Viewer, JointsViewPart); // joint glyphs and joint-origin triads (5A)
+mixin(Viewer, MotionViewPart); // interference overlap / collision contact overlays (5B)

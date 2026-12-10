@@ -12,6 +12,7 @@ const motionFields = [
   { key: 'type', type: 'seg', label: 'Motion', options: JOINT_TYPES },
   { key: 'axis', type: 'seg', label: 'Axis', options: [['z', 'Z'], ['x', 'X'], ['y', 'Y']], show: (f) => AXIS_TYPES.includes(f.type) },
   { key: 'value', type: 'jointmotion', label: 'Position' },
+  { key: 'limits', type: 'jointlimits', label: 'Limits' },   // 5B
 ];
 
 // a revolute / slider between two edge midpoints usually turns / slides along the edge (joint X): default the axis
@@ -40,6 +41,7 @@ export default {
       { key: 'angle', type: 'expr', label: 'Angle', def: '0' },
       { key: 'offset', type: 'vec3', label: 'Offset X / Y / Z' },
       motionFields[2],
+      motionFields[3],
     ],
   },
   joint_asbuilt: {
@@ -55,6 +57,17 @@ export default {
     title: 'RIGID GROUP', icon: 'rigid_group', assembly: true,
     note: 'Components in a rigid group keep their current positions relative to each other: moving one moves all.',
     fields: [{ key: 'components', type: 'comppick', label: 'Components' }],
+  },
+  motion_link: {
+    title: 'MOTION LINK', icon: 'motion_link', assembly: true,
+    note: 'A motion link makes one joint motion follow another: B = A x ratio + offset (a gear pair is ratio 2, a rack and pinion converts degrees to mm). '
+      + 'The driven motion cannot be moved on its own any more; links must not form a loop.',
+    fields: [
+      { key: 'a', type: 'jointkey', label: 'A (drives)' },
+      { key: 'b', type: 'jointkey', label: 'B (driven)' },
+      { key: 'ratio', type: 'expr', label: 'Ratio', def: '1' },
+      { key: 'offset', type: 'expr', label: 'Offset', def: '0' },
+    ],
   },
   joint_origin: {
     title: 'JOINT ORIGIN', icon: 'joint_origin',

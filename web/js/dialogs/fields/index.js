@@ -55,6 +55,8 @@ import vec3 from './vec3.js';
 import jointorigin from './jointorigin.js';
 import jointmotion from './jointmotion.js';
 import comppick from './comppick.js';
+import jointlimits from './jointlimits.js';
+import jointkey from './jointkey.js';
 
 export const FIELDS = {
   expr, text, code, check, seg, select, vec3, vec2, facepoints, rotate, holestd, sketchsel, features, axis,
@@ -70,6 +72,7 @@ export const FIELDS = {
   pointref, skip,  // 2G: Move point-to-point / Align references, suppressed pattern instances
   featsel,  // 3C: Fillet / Chamfer feature selection (faces found by their persistent names)
   jointorigin, jointmotion, comppick,  // 5A: joint origins (snap points), joint values + play, rigid group components
+  jointlimits, jointkey,  // 5B: joint limits (min / max / rest per motion), motion link ends (joint + motion)
 };
 
 export const SELECT_TYPES = new Set(Object.keys(FIELDS).filter((k) => FIELDS[k].select));

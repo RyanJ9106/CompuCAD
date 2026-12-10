@@ -7,7 +7,7 @@ import { jointDof, jointMotion } from '../joints.js';
 export default function jointManip(app, d) {
   const f = d.f, r = app.jointReport(f.id);
   const dof = jointDof(f);
-  if (!r || r.status !== 'ok' || !r.frame || !dof.length || app._jointPlay) return null;
+  if (!r || (r.status !== 'ok' && r.status !== 'warning') || !r.frame || !dof.length || app._jointPlay) return null;
   const [key, kind, axis] = dof[0];
   const q = app.jointValues(f);
   // frame at value 0 = frame . motion(q)^-1

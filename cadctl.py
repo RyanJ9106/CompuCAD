@@ -70,6 +70,8 @@ def cmd_build(a):
         for r in rep["joints"] + rep["rigidGroups"]:
             print(f"  joint {r['id']} ({r.get('name')}) {r.get('type') or 'rigid group'}: {r['status']}"
                   + (f" -> moves {r['child']}" if r.get("child") else "") + (f"  {r['message']}" if r.get("message") else ""))
+        for r in rep.get("motionLinks", []):   # Stage 5B
+            print(f"  motion link {r['id']} ({r.get('name')}): {r['status']}" + (f"  {r['message']}" if r.get("message") else ""))
     return 1 if bad else 0
 
 
@@ -222,7 +224,7 @@ def cmd_render(a):
 _GROUP_KEYS = {"name", "xfail", "params", "features", "bodies", "bodyCount", "totalVolume", "totalVolumeTol", "sketches",
                "construction", "components", "joints", "anyOf", "comment"}
 _COMPONENT_KEYS = {"bodies", "placement", "tol", "comment"}
-_JOINT_KEYS = {"status", "msg~", "msg!~", "child", "comment"}
+_JOINT_KEYS = {"status", "msg~", "msg!~", "child", "values", "tol", "comment"}
 _CONSTRUCTION_KEYS = {"normal", "dir", "parallel", "contains", "point", "center", "size", "tol", "comment"}
 _BODY_KEYS = {"volume", "tol", "volume<", "volume>", "solids", "faces", "shells", "valid", "bbox", "bboxTol",
               "min", "max", "placedMin", "placedMax", "selfInter", "absent", "comment"}
@@ -273,7 +275,7 @@ class _Actual:
             from cad.assembly import joints as _joints
             if _joints.has_joints(proj):
                 rep = _joints.report(proj, _values, state)
-                self.joints = {str(r["id"]): r for r in rep["joints"] + rep["rigidGroups"]}
+                self.joints = {str(r["id"]): r for r in rep["joints"] + rep["rigidGroups"] + rep.get("motionLinks", [])}
         except Exception as exc:  # noqa: BLE001
             self.error = f"joints failed: {exc.__class__.__name__}: {exc}"
 
@@ -428,7 +430,8 @@ def _check_component(act, cid, spec):
 
 def _check_joint(act, jid, spec):
     """Stage 5A: {"status": ok|error|suppressed, "msg~": regex, "msg!~": regex, "child": cid (the side it moves)}
-    for a joint or rigid group id (a plain string = status)."""
+    for a joint, rigid group or motion link id (a plain string = status); "values": {key: n} = the solved DOF values
+    (after limits and motion links, within "tol")."""
     import re
     if isinstance(spec, str):
         spec = {"status": spec}
@@ -450,6 +453,10 @@ def _check_joint(act, jid, spec):
         out.append(f"joint {jid}: message {msg!r} matches {spec['msg!~']!r}")
     if "child" in spec and r.get("child") != spec["child"]:
         out.append(f"joint {jid}: moves {r.get('child')!r} != {spec['child']!r}")
+    for k, e in (spec.get("values") or {}).items():   # Stage 5B: solved (clamped, linked) DOF values
+        got = (r.get("values") or {}).get(k)
+        if got is None or abs(got - float(e)) > float(spec.get("tol", 1e-4)):
+            out.append(f"joint {jid}: value {k} {got!r} != {e!r}")
     return out
 
 

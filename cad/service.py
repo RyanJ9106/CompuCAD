@@ -324,7 +324,10 @@ def _joints_payload(project, state, values):
     except Exception as exc:  # noqa: BLE001  (never break the payload)
         return {"joints": [{"id": j.get("id"), "status": "error", "message": f"Joint solver failed: {exc}"}
                            for j in project.get("joints") or [] if isinstance(j, dict)]}
-    return {"joints": rep["joints"], "rigidGroups": rep["rigidGroups"]}
+    out = {"joints": rep["joints"], "rigidGroups": rep["rigidGroups"]}
+    if rep.get("motionLinks"):
+        out["motionLinks"] = rep["motionLinks"]
+    return out
 
 
 def _preview_components(project, pv, asm):
@@ -496,13 +499,50 @@ def _preview_payload(project: dict, fid: str, statuses: list, have: set, tm=None
 
 @locked
 def interference_payload(project: dict) -> dict:
+    """Overlapping bodies. Without components: body pairs as modelled. With components (Stage 5B): one row per pair of
+    placed COMPONENTS (total volume, the body pairs, the intersection meshes in assembly coordinates)."""
     from .model import interference
     state, _st, values, _e = rebuild(project)
     names = {b["id"]: (project.get("bodies", {}).get(b["id"], {}).get("name") or b["name"]) for b in state.bodies}
-    res = interference(state, placed=placed_bodies(project, state, values) if assembly.components_of(project) else None)
-    for r in res:
-        r["aName"], r["bName"] = names.get(r["a"]), names.get(r["b"])
-    return {"pairs": res, "bodies": len(state.bodies)}
+    if not assembly.components_of(project):
+        res = interference(state, placed=None)
+        for r in res:
+            r["aName"], r["bName"] = names.get(r["a"]), names.get(r["b"])
+        return {"pairs": res, "bodies": len(state.bodies)}
+    from .core import analysis
+    mats = assembly.placements(project, values, state)
+    comps = assembly.components_of(project)
+    cname = lambda c: (comps.get(c) or {}).get("name") or c or "Root"   # noqa: E731
+    bodies = {b["id"]: b for b in state.bodies}
+    bmap = assembly.body_components(project, state)
+    grouped: dict = {}
+    for r in analysis.component_pairs(project, state, mats):
+        g = grouped.setdefault((r["a"], r["b"]), {"id": f"{r['a']}|{r['b']}", "a": r["a"], "b": r["b"], "aName": cname(r["a"]),
+                                                  "bName": cname(r["b"]), "volume": 0.0, "bodies": [], "meshes": [], "center": None})
+        g["bodies"].append({"a": r["bodyA"], "b": r["bodyB"], "aName": names.get(r["bodyA"]), "bName": names.get(r["bodyB"]),
+                            "volume": r["volume"], "center": r["center"]})
+        if r["volume"] > 0:
+            g["volume"] += r["volume"]
+            if g["center"] is None:
+                g["center"] = r["center"]
+            a, b = bodies[r["bodyA"]], bodies[r["bodyB"]]
+            Ma, Mb = mats.get(bmap.get(a["id"], assembly.ROOT)), mats.get(bmap.get(b["id"], assembly.ROOT))
+            Ma = np.eye(4) if Ma is None else np.asarray(Ma, float)
+            Mb = np.eye(4) if Mb is None else np.asarray(Mb, float)
+            ov = analysis.pair_overlap(a, b, assembly.invert(Ma) @ Mb, want_shape=True)
+            if ov.get("shape") is not None:
+                g["meshes"].append(_mesh_only(assembly.placed_shape(ov["shape"], Ma)))
+        else:
+            g["volume"] = -1.0 if g["volume"] == 0 else g["volume"]
+    return {"pairs": list(grouped.values()), "bodies": len(state.bodies), "components": True}
+
+
+@locked
+def motion_collide(project: dict, spec: dict) -> dict:
+    """Collision stop (Stage 5B, cad/assembly/motion.py): see motion.collide."""
+    from .assembly import motion
+    state, _st, values, _e = rebuild(project)
+    return motion.collide(project, state, values, spec)
 
 
 _REGION_MS: dict = {}  # sketch id -> how long its last region (profile) computation took

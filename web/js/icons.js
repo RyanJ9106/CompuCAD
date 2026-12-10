@@ -23,6 +23,8 @@ export const ICONS = {
   move: S(`<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3" stroke="${O}"/>`),
   joint: S(`<circle cx="12" cy="12" r="3" stroke="${O}"/><path d="M3 20l6-6M15 10l6-6" stroke="${B}"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3" stroke="${W}"/>`),
   joint_asbuilt: S(`<circle cx="12" cy="12" r="3" stroke="${O}"/><rect x="3" y="15" width="6" height="6" stroke="${B}"/><rect x="15" y="3" width="6" height="6" stroke="${B}"/>`),
+  drive_joints: S(`<path d="M3 20h18" stroke="${W}"/><path d="M5 20l6-9" stroke="${B}"/><circle cx="11" cy="11" r="1.6" stroke="${O}"/><path d="M11 5a7 7 0 0 1 7 6M18 11l-2-2M18 11l2-2" stroke="${O}"/>`),
+  motion_link: S(`<circle cx="8" cy="12" r="4" stroke="${B}"/><circle cx="17" cy="12" r="3" stroke="${O}"/><path d="M12 12h2" stroke="${W}" stroke-width="2.4"/>`),
   rigid_group: S(`<rect x="3" y="8" width="8" height="8" stroke="${B}"/><rect x="13" y="8" width="8" height="8" stroke="${O}"/><path d="M9 12h6" stroke="${W}" stroke-width="2.4"/>`),
   joint_origin: S(`<path d="M6 18h13M6 18V5M6 18l-3 3" stroke="${W}"/><path d="M19 18l-3-2M19 18l-3 2M6 5l-2 3M6 5l2 3" stroke="${O}"/><circle cx="6" cy="18" r="1.6" stroke="${O}"/>`),
   remove: S(`<path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13" stroke="${R}"/>`),

@@ -1,0 +1,254 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "motion_lid_stop_block",
+ "source": "stage5/5B",
+ "units": "mm",
+ "material": "PLA",
+ "bodies": {},
+ "rollback": null,
+ "comment": "Stage 5B: box (grounded) with a hinged lid (revolute about the front top edge, limits 0..110) and a stop block in front of the box (grounded). Driving the lid open hits the block at about 93.8 degrees (its far top corner reaches y = -5). Motion limits: the stored value 130 is clamped to 110 with a warning.",
+ "parameters": {
+  "W": {
+   "expr": "40"
+  },
+  "R": {
+   "expr": "60"
+  }
+ },
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    "W",
+    30,
+    20
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": false,
+   "operation": "new",
+   "component": "c1"
+  },
+  {
+   "id": "b2",
+   "type": "box",
+   "size": [
+    40,
+    30,
+    3
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": false,
+   "operation": "new",
+   "component": "c2"
+  },
+  {
+   "id": "b4",
+   "type": "box",
+   "size": [
+    20,
+    10,
+    30
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": false,
+   "operation": "new",
+   "component": "c4"
+  }
+ ],
+ "components": {
+  "c1": {
+   "name": "Box",
+   "bodies": [
+    "b1"
+   ],
+   "grounded": true
+  },
+  "c2": {
+   "name": "Lid",
+   "bodies": [
+    "b2"
+   ],
+   "grounded": false,
+   "position": {
+    "t": [
+     100,
+     0,
+     0
+    ],
+    "r": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "c4": {
+   "name": "Stop",
+   "bodies": [
+    "b4"
+   ],
+   "grounded": true,
+   "position": {
+    "t": [
+     10,
+     -15,
+     30
+    ],
+    "r": [
+     0,
+     0,
+     0
+    ]
+   }
+  }
+ },
+ "joints": [
+  {
+   "id": "j1",
+   "name": "Hinge",
+   "type": "revolute",
+   "axis": "x",
+   "a": {
+    "component": "c2",
+    "origin": {
+     "kind": "edge_mid",
+     "edge": {
+      "ft": [
+       "b2/bottom",
+       "b2/front"
+      ],
+      "m": [
+       20,
+       0,
+       0
+      ],
+      "t": "line"
+     },
+     "face": {
+      "tag": "b2/bottom",
+      "p": [
+       20,
+       15,
+       0
+      ],
+      "n": [
+       0,
+       0,
+       -1
+      ],
+      "t": "plane"
+     }
+    }
+   },
+   "b": {
+    "component": "c1",
+    "origin": {
+     "kind": "edge_mid",
+     "edge": {
+      "ft": [
+       "b1/top",
+       "b1/front"
+      ],
+      "m": [
+       20,
+       0,
+       20
+      ],
+      "t": "line"
+     },
+     "face": {
+      "tag": "b1/top",
+      "p": [
+       20,
+       15,
+       20
+      ],
+      "n": [
+       0,
+       0,
+       1
+      ],
+      "t": "plane"
+     }
+    }
+   },
+   "flip": false,
+   "angle": "0",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "value": {
+    "rot": "R"
+   },
+   "limits": {
+    "rot": {
+     "min": "0",
+     "max": "110",
+     "rest": "0"
+    }
+   }
+  }
+ ],
+ "expect": [
+  {
+   "name": "open_60",
+   "features": {
+    "*": "ok"
+   },
+   "joints": {
+    "j1": {
+     "status": "ok",
+     "child": "c2",
+     "values": {
+      "rot": 60
+     }
+    }
+   }
+  },
+  {
+   "name": "over_limit_clamped",
+   "params": {
+    "R": "130"
+   },
+   "joints": {
+    "j1": {
+     "status": "warning",
+     "msg~": "Hinge.*outside its limits \\(0 to 110\\).*stopped at 110",
+     "values": {
+      "rot": 110
+     }
+    }
+   }
+  },
+  {
+   "name": "below_limit_clamped",
+   "params": {
+    "R": "-20"
+   },
+   "joints": {
+    "j1": {
+     "status": "warning",
+     "values": {
+      "rot": 0
+     }
+    }
+   }
+  }
+ ]
+}

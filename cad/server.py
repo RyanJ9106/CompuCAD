@@ -181,6 +181,17 @@ def api_interference(req: ProjReq):
     return _guard(lambda: service.interference_payload(req.project))
 
 
+class CollideReq(BaseModel):
+    project: dict
+    spec: dict
+
+
+@app.post("/api/motion/collide")
+def api_motion_collide(req: CollideReq):
+    """Collision stop (5B): drive joints from pose `from` to `to`, stop before the first contact: {hit, t, pairs, poses, stats}."""
+    return _guard(lambda: service.motion_collide(req.project, req.spec))
+
+
 # ------------------------------------------------------------------ linked components, instances, BOM (5C)
 
 @app.post("/api/bom")

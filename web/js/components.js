@@ -215,11 +215,19 @@ export const ComponentsPart = {
   startComponentMove(cid) {
     const c = this.project.components && this.project.components[cid]; if (!c) return;
     if (c.grounded) { this.toast(`${c.name || cid} is grounded: unground it to move it`, 'err'); return; }
-    if (this.jointDriven && this.jointDriven(cid)) { this.toast(`${c.name || cid} is positioned by a joint: edit or suppress the joint to move it`, 'err'); return; }
+    let jplan = null;
+    if (this.jointDriven && this.jointDriven(cid)) {   // 5B: a jointed component moves only along its joints' free motion
+      jplan = this.dragPlan(cid);
+      if (!jplan || jplan.fixed) { this.toast(`${c.name || cid} is held by its joints: edit or suppress a joint to move it`, 'err'); return; }
+    }
     if (this.dialog) this.closeDialog(false);
     const base = this.compMatrix(cid) || new THREE.Matrix4();
     this._livePlace = { [cid]: base.clone() };
     this.compMove = { cid, base: base.clone(), cur: base.clone(), center: this._compCenter(cid) };
+    if (jplan) {
+      this.compMove.jplan = jplan;
+      this.compMove.u = Object.fromEntries(this.jointReps().map(({ r }) => [r.id, { ...(r.values || {}) }]));
+    }
     this._compMoveBar(true);
     this.updateManipulator();
   },
@@ -236,10 +244,21 @@ export const ComponentsPart = {
     const origin = m.center.clone().applyMatrix4(m.cur);
     const handles = triadHandles({ key: 'cm', origin });
     this.viewer.setHandles(handles, {
-      onDrag: (k, v) => { m.cur = this._compDelta(k, v, origin).multiply(m.base); this._livePlace[m.cid] = m.cur.clone(); this._redrawPlaced(); },
-      onEnd: (k, v) => { m.cur = this._compDelta(k, v, origin).multiply(m.base); m.base = m.cur.clone(); this._livePlace[m.cid] = m.cur.clone(); this._redrawPlaced(); this._compTriad(); },
-      onText: (k, s) => { const v = this.evalExpr(s); if (!Number.isFinite(v)) return; m.cur = this._compDelta(k, k.split('.').pop()[0] === 'p' ? [v, 0] : v, origin).multiply(m.base); m.base = m.cur.clone(); this._livePlace[m.cid] = m.cur.clone(); this._redrawPlaced(); this._compTriad(); },
+      onDrag: (k, v) => { this._compSet(this._compDelta(k, v, origin).multiply(m.base)); },
+      onEnd: (k, v) => { this._compSet(this._compDelta(k, v, origin).multiply(m.base)); m.base = m.cur.clone(); this._compTriad(); },
+      onText: (k, s) => { const v = this.evalExpr(s); if (!Number.isFinite(v)) return; this._compSet(this._compDelta(k, k.split('.').pop()[0] === 'p' ? [v, 0] : v, origin).multiply(m.base)); m.base = m.cur.clone(); this._compTriad(); },
     });
+  },
+
+  // the Move triad asks for placement T; a jointed component gets the nearest placement its joints allow (5B)
+  _compSet(T) {
+    const m = this.compMove;
+    if (m.jplan) {
+      const pl = this.jointFitTo(m, T);
+      m.cur = (pl[m.cid] || T).clone();
+      this._livePlace = pl;
+    } else { m.cur = T; this._livePlace[m.cid] = m.cur.clone(); }
+    this._redrawPlaced();
   },
 
   _compDelta(key, v, at) {
@@ -256,6 +275,7 @@ export const ComponentsPart = {
   // write the dragged placement into the file (one undo step) and leave the move
   captureComponentPosition() {
     const m = this.compMove; if (!m) return;
+    if (m.jplan) { this.commitJointedMove(m); return; }   // 5B: writes the joint values instead of a position
     const pos = matrixPosition(m.cur);
     this.endComponentMove(false);
     this._livePlace = { [m.cid]: m.cur.clone() };   // keep it drawn there until the rebuild brings the placement
