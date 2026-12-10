@@ -14,6 +14,9 @@ import { IS_MAC, isDeleteKey, isMultiSelect, keyLabel, localizeTitles, navMode }
 import { fillIcons, ui } from './ui-icons.js';
 import { COMMAND_LABELS, COMMAND_PRESETS, CONSTRUCT_MODE_TOOLS, ID_PREFIXES, INSPECT_TOOLS, PRINT_TOOLS, MORE_TOOLS, SOLID_TOOLS, TYPE_NAMES } from './toolbar.js';
 
+// every sketch-mode tool name (toolbar + ▾ menus) plus Finish; other commands picked mid-sketch are not sketch tools
+const SKETCH_TOOL_NAMES = new Set(['finish', ...SKETCH_TOOLS.flatMap((g) => [...g.tools, ...(g.more || [])].map((t) => t[0]))]);
+
 const $ = (s) => document.querySelector(s);
 const concatF32 = (parts) => { if (!parts.length) return null; const n = parts.reduce((s, p) => s + p.length, 0); const out = new Float32Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out; };
 const DRAG_REST_MS = 220;  // a handle drag that rests this long gets a backend preview (2I)
@@ -511,7 +514,12 @@ class App {
 
   // ================================================================ commands
   runTool(name) {
-    if (this.sketcher.active) {
+    if (this.sketcher.active && !SKETCH_TOOL_NAMES.has(name) && name !== 'params') {
+      // a solid / inspect / print command picked from another tab while a sketch is open: finish the sketch, then run it
+      this.finishSketch().then(() => this.runTool(name));
+      return;
+    }
+    if (this.sketcher.active && name !== 'params') {
       if (name === 'finish') { this.finishSketch(); return; }
       this.sketcher.setTool(this.sketcher.tool === name ? null : name);
       if (this.sketcher.tool === null) this.sketcher.cancelTool();
