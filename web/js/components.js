@@ -58,6 +58,7 @@ export const ComponentsPart = {
   // `component`, else the component of the first body one of its references names
   featureComp(f) {
     if (!f || !this.hasComponents()) return '';
+    if (this.dialog && this.dialog.def.assembly && f === this.dialog.f) return '';   // 5A joints: drawn in world coordinates
     const p = this.payload || {};
     if (p.featureComponent && p.featureComponent[f.id]) return p.featureComponent[f.id];
     if (p.preview && p.preview.id === f.id && p.preview.component) return p.preview.component;
@@ -198,7 +199,9 @@ export const ComponentsPart = {
   showComponent(cid, on) { this._compEdit((comps) => { comps[cid].visible = !!on; }, false); },
 
   deleteComponent(cid) {
+    if (!this.confirmDeleteComponent(cid)) return;   // 5C: instances of an in-project original (assembly/linked.js)
     this._compEdit((comps) => {
+      this.deleteInstancesOf(comps, cid);   // 5C: promote the first instance of a linked original / delete instances
       delete comps[cid];
       if (this.project.activeComponent === cid) delete this.project.activeComponent;
       for (const f of this.project.features) if (f.component === cid) delete f.component;
@@ -212,6 +215,7 @@ export const ComponentsPart = {
   startComponentMove(cid) {
     const c = this.project.components && this.project.components[cid]; if (!c) return;
     if (c.grounded) { this.toast(`${c.name || cid} is grounded: unground it to move it`, 'err'); return; }
+    if (this.jointDriven && this.jointDriven(cid)) { this.toast(`${c.name || cid} is positioned by a joint: edit or suppress the joint to move it`, 'err'); return; }
     if (this.dialog) this.closeDialog(false);
     const base = this.compMatrix(cid) || new THREE.Matrix4();
     this._livePlace = { [cid]: base.clone() };
@@ -287,7 +291,7 @@ export const ComponentsPart = {
     const rows = [];
     for (const [cid, c] of Object.entries(comps)) {
       const nb = pcomps[cid] ? pcomps[cid].bodies.length : (c.bodies || []).length;
-      const d = node(`${eye(c.visible !== false)}<span class="ticon cmp">${c.grounded ? '&#128204;' : '&#9635;'}</span><span class="name">${act === cid ? '<b>' : ''}${esc(c.name || cid)}${act === cid ? '</b> <span class="muted">(active)</span>' : ''}</span><span class="tcount">${nb}</span>`, 'tcomp' + (c.visible === false ? ' tdim' : '') + (act === cid ? ' active' : ''));
+      const d = node(`${eye(c.visible !== false)}<span class="ticon cmp">${c.grounded ? '&#128204;' : '&#9635;'}</span><span class="name">${act === cid ? '<b>' : ''}${esc(c.name || cid)}${act === cid ? '</b> <span class="muted">(active)</span>' : ''}</span>${this.componentRowExtra(cid, c)}<span class="tcount">${nb}</span>`, 'tcomp' + (c.visible === false ? ' tdim' : '') + (act === cid ? ' active' : ''));
       d.dataset.comp = cid;
       d.querySelector('.eye').onclick = (e) => { e.stopPropagation(); this.showComponent(cid, c.visible === false); };
       d.onclick = () => {
@@ -312,6 +316,8 @@ export const ComponentsPart = {
       [c.grounded ? 'Unground' : 'Ground', () => this.groundComponent(cid, !c.grounded)],
       [c.visible === false ? 'Show' : 'Hide', () => this.showComponent(cid, c.visible === false)],
       null,
+      ...this.componentMenuItems(cid),   // 5C: Duplicate / Copy / Open Source / Break Link (assembly/linked.js)
+      null,
       ['Delete Component', () => this.deleteComponent(cid)],
     ], e.clientX, e.clientY);
   },
@@ -322,6 +328,8 @@ export const ComponentsPart = {
       ['New Component', () => this.newComponent()],
       ...(sel.length ? [[`New Component from ${sel.length} selected bod${sel.length === 1 ? 'y' : 'ies'}`, () => this.newComponent(sel)]] : []),
       ...(this.project.activeComponent ? [['Activate root (no component)', () => this.activateComponent(null)]] : []),
+      null,
+      ...this.componentsFolderItems(),   // 5C: Insert Component from File / Paste / Bill of Materials
     ], e.clientX, e.clientY);
   },
 };

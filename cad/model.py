@@ -28,6 +28,7 @@ from .params import resolve_parameters
 
 # --------------------------------------------------------------------------- re-exports
 # (public API used by cadctl.py, cad/service.py, cad/server.py, tests and audit scripts)
+from .assembly import linked as _linked  # Stage 5C
 from .core import assembly, naming
 from .core.analysis import MATERIALS, _com, body_stats, interference  # noqa: F401
 from .core.geom import _extrude_face  # noqa: F401
@@ -48,6 +49,7 @@ from .features import (
     revolve, rib, shell_draft, sketch, split_scale_combine, sweep, thread_coil,
 )
 from .features import split_face, thicken  # 2F
+from .assembly import joints  # 5A: joint_origin timeline feature
 from .features.construct import f_axis, f_plane  # noqa: F401
 from .features.extrude import _cut_beyond_plane, f_extrude  # noqa: F401
 from .features.fillet_chamfer import f_chamfer, f_fillet  # noqa: F401
@@ -84,7 +86,7 @@ _CACHE_MAX = 300
 _FEATURE_MODULES = (
     sketch, extrude, revolve, sweep, loft, rib, hole, thread_coil, fillet_chamfer, shell_draft,
     split_scale_combine, press_pull_delete, pattern_mirror_move, construct, primitives, misc,
-    split_face, thicken,
+    split_face, thicken, joints,
 )
 
 
@@ -215,4 +217,6 @@ def rebuild(project: dict, upto: int | None = None):
             _CACHE[h] = (state.copy(), st)
         if len(_CACHE) > _CACHE_MAX:
             _CACHE.popitem(last=False)
+    if asm is not None and _linked.derived(asm.comps):   # Stage 5C: linked components + instances (after the timeline)
+        _linked.finish(project, state, values, asm)
     return state, statuses, values, perrs

@@ -1,7 +1,7 @@
 """CompuCAD command-line tool (build / verify / render / export models from the command line).
 
   python cadctl.py build   projects/Part.cadproj.json          # rebuild, report features/bodies/params
-  python cadctl.py export  projects/Part.cadproj.json -f stl -o exports/part.stl [--bodies Body1 ...] [--separate]
+  python cadctl.py export  projects/Part.cadproj.json -f stl -o exports/part.stl [--bodies Body1 ...] [--separate] [--per-component]
   python cadctl.py render  projects/Part.cadproj.json -o exports/part.png [--view iso|top|front|right|all]
   python cadctl.py sketch  projects/Part.cadproj.json sk1       # solve one sketch, show DOF / conflicts
   python cadctl.py open    projects/Part.cadproj.json          # switch the running app to this project
@@ -64,6 +64,12 @@ def cmd_build(a):
         sz = " x ".join(f"{v:.2f}" for v in st["size"])
         print(f"  body {b['id']} ({b['name']}): {sz} mm, vol {st['volume']/1000:.3f} cm3, "
               f"mass {st['mass']:.2f} g, solids={st['solids']}, valid={st['valid']}")
+    from cad.assembly import joints as _joints   # Stage 5A
+    if _joints.has_joints(proj):
+        rep = _joints.report(proj, values, state)
+        for r in rep["joints"] + rep["rigidGroups"]:
+            print(f"  joint {r['id']} ({r.get('name')}) {r.get('type') or 'rigid group'}: {r['status']}"
+                  + (f" -> moves {r['child']}" if r.get("child") else "") + (f"  {r['message']}" if r.get("message") else ""))
     return 1 if bad else 0
 
 
@@ -71,7 +77,8 @@ def cmd_export(a):
     from cad.service import export_bodies
     _, proj = _load(a.project)
     out = a.out or str(ROOT / "exports" / f"{proj.get('name', 'export')}.{a.format}")
-    for w in export_bodies(proj, a.format, out, a.bodies, a.tolerance, 0.1, a.separate):
+    for w in export_bodies(proj, a.format, out, a.bodies, a.tolerance, 0.1, a.separate,
+                              "component" if a.per_component else None):
         print("wrote", w)
     return 0
 
@@ -213,8 +220,9 @@ def cmd_render(a):
 # A project may carry an "expect" block (a dict, or a list of dicts = named check groups). See tests/regress/README.md.
 
 _GROUP_KEYS = {"name", "xfail", "params", "features", "bodies", "bodyCount", "totalVolume", "totalVolumeTol", "sketches",
-               "construction", "components", "anyOf", "comment"}
+               "construction", "components", "joints", "anyOf", "comment"}
 _COMPONENT_KEYS = {"bodies", "placement", "tol", "comment"}
+_JOINT_KEYS = {"status", "msg~", "msg!~", "child", "comment"}
 _CONSTRUCTION_KEYS = {"normal", "dir", "parallel", "contains", "point", "center", "size", "tol", "comment"}
 _BODY_KEYS = {"volume", "tol", "volume<", "volume>", "solids", "faces", "shells", "valid", "bbox", "bboxTol",
               "min", "max", "placedMin", "placedMax", "selfInter", "absent", "comment"}
@@ -260,6 +268,14 @@ class _Actual:
         except Exception as exc:  # noqa: BLE001
             self.placements = {}
             self.error = f"placements failed: {exc.__class__.__name__}: {exc}"
+        self.joints = {}
+        try:   # Stage 5A joint / rigid group statuses
+            from cad.assembly import joints as _joints
+            if _joints.has_joints(proj):
+                rep = _joints.report(proj, _values, state)
+                self.joints = {str(r["id"]): r for r in rep["joints"] + rep["rigidGroups"]}
+        except Exception as exc:  # noqa: BLE001
+            self.error = f"joints failed: {exc.__class__.__name__}: {exc}"
 
     def stat(self, bid, key):
         cache = self._stats.setdefault(bid, {})
@@ -410,6 +426,33 @@ def _check_component(act, cid, spec):
     return out
 
 
+def _check_joint(act, jid, spec):
+    """Stage 5A: {"status": ok|error|suppressed, "msg~": regex, "msg!~": regex, "child": cid (the side it moves)}
+    for a joint or rigid group id (a plain string = status)."""
+    import re
+    if isinstance(spec, str):
+        spec = {"status": spec}
+    if not isinstance(spec, dict):
+        raise _SpecError(f"joint '{jid}': expectation must be an object or a status")
+    bad = set(spec) - _JOINT_KEYS
+    if bad:
+        raise _SpecError(f"joint '{jid}': unknown key(s) {sorted(bad)}")
+    r = act.joints.get(jid)
+    if r is None:
+        return [f"joint {jid} not in the joint report"]
+    out = []
+    if "status" in spec and r.get("status") != spec["status"]:
+        out.append(f"joint {jid}: status {r.get('status')!r} != {spec['status']!r}" + (f" ({r.get('message')})" if r.get("message") else ""))
+    msg = r.get("message") or ""
+    if "msg~" in spec and not re.search(spec["msg~"], msg):
+        out.append(f"joint {jid}: message {msg!r} !~ {spec['msg~']!r}")
+    if "msg!~" in spec and re.search(spec["msg!~"], msg):
+        out.append(f"joint {jid}: message {msg!r} matches {spec['msg!~']!r}")
+    if "child" in spec and r.get("child") != spec["child"]:
+        out.append(f"joint {jid}: moves {r.get('child')!r} != {spec['child']!r}")
+    return out
+
+
 def _check_construction(act, fid, spec):
     """Construction plane / axis / point geometry (2H). Positions within `tol` (default 0.01 mm), directions
     within 1e-4. plane: normal, parallel (normal up to sign), contains [[x,y,z]...] (points on the plane),
@@ -470,7 +513,7 @@ def _check_group(act, g):
     for k in ("totalVolume", "totalVolumeTol", "bodyCount"):
         if k in g and (isinstance(g[k], bool) or not isinstance(g[k], (int, float))):
             raise _SpecError(f"'{k}' must be a number")
-    for k in ("features", "bodies", "sketches", "params", "construction", "components"):
+    for k in ("features", "bodies", "sketches", "params", "construction", "components", "joints"):
         if k in g and not isinstance(g[k], dict):
             raise _SpecError(f"'{k}' must be an object")
     if act.error:
@@ -520,6 +563,8 @@ def _check_group(act, g):
         out += _check_construction(act, cid, spec)
     for cid, spec in (g.get("components") or {}).items():
         out += _check_component(act, cid, spec)
+    for jid, spec in (g.get("joints") or {}).items():
+        out += _check_joint(act, jid, spec)
     if "anyOf" in g:
         alts = g["anyOf"]
         if not isinstance(alts, list) or not alts:
@@ -722,6 +767,7 @@ def main():
     e = sub.add_parser("export"); e.add_argument("project"); e.add_argument("-f", "--format", default="stl")
     e.add_argument("-o", "--out"); e.add_argument("--bodies", nargs="*"); e.add_argument("--tolerance", type=float, default=0.01)
     e.add_argument("--separate", action="store_true")
+    e.add_argument("--per-component", action="store_true", help="one file per component (own frame) instead of the placed assembly")
     r = sub.add_parser("render"); r.add_argument("project"); r.add_argument("-o", "--out"); r.add_argument("--view", default="all")
     r.add_argument("--size", default="1400x1000")
     s = sub.add_parser("sketch"); s.add_argument("project"); s.add_argument("sketch")

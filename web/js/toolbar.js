@@ -38,6 +38,11 @@ export const COMMANDS = [
   { name: 'align', group: 'MODIFY', title: 'Align — move bodies so one face / edge / point lands on another', label: 'Align', more: true },
   { name: 'remove', group: 'MODIFY', title: 'Remove Body', label: 'Remove Body', more: true },
   { name: 'params', group: 'MODIFY', title: 'Change Parameters', label: 'Change Parameters' },
+  // ASSEMBLE (5A, web/js/joints.js): joints / rigid groups are assembly items; Joint Origin is a timeline feature
+  { name: 'joint', group: 'ASSEMBLE', title: 'Joint (J): position a component on another and leave its motion free', label: 'Joint' },
+  { name: 'joint_asbuilt', group: 'ASSEMBLE', title: 'As-built Joint: add motion between components where they are now', label: 'As-built Joint' },
+  { name: 'rigid_group', group: 'ASSEMBLE', title: 'Rigid Group: lock components together', label: 'Rigid Group', more: true },
+  { name: 'joint_origin', group: 'ASSEMBLE', title: 'Joint Origin: a named frame on a component for joints', label: 'Joint Origin', more: true },
   { name: 'pattern_rect', group: 'PATTERN', title: 'Rectangular Pattern', label: 'Rectangular Pattern' },
   { name: 'pattern_circ', group: 'PATTERN', title: 'Circular Pattern', label: 'Circular Pattern' },
   { name: 'pattern_path', group: 'PATTERN', title: 'Pattern on Path', label: 'Pattern on Path' },
@@ -72,6 +77,7 @@ export const COMMANDS = [
   { name: 'section', group: 'INSPECT', title: 'Section Analysis', label: 'Section Analysis' },
   { name: 'overhang', group: 'INSPECT', title: 'Overhang Analysis (3D printing)', label: 'Overhang Analysis' },
   { name: 'interference', group: 'INSPECT', title: 'Interference check', label: 'Interference Check' },
+  { name: 'bom', group: 'INSPECT', title: 'Bill of materials (components, count, material, mass) with CSV export', label: 'Bill of Materials' },
   { name: 'com', group: 'INSPECT', title: 'Centre of Mass', label: 'Centre of Mass' },
   // PRINT tab (web/js/print.js): the model laid out on the printer bed, print orientation per body (model unchanged)
   { name: 'print_setup', group: 'SETUP', title: 'Printer & slicer setup', label: 'Print: Printer & Slicer Setup' },
@@ -83,7 +89,7 @@ export const COMMANDS = [
   { name: 'print_3mf', group: 'OUTPUT', title: 'Download the print layout as 3MF', label: 'Print: Download 3MF' },
 ];
 
-export const SOLID_GROUPS = ['CREATE', 'MODIFY', 'PATTERN', 'CONSTRUCT', 'ADVANCED', 'MAKE', 'SEARCH'];
+export const SOLID_GROUPS = ['CREATE', 'MODIFY', 'ASSEMBLE', 'PATTERN', 'CONSTRUCT', 'ADVANCED', 'MAKE', 'SEARCH'];
 export const INSPECT_GROUPS = ['INSPECT'];
 export const PRINT_GROUPS = ['SETUP', 'ORIENT', 'CHECK', 'OUTPUT'];
 
@@ -108,5 +114,5 @@ for (const c of COMMANDS) {
 }
 
 // default feature names (Extrude1, ...) and ids (ex1, ...) per feature type
-export const TYPE_NAMES = { sketch: 'Sketch', extrude: 'Extrude', revolve: 'Revolve', sweep: 'Sweep', loft: 'Loft', hole: 'Hole', fillet: 'Fillet', chamfer: 'Chamfer', shell: 'Shell', box: 'Box', cylinder: 'Cylinder', sphere: 'Sphere', torus: 'Torus', cone: 'Cone', thread: 'Thread', pattern_rect: 'RectPattern', pattern_circ: 'CircPattern', pattern_path: 'PathPattern', mirror: 'Mirror', align: 'Align', combine: 'Combine', move: 'Move', remove: 'Remove', plane: 'Plane', axis: 'Axis', point: 'Point', script: 'Script', import: 'Import', press_pull: 'PressPull', draft: 'Draft', split_body: 'Split', scale: 'Scale', coil: 'Coil', text: 'Text', delete_face: 'DeleteFace', rib: 'Rib', split_face: 'SplitFace', thicken: 'Thicken' };
-export const ID_PREFIXES = { sketch: 'sk', extrude: 'ex', revolve: 'rv', fillet: 'fl', chamfer: 'ch', hole: 'ho', press_pull: 'pp', delete_face: 'df', split_body: 'sp', draft: 'dr', split_face: 'sf', thicken: 'tk' };
+export const TYPE_NAMES = { sketch: 'Sketch', extrude: 'Extrude', revolve: 'Revolve', sweep: 'Sweep', loft: 'Loft', hole: 'Hole', fillet: 'Fillet', chamfer: 'Chamfer', shell: 'Shell', box: 'Box', cylinder: 'Cylinder', sphere: 'Sphere', torus: 'Torus', cone: 'Cone', thread: 'Thread', pattern_rect: 'RectPattern', pattern_circ: 'CircPattern', pattern_path: 'PathPattern', mirror: 'Mirror', align: 'Align', combine: 'Combine', move: 'Move', remove: 'Remove', plane: 'Plane', axis: 'Axis', point: 'Point', script: 'Script', import: 'Import', press_pull: 'PressPull', draft: 'Draft', split_body: 'Split', scale: 'Scale', coil: 'Coil', text: 'Text', delete_face: 'DeleteFace', rib: 'Rib', split_face: 'SplitFace', thicken: 'Thicken', joint_origin: 'JointOrigin' };
+export const ID_PREFIXES = { sketch: 'sk', extrude: 'ex', revolve: 'rv', fillet: 'fl', chamfer: 'ch', hole: 'ho', press_pull: 'pp', delete_face: 'df', split_body: 'sp', draft: 'dr', split_face: 'sf', thicken: 'tk', joint_origin: 'jo' };

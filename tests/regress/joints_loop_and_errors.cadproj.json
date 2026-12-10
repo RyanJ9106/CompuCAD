@@ -1,0 +1,681 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "joints_loop_and_errors",
+ "comment": "Stage 5A solver errors: a second joint on an already positioned component (closed loop) is an error naming it and changes nothing (the lid stays on the first joint); a joint between two grounded components, a lost origin, a missing component, both sides in one component, an unknown type and a bad value expression are errors; a suppressed joint is reported as such. Components no joint reaches keep their captured position; an ungrounded island keeps its first component where captured and the other follows it (IslandB 2 mm above IslandA's top face, turned like it). Features are never affected.",
+ "source": "stage5/5A",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    60,
+    60,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new",
+   "component": "c1"
+  },
+  {
+   "id": "b2",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new",
+   "component": "c2"
+  },
+  {
+   "id": "b3",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new",
+   "component": "c3"
+  },
+  {
+   "id": "b4",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new",
+   "component": "c4"
+  },
+  {
+   "id": "b5",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new",
+   "component": "c5"
+  },
+  {
+   "id": "b6",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new",
+   "component": "c6"
+  }
+ ],
+ "components": {
+  "c1": {
+   "name": "Base",
+   "bodies": [
+    "b1"
+   ],
+   "grounded": true
+  },
+  "c2": {
+   "name": "Lid",
+   "bodies": [
+    "b2"
+   ],
+   "position": {
+    "t": [
+     0,
+     0,
+     -40
+    ]
+   }
+  },
+  "c3": {
+   "name": "Fixed",
+   "bodies": [
+    "b3"
+   ],
+   "grounded": true,
+   "position": {
+    "t": [
+     100,
+     0,
+     0
+    ]
+   }
+  },
+  "c4": {
+   "name": "Loose",
+   "bodies": [
+    "b4"
+   ],
+   "position": {
+    "t": [
+     0,
+     100,
+     0
+    ]
+   }
+  },
+  "c5": {
+   "name": "IslandA",
+   "bodies": [
+    "b5"
+   ],
+   "position": {
+    "t": [
+     -100,
+     0,
+     0
+    ],
+    "r": [
+     0,
+     0,
+     90
+    ]
+   }
+  },
+  "c6": {
+   "name": "IslandB",
+   "bodies": [
+    "b6"
+   ],
+   "position": {
+    "t": [
+     0,
+     0,
+     0
+    ]
+   }
+  }
+ },
+ "joints": [
+  {
+   "id": "j1",
+   "name": "Hinge",
+   "type": "revolute",
+   "a": {
+    "component": "c2",
+    "origin": {
+     "kind": "face_center",
+     "face": {
+      "tag": "b2/bottom",
+      "p": [
+       0,
+       0,
+       0
+      ],
+      "n": [
+       0,
+       0,
+       -1
+      ],
+      "t": "plane"
+     }
+    }
+   },
+   "b": {
+    "component": "c1",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      0,
+      10
+     ]
+    }
+   },
+   "value": {
+    "rot": "30"
+   }
+  },
+  {
+   "id": "j2",
+   "name": "Extra",
+   "type": "rigid",
+   "a": {
+    "component": "c2",
+    "origin": {
+     "kind": "face_center",
+     "face": {
+      "tag": "b2/bottom",
+      "p": [
+       0,
+       0,
+       0
+      ],
+      "n": [
+       0,
+       0,
+       -1
+      ],
+      "t": "plane"
+     }
+    }
+   },
+   "b": {
+    "component": "c1",
+    "origin": {
+     "kind": "point",
+     "p": [
+      20,
+      0,
+      10
+     ]
+    }
+   }
+  },
+  {
+   "id": "j3",
+   "name": "Grounds",
+   "type": "rigid",
+   "a": {
+    "component": "c3",
+    "origin": {
+     "kind": "face_center",
+     "face": {
+      "tag": "b3/bottom",
+      "p": [
+       0,
+       0,
+       0
+      ],
+      "n": [
+       0,
+       0,
+       -1
+      ],
+      "t": "plane"
+     }
+    }
+   },
+   "b": {
+    "component": "c1",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      20,
+      10
+     ]
+    }
+   }
+  },
+  {
+   "id": "j4",
+   "name": "Lost",
+   "type": "rigid",
+   "a": {
+    "component": "c4",
+    "origin": {
+     "kind": "face_center",
+     "face": {
+      "tag": "zz9/top",
+      "p": [
+       500,
+       500,
+       500
+      ],
+      "n": [
+       1,
+       0,
+       0
+      ],
+      "t": "plane"
+     }
+    }
+   },
+   "b": {
+    "component": "c1",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      0,
+      10
+     ]
+    }
+   }
+  },
+  {
+   "id": "j5",
+   "name": "NoComp",
+   "type": "rigid",
+   "a": {
+    "component": "c9",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      0,
+      0
+     ]
+    }
+   },
+   "b": {
+    "component": "c1",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      0,
+      10
+     ]
+    }
+   }
+  },
+  {
+   "id": "j6",
+   "name": "Same",
+   "type": "rigid",
+   "a": {
+    "component": "c4",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      0,
+      0
+     ]
+    }
+   },
+   "b": {
+    "component": "c4",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      0,
+      10
+     ]
+    }
+   }
+  },
+  {
+   "id": "j7",
+   "name": "Bad type",
+   "type": "weld",
+   "a": {
+    "component": "c4",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      0,
+      0
+     ]
+    }
+   },
+   "b": {
+    "component": "c1",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      0,
+      10
+     ]
+    }
+   }
+  },
+  {
+   "id": "j8",
+   "name": "Island",
+   "type": "slider",
+   "a": {
+    "component": "c6",
+    "origin": {
+     "kind": "face_center",
+     "face": {
+      "tag": "b6/bottom",
+      "p": [
+       0,
+       0,
+       0
+      ],
+      "n": [
+       0,
+       0,
+       -1
+      ],
+      "t": "plane"
+     }
+    }
+   },
+   "b": {
+    "component": "c5",
+    "origin": {
+     "kind": "face_center",
+     "face": {
+      "tag": "b5/top",
+      "p": [
+       0,
+       0,
+       10
+      ],
+      "n": [
+       0,
+       0,
+       1
+      ],
+      "t": "plane"
+     }
+    }
+   },
+   "value": {
+    "slide": "2"
+   }
+  },
+  {
+   "id": "j9",
+   "name": "Off",
+   "type": "rigid",
+   "a": {
+    "component": "c4",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      0,
+      0
+     ]
+    }
+   },
+   "b": {
+    "component": "c1",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      0,
+      10
+     ]
+    }
+   },
+   "suppressed": true
+  },
+  {
+   "id": "j10",
+   "name": "BadExpr",
+   "type": "slider",
+   "a": {
+    "component": "c4",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      0,
+      0
+     ]
+    }
+   },
+   "b": {
+    "component": "c1",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      0,
+      10
+     ]
+    }
+   },
+   "value": {
+    "slide": "nope+1"
+   }
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "errors",
+   "features": {
+    "*": "ok"
+   },
+   "joints": {
+    "j1": {
+     "status": "ok",
+     "child": "c2"
+    },
+    "j2": {
+     "status": "error",
+     "msg~": "Joint 'Extra' over-constrains the assembly: Lid is already positioned by 'Hinge'"
+    },
+    "j3": {
+     "status": "error",
+     "msg~": "Joint 'Grounds'.*both of its components are grounded"
+    },
+    "j4": {
+     "status": "error",
+     "msg~": "Joint 'Lost': origin on Loose: face reference lost"
+    },
+    "j5": {
+     "status": "error",
+     "msg~": "component A 'c9' does not exist"
+    },
+    "j6": {
+     "status": "error",
+     "msg~": "same component"
+    },
+    "j7": {
+     "status": "error",
+     "msg~": "unknown joint type"
+    },
+    "j8": {
+     "status": "ok",
+     "child": "c6"
+    },
+    "j9": "suppressed",
+    "j10": {
+     "status": "error",
+     "msg~": "Joint 'BadExpr': bad value"
+    }
+   },
+   "components": {
+    "c2": {
+     "placement": [
+      0.8660254037844387,
+      -0.49999999999999994,
+      0,
+      0,
+      0.49999999999999994,
+      0.8660254037844387,
+      0,
+      0,
+      0,
+      0,
+      1,
+      10,
+      0,
+      0,
+      0,
+      1
+     ]
+    },
+    "c3": {
+     "placement": [
+      1,
+      0,
+      0,
+      100,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1
+     ]
+    },
+    "c4": {
+     "placement": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      100,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1
+     ]
+    },
+    "c5": {
+     "placement": [
+      0,
+      -1,
+      0,
+      -100,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1
+     ]
+    },
+    "c6": {
+     "placement": [
+      0,
+      -1,
+      0,
+      -100,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      12,
+      0,
+      0,
+      0,
+      1
+     ]
+    }
+   }
+  }
+ ]
+}

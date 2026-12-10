@@ -298,6 +298,7 @@ export class PrintMode {
       </div>`;
     };
     const issues = ck ? ck.issues : [];
+    const hasComps = !!(this.project.components && Object.keys(this.project.components).length);
     el.innerHTML = `
       <div class="pp-head"><span class="pp-title">Print</span><span class="pp-printer" title="Printer & slicer setup">${esc(pr.name || '')} · ${pr.bed ? pr.bed.map((v) => fmt(v, 0)).join('×') : ''} · ${fmt(pr.nozzle || 0.4, 2)} mm</span></div>
       <div class="pp-busy${this._busy ? '' : ' hidden'}">${esc(this._busy || '')}</div>
@@ -307,6 +308,7 @@ export class PrintMode {
         <button class="btn" data-g="check">Check</button>
       </div>
       <label class="pp-toggle"><input type="checkbox" data-g="overhang"${this.showOverhang === false ? '' : ' checked'}> Show overhangs (red = needs support)</label>
+      ${hasComps ? `<label class="pp-toggle" title="Parts of one component are placed next to each other on the plate"><input type="checkbox" data-g="group"${(this.project.print || {}).groupBy === 'component' ? ' checked' : ''}> Group by component</label>` : ''}
       <div class="pp-sec">Bodies <span class="tcount">${bodies.length}</span>${r && r.plates > 1 ? `<span class="pp-note">${r.plates} plates</span>` : ''}</div>
       <div class="pp-list">${bodies.length ? bodies.map(row).join('') : '<div class="muted">No visible bodies. Show a body in the browser to print it.</div>'}</div>
       ${ck ? `<div class="pp-sec">Printability <span class="tcount">${issues.length}</span></div>
@@ -319,6 +321,7 @@ export class PrintMode {
       </div>`;
     el.querySelectorAll('[data-g]').forEach((b) => {
       const g = b.dataset.g;
+      if (g === 'group') { b.onchange = () => { this.app.pushUndo(); this.printBlock().groupBy = b.checked ? 'component' : 'none'; this.app.scheduleSave(); this.refresh(true); }; return; }
       if (g === 'overhang') { b.onchange = () => { this.showOverhang = b.checked; this.refresh(); }; return; }
       b.onclick = () => ({ orient: () => this.orient('auto'), flat: () => this.togglePick(), check: () => this.runCheck(), send: () => this.send(), '3mf': () => this.download(), setup: () => this.openSetup() }[g])();
     });

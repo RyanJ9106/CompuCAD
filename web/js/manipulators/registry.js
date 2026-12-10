@@ -22,6 +22,7 @@ import sweep from './sweep.js';
 import loft from './loft.js';
 import pattern from './pattern.js';
 import move from './move.js';
+import joint from './joint.js';
 
 export const MANIPULATORS = {
   press_pull: pressPull,
@@ -44,6 +45,8 @@ export const MANIPULATORS = {
   pattern_circ: pattern,
   pattern_path: pattern,
   move,
+  joint,  // 5A: first free DOF of the joint (world frame)
+  joint_asbuilt: joint,
 };
 
 const fmt = (v) => String(+(+v).toFixed(3));

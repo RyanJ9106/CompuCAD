@@ -29,6 +29,7 @@ import remove from './remove.js';
 import construct from './construct.js';
 import script from './script.js';
 import importStep from './import.js';
+import joint from './joint.js';
 
 // schema modules in toolbar order (FEATURES keeps this key order); a type defined twice is an error
 const MODULES = [
@@ -60,6 +61,7 @@ const MODULES = [
   construct,
   script,
   importStep,
+  joint,
 ];
 
 export const FEATURES = {};

@@ -23,8 +23,8 @@ export const api = {
   async solve(feature, parameters, plane, drag) { return (await req('POST', '/api/solve', { feature, parameters, plane, drag })).json(); },
   // Stage 4C: would the constraints `ids` (already in feature.constraints) over-constrain it? -> {check: {id: ok|redundant|conflict}}
   async checkConstraints(feature, parameters, ids) { return (await req('POST', '/api/solve', { feature, parameters, check: ids })).json(); },
-  async exportFile(project, format, bodies, tolerance, angular, name) {
-    const res = await req('POST', '/api/export', { project, format, bodies, tolerance, angular, name });
+  async exportFile(project, format, bodies, tolerance, angular, name, split) {
+    const res = await req('POST', '/api/export', { project, format, bodies, tolerance, angular, name, split: split || null });
     const blob = await res.blob();
     const cd = res.headers.get('Content-Disposition') || '';
     const m = cd.match(/filename="([^"]+)"/);

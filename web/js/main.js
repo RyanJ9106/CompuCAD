@@ -10,6 +10,8 @@ import { PRESELECT, preselection } from './preselect.js';
 import { pickSnapPoint } from './dialogs/snap.js';
 import { facePlaneSpec, setBodyEdgeSource, setPlacementSource, toComponentFrame } from './selection.js';
 import { ComponentsPart } from './components.js';
+import { JointsPart } from './joints.js';
+import { LinkedPart } from './assembly/linked.js';
 import { PrintMode } from './print.js';
 import { IS_MAC, isDeleteKey, isMultiSelect, keyLabel, localizeTitles, navMode } from './platform.js';
 import { fillIcons, ui } from './ui-icons.js';
@@ -39,7 +41,7 @@ class App {
     this.viewer.navMode = () => navMode(this.prefs);   // mouse | trackpad (platform.js)
     this.sketcher = new Sketcher(this);
     this.print = new PrintMode(this);   // PRINT tab (print.js)
-    this.viewer.onPointer = (type, e) => (this.sketcher.active ? this.sketcher.onPointer(type, e) : false);
+    this.viewer.onPointer = (type, e) => (this.sketcher.active ? this.sketcher.onPointer(type, e) : this.jointPointer(type, e));   // 5A: joint origin snap hover
     this.viewer.onPick = (hit, e) => this.handlePick(hit, e);
     this.viewer.onHover = (hit) => this.onHover(hit);
     this.viewer.onContext = (hit, e) => this.viewportContext(hit, e);
@@ -208,7 +210,7 @@ class App {
     const fd = d.def.fields.find((x) => x.key === d.activeField);
     return !!fd && SELECT_TYPES.has(fd.type) && (!fd.show || fd.show(d.f));
   }
-  previewId() { return this.dialog && !this.dialog.def.noFeature ? this.dialog.f.id : null; }
+  previewId() { return this.dialog && !this.dialog.def.noFeature && !this.dialog.def.assembly ? this.dialog.f.id : null; }
 
   // red markers for references the feature reported as lost (st.lost: item indices, or {fieldKey: [indices]})
   // or as failing (st.badEdges: [{m}] / [[x,y,z]])
@@ -237,7 +239,8 @@ class App {
     const p = this.payload;
     // before setBodies: it may trim mesh-cache entries the preview still needs
     const pv = this.dialog && p.preview && p.preview.id === this.dialog.f.id ? p.preview : null;
-    if (!this.compMove) this._livePlace = null;   // the payload carries the captured placement now
+    const drawn = { ...(this.viewer.compPlace || {}) };   // 5A: where components were drawn (joint preview glides from there)
+    if (!this.compMove && !this._jointPlay) this._livePlace = null;   // the payload carries the captured placement now
     this.applyPlacements();   // Stage 5.0 component placements (components.js), before any drawing
     this.viewer.setPreviewBodies(pv);
     this.viewer.setBodies(this.viewerBodies());
@@ -251,7 +254,7 @@ class App {
     this.updateWelcome();
     if (this.print && this.print.active) this.print.onPayload();
     if (this.dialog) {
-      const st = p.features.find((f) => f.id === this.dialog.f.id);
+      const st = this.dialog.def.assembly ? this.assemblyDialogStatus() : p.features.find((f) => f.id === this.dialog.f.id);   // 5A joints (joints.js)
       this.dialog.setStatus(st);
       const M = this.featureMatrix(this.dialog.f);   // stored points are in the feature's component frame
       this.viewer.setPreviewIssues(this.placePoints(this.featureIssues(st), M));
@@ -261,6 +264,8 @@ class App {
     // an older (drag-rest) one and a newer preview is still queued or debounced (2I)
     if (!this._rbNext && !this._pvT) this._ghostHold = false;
     this.updateManipulator();
+    this.updateJointGlyphs();   // 5A joint glyphs / origin triads
+    this.animateJointPlacements(drawn);   // 5A: the joint dialog's component glides to its new placement
   }
 
   refreshSketchDisplay() {
@@ -373,6 +378,7 @@ class App {
     if (this.measure) { this.measurePick(hit); return; }   // measures where things are drawn
     if (this.compMove) return;   // the component triad owns the canvas (components.js)
     hit = toComponentFrame(hit);   // Stage 5.0: picks are stored in the picked component's frame (selection.js)
+    if (hit && (this.sketcher.active || (this.dialog && !this.dialog.def.noFeature)) && this.guardReadOnly(hit)) return;   // 5C: linked / instance bodies are read-only
     if (this.sketcher.active) {
       if (this.sketcher.tool === 'project' || this.sketcher.tool === 'intersect') this.sketcher.projectHit(hit, e);
       return;
@@ -550,8 +556,10 @@ class App {
     if (name === 'section') { this.openSection(); return; }
     if (name === 'overhang') { this.toggleOverhang(); return; }
     if (name === 'interference') { this.runInterference(); return; }
+    if (name === 'bom') { this.openBom(); return; }
     if (name === 'com') { this.toggleCOM(); return; }
     if (name === 'palette') { this.openPalette(); return; }
+    if (this.isAssembleTool(name)) { this.runAssembleTool(name); return; }   // 5A joints (joints.js)
     const cp = COMMAND_PRESETS[name];
     if (cp) { this.openFeatureDialog(cp.feature, null, cp.values); return; }
     this.openFeatureDialog(name);
@@ -576,6 +584,7 @@ class App {
     const wel = $('#welcome'); if (wel) wel.remove();
     if (this.print.active) this.setTab('solid');
     const def = FEATURES[type]; if (!def) return;
+    if (def.assembly) { this.openAssemblyDialog(type, existing || null); return; }   // 5A joints / rigid groups (joints.js)
     let f, isNew = !existing;
     if (def.noFeature) f = { plane: 'XY', id: '__sketchpick' };
     else {
@@ -622,7 +631,8 @@ class App {
 
   closeDialog(ok, silent) {
     const d = this.dialog; if (!d) return;
-    if (ok && d.okBlocked && !d.def.noFeature) { this.toast('Fix the error in the dialog first (or Cancel)', 'err'); return; }
+    if (ok && d.okBlocked && !d.def.noFeature) { this.toast(d.def.assembly ? 'Finish the selections first (or Cancel)' : 'Fix the error in the dialog first (or Cancel)', 'err'); return; }
+    this.stopJointPlay(); this._jointHover = null;   // 5A
     this.dialog = null;
     this.viewer.setPreviewBodies(null);
     this.viewer.setPreviewIssues([]);
@@ -646,7 +656,7 @@ class App {
         this.scheduleSave(200);
       }
     }
-    if (!silent) this.rebuild();
+    if (!silent) this.rebuild(); else this.updateJointGlyphs();
     if (ok && !d.def.noFeature && d.def.afterOk) d.def.afterOk(this, d);  // schema hook (3A: press pull modify commit)
     this.refreshToolbar();
     if (this._pendingReload) { this._pendingReload = false; this.reloadFromDisk(); }
@@ -845,7 +855,7 @@ class App {
   // ================================================================ browser tree
   renderBrowser() {
     const el = $('#browser-tree');
-    const open = this._treeOpen = this._treeOpen || { origin: false, components: true, bodies: true, sketches: true, planes: true };
+    const open = this._treeOpen = this._treeOpen || { origin: false, components: true, joints: true, bodies: true, sketches: true, planes: true };
     const node = (html, cls = '') => { const d = document.createElement('div'); d.className = 'tnode ' + cls; d.innerHTML = html; return d; };
     const eye = (on) => `<span class="eye ${on ? '' : 'off'}" title="${on ? 'Hide' : 'Show'}">${ui(on ? 'eye' : 'eyeOff')}</span>`;
     const badge = (st) => (st === 'error' ? `<span class="tbadge err" title="Error">${ui('warn')}</span>` : st === 'warning' ? `<span class="tbadge warn" title="Warning">${ui('warn')}</span>` : '');
@@ -888,6 +898,11 @@ class App {
       const hdr = [...el.querySelectorAll('.tsection')].pop();
       hdr.dataset.section = 'components';
       hdr.oncontextmenu = (e) => { e.preventDefault(); this.componentsFolderMenu(e); };
+    }
+    // joints and rigid groups (5A, joints.js)
+    {
+      const rows = this.jointRows(node);
+      if (rows.length) { section('joints', 'Joints', rows.length, 'folder', rows); [...el.querySelectorAll('.tsection')].pop().dataset.section = 'joints'; }
     }
     // sketches
     const sketches = this.project.features.filter((f) => f.type === 'sketch');
@@ -1142,6 +1157,7 @@ class App {
       <div class="field"><label>Format</label><div class="seg" id="ex-fmt"><button data-v="stl" class="on">STL</button><button data-v="3mf">3MF</button><button data-v="step">STEP</button></div></div>
       <div class="field" style="margin-top:8px"><label>Quality</label><div class="seg" id="ex-q"><button data-v="0.05">Coarse</button><button data-v="0.01" class="on">Normal</button><button data-v="0.002">Fine</button></div></div>
       <div class="field" style="margin-top:8px"><label>File name</label><input type="text" id="ex-name" value="${esc(this.project.name)}"></div>
+      ${(this.project.components && Object.keys(this.project.components).length) ? `<div class="field" style="margin-top:8px" id="ex-split-f"><label>Components</label><div class="seg" id="ex-split"><button data-v="" class="on" title="One file with every component at its placement. STEP keeps the component structure, names and colours.">Assembly (placed)</button><button data-v="component" title="One file per component, each in its own frame (a zip when downloaded).">One file per component</button></div></div>` : ''}
       <div class="field" style="margin-top:8px;align-items:start"><label>Bodies</label><div class="checklist" id="ex-bodies"></div></div>
       <div class="dlg-note" style="margin-top:8px">Files download through the browser and are also saved to the <b>exports/</b> folder. 3MF keeps units (mm) for slicers; STEP is exact B-rep geometry for other CAD.</div>`;
     const list = body.querySelector('#ex-bodies');
@@ -1151,13 +1167,13 @@ class App {
       list.appendChild(l);
     }
     const segs = (sel) => { const s = body.querySelector(sel); s.querySelectorAll('button').forEach((b) => (b.onclick = () => { s.querySelectorAll('button').forEach((x) => x.classList.remove('on')); b.classList.add('on'); })); };
-    segs('#ex-fmt'); segs('#ex-q');
+    segs('#ex-fmt'); segs('#ex-q'); if (body.querySelector('#ex-split')) segs('#ex-split');
     this.modal('Export', body, [['Cancel', () => true], ['Export', async () => {
       const fmt = body.querySelector('#ex-fmt .on').dataset.v, tol = +body.querySelector('#ex-q .on').dataset.v;
       const ids = [...list.querySelectorAll('input:checked')].map((i) => i.value);
       if (!ids.length) { this.toast('Select at least one body', 'err'); return false; }
       try {
-        const r = await api.exportFile(this.project, fmt, ids, tol, tol < 0.005 ? 0.05 : 0.1, body.querySelector('#ex-name').value);
+        const r = await api.exportFile(this.project, fmt, ids, tol, tol < 0.005 ? 0.05 : 0.1, body.querySelector('#ex-name').value, body.querySelector('#ex-split .on')?.dataset.v || null);
         const a = document.createElement('a'); a.href = URL.createObjectURL(r.blob); a.download = r.filename; a.click();
         this.toast(`Exported ${r.filename} (saved to ${r.saved})`, 'ok');
       } catch (e) { this.toast('Export failed: ' + e.message, 'err'); return false; }
@@ -1458,7 +1474,7 @@ class App {
     if (e.key === 'Enter' && this.dialog && !this.dialog.def.noFeature) { this.closeDialog(true); return; }
     if (e.shiftKey && k === 'f') { this.viewer.fit(); return; }
     if (this.sketcher.active) return;
-    const map = { s: 'sketch_new', e: 'extrude', h: 'hole', f: 'fillet', m: 'move', i: 'measure', q: 'press_pull' };
+    const map = { s: 'sketch_new', e: 'extrude', h: 'hole', f: 'fillet', m: 'move', i: 'measure', q: 'press_pull', j: 'joint' };
     if (map[k] && !e.altKey) { this.runTool(map[k]); return; }
     if (isDeleteKey(e) && this.selection.length) {
       const b = this.selection.find((s) => s.bodyId);
@@ -1467,7 +1483,9 @@ class App {
   }
 }
 
+Object.assign(App.prototype, LinkedPart);   // Stage 5C linked components, instances, BOM (assembly/linked.js)
 Object.assign(App.prototype, ComponentsPart);   // Stage 5.0 components (components.js)
+Object.assign(App.prototype, JointsPart);   // Stage 5A joints (joints.js)
 
 window.app = new App();
 void exprInput;

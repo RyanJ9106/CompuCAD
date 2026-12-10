@@ -1,0 +1,62 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "linked_missing_source",
+ "comment": "Stage 5C",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "base",
+   "type": "box",
+   "size": [
+    50,
+    50,
+    5
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "operation": "new",
+   "component": "c0"
+  }
+ ],
+ "components": {
+  "c0": {
+   "name": "Base",
+   "grounded": true,
+   "bodies": [
+    "base"
+   ]
+  },
+  "c1": {
+   "name": "Gone",
+   "source": {
+    "file": "tests/regress/linked_src/does_not_exist.src.json"
+   }
+  },
+  "c2": {
+   "name": "Gone (2)",
+   "instanceOf": "c1"
+  }
+ },
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "model_still_builds",
+   "features": {
+    "*": "ok"
+   },
+   "bodyCount": 1,
+   "bodies": {
+    "base": {
+     "volume": 12500
+    }
+   }
+  }
+ ]
+}

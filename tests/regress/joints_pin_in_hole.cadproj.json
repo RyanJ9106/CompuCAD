@@ -1,0 +1,231 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "joints_pin_in_hole",
+ "comment": "Stage 5A: a cylindrical joint between circle-centre origins: the pin's bottom rim (Z = its bottom face normal) mates with the hole's top rim (Z = the plate's top normal), slide -P pushes the pin into the hole along the hole axis, rot turns it. Changing the plate thickness T moves the rim and the pin follows.",
+ "source": "stage5/5A",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "T": {
+   "expr": "10"
+  },
+  "P": {
+   "expr": "10"
+  }
+ },
+ "features": [
+  {
+   "id": "pl",
+   "type": "box",
+   "size": [
+    40,
+    40,
+    "T"
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new",
+   "component": "c1"
+  },
+  {
+   "id": "hc",
+   "type": "cylinder",
+   "diameter": 6,
+   "height": 40,
+   "position": [
+    0,
+    0,
+    -10
+   ],
+   "operation": "cut",
+   "component": "c1"
+  },
+  {
+   "id": "pin",
+   "type": "cylinder",
+   "diameter": 6,
+   "height": 20,
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "operation": "new",
+   "component": "c2"
+  }
+ ],
+ "components": {
+  "c1": {
+   "name": "Plate",
+   "bodies": [
+    "pl"
+   ],
+   "grounded": true
+  },
+  "c2": {
+   "name": "Pin",
+   "bodies": [
+    "pin"
+   ],
+   "position": {
+    "t": [
+     50,
+     0,
+     0
+    ]
+   }
+  }
+ },
+ "joints": [
+  {
+   "id": "j1",
+   "name": "Pin",
+   "type": "cylindrical",
+   "a": {
+    "component": "c2",
+    "origin": {
+     "kind": "circle_center",
+     "edge": {
+      "ft": [
+       "pin/bottom",
+       "pin/side"
+      ],
+      "m": [
+       -3,
+       0,
+       0
+      ],
+      "t": "circle"
+     },
+     "face": {
+      "tag": "pin/bottom",
+      "p": [
+       0,
+       0,
+       0
+      ],
+      "n": [
+       0,
+       0,
+       -1
+      ],
+      "t": "plane"
+     }
+    }
+   },
+   "b": {
+    "component": "c1",
+    "origin": {
+     "kind": "circle_center",
+     "edge": {
+      "ft": [
+       "pl/top",
+       "hc/side"
+      ],
+      "m": [
+       -3,
+       0,
+       10
+      ],
+      "t": "circle"
+     },
+     "face": {
+      "tag": "pl/top",
+      "p": [
+       0,
+       0,
+       10
+      ],
+      "n": [
+       0,
+       0,
+       1
+      ],
+      "t": "plane"
+     }
+    }
+   },
+   "value": {
+    "rot": "45",
+    "slide": "-P"
+   }
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "inserted",
+   "features": {
+    "*": "ok"
+   },
+   "joints": {
+    "j1": {
+     "status": "ok",
+     "child": "c2"
+    }
+   },
+   "components": {
+    "c2": {
+     "placement": [
+      0.7071067811865476,
+      -0.7071067811865476,
+      0,
+      0,
+      0.7071067811865476,
+      0.7071067811865476,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1
+     ]
+    }
+   }
+  },
+  {
+   "name": "thicker_plate",
+   "params": {
+    "T": "16"
+   },
+   "features": {
+    "*": "ok"
+   },
+   "joints": {
+    "j1": "ok"
+   },
+   "components": {
+    "c2": {
+     "placement": [
+      0.7071067811865476,
+      -0.7071067811865476,
+      0,
+      0,
+      0.7071067811865476,
+      0.7071067811865476,
+      0,
+      0,
+      0,
+      0,
+      1,
+      6,
+      0,
+      0,
+      0,
+      1
+     ]
+    }
+   }
+  }
+ ]
+}

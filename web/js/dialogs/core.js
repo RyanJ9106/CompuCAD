@@ -70,7 +70,7 @@ export class FeatureDialog {
   // blue note for an ok status with `info` (Stage 3: a reference followed its face by name after the geometry moved)
   setStatus(st) {
     const kind = st && st.status === 'error' ? 'err' : st && st.status === 'warning' ? 'warn' : st && st.info ? 'info' : '';
-    this.okBlocked = kind === 'err';
+    this.okBlocked = kind === 'err' || !!(st && st.block);   // block: an incomplete selection (5A joints)
     this.errEl.className = 'dlg-status' + (kind ? ' ' + kind : ' hidden');
     this.errEl.textContent = kind === 'info' ? st.info : kind ? (st.message || (kind === 'err' ? 'This feature failed' : 'Warning')) : '';
     const ok = this.el.querySelector('[data-a=ok]');

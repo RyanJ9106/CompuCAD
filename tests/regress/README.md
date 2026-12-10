@@ -89,7 +89,8 @@ outcome. A rebuild is shared between groups that use the same `params`.
 | `totalVolume`, `totalVolumeTol` | Sum of all body volumes (relative tolerance, default 1e-3). Useful when a fix may split one body into several. |
 | `sketches` | `{sketchId: {"dof": 0, "ok": true, "regions": 2}}`, checked against the solved sketch. |
 | `construction` | `{featureId: expectation}` for construction planes, axes and points. Plane keys: `normal`, `parallel` (normal up to sign), `contains` (list of points on the plane), and `center` / `size` for the drawn rectangle. Axis keys: `dir`, `parallel`, `contains`. Point key: `point`. `tol` sets the position tolerance (default 0.01 mm); directions are checked to 1e-4. |
-| `components` | Stage 5.0: `{componentId: {"bodies": [ids] (exact set; key `""` = the root component), "placement": [16 numbers, row-major 4x4], "tol"}}`. Placement tolerance default 1e-6. |
+| `components` | Stage 5.0: `{componentId: {"bodies": [ids] (exact set; key `""` = the root component), "placement": [16 numbers, row-major 4x4], "tol"}}`. Placement tolerance default 1e-6. With Stage 5A joints the placement is the solved one (joints / rigid groups applied). |
+| `joints` | Stage 5A: `{jointOrRigidGroupId: expectation}`; a status string (`"ok"`, `"error"`, `"suppressed"`) or `{"status", "msg~", "msg!~", "child"}` (`child` = the component the joint moves in the solved tree). Rigid groups written as plain lists have ids `rg1`, `rg2`, ... Check the resulting positions with `components` placements (tol 1e-6). |
 | `anyOf` | List of sub-groups, using the same keys except `name`, `xfail` and `params`. Passes if **any** of them holds. Use it when several fixes are acceptable, such as "clean error" or "correct geometry". |
 | `comment` | Free text. |
 

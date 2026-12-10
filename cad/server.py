@@ -181,6 +181,42 @@ def api_interference(req: ProjReq):
     return _guard(lambda: service.interference_payload(req.project))
 
 
+# ------------------------------------------------------------------ linked components, instances, BOM (5C)
+
+@app.post("/api/bom")
+def api_bom(req: ProjReq):
+    """Bill of materials of the (unsaved) project the client sends: {rows, totals, csv}."""
+    return _guard(lambda: service.bom_payload(req.project))
+
+
+@app.get("/api/bom")
+def api_bom_get(path: str | None = None, format: str = "json"):
+    """Bill of materials of a project file (default: the current one); `format=csv` returns the CSV text."""
+    def run():
+        p = _resolve(path) if path else hub.current
+        if p is None or not p.exists():
+            raise HTTPException(404, "No project")
+        data = service.bom_payload(service.load_project(p))
+        return Response(content=data["csv"], media_type="text/csv") if format == "csv" else data
+    return _guard(run)
+
+
+class BreakReq(BaseModel):
+    project: dict
+    component: str
+
+
+@app.post("/api/component/break_link")
+def api_break_link(req: BreakReq):
+    return _guard(lambda: service.break_link_payload(req.project, req.component))
+
+
+@app.get("/api/source/params")
+def api_source_params(file: str):
+    """Parameters of a project file (Linked Parameters dialog)."""
+    return _guard(lambda: service.source_params(file))
+
+
 class SolveReq(BaseModel):
     feature: dict
     parameters: dict | None = None
@@ -212,6 +248,7 @@ class ExportReq(BaseModel):
     tolerance: float = 0.01
     angular: float = 0.1
     name: str | None = None
+    split: str | None = None        # "component": one file per component (zipped when several)
 
 
 @app.post("/api/export")
@@ -221,7 +258,15 @@ def api_export(req: ExportReq):
         safe = "".join(c for c in name if c.isalnum() or c in " -_").strip() or "export"
         ext = {"step": "step", "stp": "step"}.get(req.format.lower(), req.format.lower())
         out = EXPORTS / f"{safe}.{ext}"
-        written = service.export_bodies(req.project, req.format, out, req.bodies, req.tolerance, req.angular)
+        written = service.export_bodies(req.project, req.format, out, req.bodies, req.tolerance, req.angular,
+                                       split=req.split)
+        if len(written) > 1:
+            import zipfile
+            zp = Path(written[0]).with_name(f"{safe}_components.zip")
+            with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
+                for w in written:
+                    z.write(w, Path(w).name)
+            written = [str(zp)]
         data = Path(written[0]).read_bytes()
         return Response(content=data, media_type="application/octet-stream",
                         headers={"Content-Disposition": f'attachment; filename="{Path(written[0]).name}"',
@@ -358,12 +403,42 @@ async def force_reload():
     return {"ok": True}
 
 
+def _linked_files(p: Path, cache={}):
+    """Files the current project links (Stage 5C), re-read only when the project file changed."""
+    try:
+        m = p.stat().st_mtime
+    except OSError:
+        return []
+    hit = cache.get(str(p))
+    if hit is None or hit[0] != m:
+        try:
+            from .assembly import linked
+            files = linked.linked_files(json.loads(p.read_text(encoding="utf-8")))
+        except Exception:  # noqa: BLE001
+            files = []
+        hit = cache[str(p)] = (m, files)
+    return hit[1]
+
+
 async def _watch():
+    linked_m: dict = {}
     while True:
         await asyncio.sleep(0.4)
         p = hub.current
         if p is None or not p.exists():
             continue
+        # a linked source file changed on disk: rebuild the open project through the usual reload
+        changed = False
+        for lf in _linked_files(p):
+            try:
+                lm = lf.stat().st_mtime
+            except OSError:
+                lm = 0
+            if linked_m.setdefault(lf, lm) != lm:
+                linked_m[lf] = lm
+                changed = True
+        if changed:
+            await hub.broadcast({"type": "reload", "path": _rel(p)})
         try:
             m = p.stat().st_mtime
         except OSError:

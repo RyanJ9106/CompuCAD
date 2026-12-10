@@ -1,0 +1,787 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "joints_types",
+ "comment": "Stage 5A: every joint type on a grounded base. Each block's origin is its bottom face centre (Z down); the base side is a fixed point frame on the base top (Z up), so the mated block sits on the point and placement = T(point) . motion(value): slider = slide along Z, cylindrical = Rz(rot) + slide along Z, pin_slot = slide along X then Rz, planar = slide X / slide2 Y + Rz, ball = Rz(rot) Ry(yaw) Rx(pitch), rigid = offset + angle about Z, revolute (about Z) driven by a parameter. A suppressed joint leaves its component at the captured position.",
+ "source": "stage5/5A",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "Q": {
+   "expr": "90"
+  }
+ },
+ "features": [
+  {
+   "id": "base",
+   "type": "box",
+   "size": [
+    100,
+    100,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new",
+   "component": "c0"
+  },
+  {
+   "id": "k1",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new",
+   "component": "c1"
+  },
+  {
+   "id": "k2",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new",
+   "component": "c2"
+  },
+  {
+   "id": "k3",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new",
+   "component": "c3"
+  },
+  {
+   "id": "k4",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new",
+   "component": "c4"
+  },
+  {
+   "id": "k5",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new",
+   "component": "c5"
+  },
+  {
+   "id": "k6",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new",
+   "component": "c6"
+  },
+  {
+   "id": "k7",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new",
+   "component": "c7"
+  }
+ ],
+ "components": {
+  "c0": {
+   "name": "Base",
+   "bodies": [
+    "base"
+   ],
+   "grounded": true
+  },
+  "c1": {
+   "name": "slider",
+   "bodies": [
+    "k1"
+   ],
+   "grounded": false,
+   "position": {
+    "t": [
+     0,
+     0,
+     -50
+    ],
+    "r": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "c2": {
+   "name": "cylindrical",
+   "bodies": [
+    "k2"
+   ],
+   "grounded": false,
+   "position": {
+    "t": [
+     0,
+     0,
+     -50
+    ],
+    "r": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "c3": {
+   "name": "pin_slot",
+   "bodies": [
+    "k3"
+   ],
+   "grounded": false,
+   "position": {
+    "t": [
+     0,
+     0,
+     -50
+    ],
+    "r": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "c4": {
+   "name": "planar",
+   "bodies": [
+    "k4"
+   ],
+   "grounded": false,
+   "position": {
+    "t": [
+     0,
+     0,
+     -50
+    ],
+    "r": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "c5": {
+   "name": "ball",
+   "bodies": [
+    "k5"
+   ],
+   "grounded": false,
+   "position": {
+    "t": [
+     0,
+     0,
+     -50
+    ],
+    "r": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "c6": {
+   "name": "rigid",
+   "bodies": [
+    "k6"
+   ],
+   "grounded": false,
+   "position": {
+    "t": [
+     0,
+     0,
+     -50
+    ],
+    "r": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "c7": {
+   "name": "revolute",
+   "bodies": [
+    "k7"
+   ],
+   "grounded": false,
+   "position": {
+    "t": [
+     0,
+     0,
+     -50
+    ],
+    "r": [
+     0,
+     0,
+     0
+    ]
+   }
+  }
+ },
+ "joints": [
+  {
+   "id": "j1",
+   "name": "slider",
+   "type": "slider",
+   "a": {
+    "component": "c1",
+    "origin": {
+     "kind": "face_center",
+     "face": {
+      "tag": "k1/bottom",
+      "p": [
+       0,
+       0,
+       0
+      ],
+      "n": [
+       0,
+       0,
+       -1
+      ],
+      "t": "plane"
+     }
+    }
+   },
+   "b": {
+    "component": "c0",
+    "origin": {
+     "kind": "point",
+     "p": [
+      30,
+      0,
+      10
+     ]
+    }
+   },
+   "value": {
+    "slide": "5"
+   }
+  },
+  {
+   "id": "j2",
+   "name": "cylindrical",
+   "type": "cylindrical",
+   "a": {
+    "component": "c2",
+    "origin": {
+     "kind": "face_center",
+     "face": {
+      "tag": "k2/bottom",
+      "p": [
+       0,
+       0,
+       0
+      ],
+      "n": [
+       0,
+       0,
+       -1
+      ],
+      "t": "plane"
+     }
+    }
+   },
+   "b": {
+    "component": "c0",
+    "origin": {
+     "kind": "point",
+     "p": [
+      -30,
+      0,
+      10
+     ]
+    }
+   },
+   "value": {
+    "rot": "90",
+    "slide": "2"
+   }
+  },
+  {
+   "id": "j3",
+   "name": "pin_slot",
+   "type": "pin_slot",
+   "a": {
+    "component": "c3",
+    "origin": {
+     "kind": "face_center",
+     "face": {
+      "tag": "k3/bottom",
+      "p": [
+       0,
+       0,
+       0
+      ],
+      "n": [
+       0,
+       0,
+       -1
+      ],
+      "t": "plane"
+     }
+    }
+   },
+   "b": {
+    "component": "c0",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      30,
+      10
+     ]
+    }
+   },
+   "value": {
+    "rot": "90",
+    "slide": "4"
+   }
+  },
+  {
+   "id": "j4",
+   "name": "planar",
+   "type": "planar",
+   "a": {
+    "component": "c4",
+    "origin": {
+     "kind": "face_center",
+     "face": {
+      "tag": "k4/bottom",
+      "p": [
+       0,
+       0,
+       0
+      ],
+      "n": [
+       0,
+       0,
+       -1
+      ],
+      "t": "plane"
+     }
+    }
+   },
+   "b": {
+    "component": "c0",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      -30,
+      10
+     ]
+    }
+   },
+   "value": {
+    "slide": "3",
+    "slide2": "-2",
+    "rot": "180"
+   }
+  },
+  {
+   "id": "j5",
+   "name": "ball",
+   "type": "ball",
+   "a": {
+    "component": "c5",
+    "origin": {
+     "kind": "face_center",
+     "face": {
+      "tag": "k5/bottom",
+      "p": [
+       0,
+       0,
+       0
+      ],
+      "n": [
+       0,
+       0,
+       -1
+      ],
+      "t": "plane"
+     }
+    }
+   },
+   "b": {
+    "component": "c0",
+    "origin": {
+     "kind": "point",
+     "p": [
+      30,
+      30,
+      10
+     ]
+    }
+   },
+   "value": {
+    "pitch": "90"
+   }
+  },
+  {
+   "id": "j6",
+   "name": "rigid",
+   "type": "rigid",
+   "a": {
+    "component": "c6",
+    "origin": {
+     "kind": "face_center",
+     "face": {
+      "tag": "k6/bottom",
+      "p": [
+       0,
+       0,
+       0
+      ],
+      "n": [
+       0,
+       0,
+       -1
+      ],
+      "t": "plane"
+     }
+    }
+   },
+   "b": {
+    "component": "c0",
+    "origin": {
+     "kind": "point",
+     "p": [
+      -30,
+      30,
+      10
+     ]
+    }
+   },
+   "value": {},
+   "angle": "90",
+   "offset": [
+    0,
+    0,
+    "1"
+   ]
+  },
+  {
+   "id": "j7",
+   "name": "revolute",
+   "type": "revolute",
+   "a": {
+    "component": "c7",
+    "origin": {
+     "kind": "face_center",
+     "face": {
+      "tag": "k7/bottom",
+      "p": [
+       0,
+       0,
+       0
+      ],
+      "n": [
+       0,
+       0,
+       -1
+      ],
+      "t": "plane"
+     }
+    }
+   },
+   "b": {
+    "component": "c0",
+    "origin": {
+     "kind": "point",
+     "p": [
+      -30,
+      -30,
+      10
+     ]
+    }
+   },
+   "value": {
+    "rot": "Q"
+   }
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "all_types",
+   "features": {
+    "*": "ok"
+   },
+   "joints": {
+    "j1": {
+     "status": "ok",
+     "child": "c1"
+    },
+    "j2": {
+     "status": "ok",
+     "child": "c2"
+    },
+    "j3": {
+     "status": "ok",
+     "child": "c3"
+    },
+    "j4": {
+     "status": "ok",
+     "child": "c4"
+    },
+    "j5": {
+     "status": "ok",
+     "child": "c5"
+    },
+    "j6": {
+     "status": "ok",
+     "child": "c6"
+    },
+    "j7": {
+     "status": "ok",
+     "child": "c7"
+    }
+   },
+   "components": {
+    "c1": {
+     "placement": [
+      1,
+      0,
+      0,
+      30,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      15,
+      0,
+      0,
+      0,
+      1
+     ]
+    },
+    "c2": {
+     "placement": [
+      0,
+      -1,
+      0,
+      -30,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      12,
+      0,
+      0,
+      0,
+      1
+     ]
+    },
+    "c3": {
+     "placement": [
+      0,
+      -1,
+      0,
+      4,
+      1,
+      0,
+      0,
+      30,
+      0,
+      0,
+      1,
+      10,
+      0,
+      0,
+      0,
+      1
+     ]
+    },
+    "c4": {
+     "placement": [
+      -1,
+      0,
+      0,
+      3,
+      0,
+      -1,
+      0,
+      -32,
+      0,
+      0,
+      1,
+      10,
+      0,
+      0,
+      0,
+      1
+     ]
+    },
+    "c5": {
+     "placement": [
+      1,
+      0,
+      0,
+      30,
+      0,
+      0,
+      -1,
+      30,
+      0,
+      1,
+      0,
+      10,
+      0,
+      0,
+      0,
+      1
+     ]
+    },
+    "c6": {
+     "placement": [
+      0,
+      -1,
+      0,
+      -30,
+      1,
+      0,
+      0,
+      30,
+      0,
+      0,
+      1,
+      11,
+      0,
+      0,
+      0,
+      1
+     ]
+    },
+    "c7": {
+     "placement": [
+      0,
+      -1,
+      0,
+      -30,
+      1,
+      0,
+      0,
+      -30,
+      0,
+      0,
+      1,
+      10,
+      0,
+      0,
+      0,
+      1
+     ]
+    }
+   }
+  },
+  {
+   "name": "revolute_param",
+   "params": {
+    "Q": "-90"
+   },
+   "components": {
+    "c7": {
+     "placement": [
+      0,
+      1,
+      0,
+      -30,
+      -1,
+      0,
+      0,
+      -30,
+      0,
+      0,
+      1,
+      10,
+      0,
+      0,
+      0,
+      1
+     ]
+    }
+   }
+  }
+ ]
+}

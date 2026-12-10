@@ -1,0 +1,300 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "joints_as_built_rigid_group",
+ "comment": "Stage 5A: an as-built revolute joint (only B's origin, a point frame at (0,0,20) with Z up) keeps the Arm where it was captured at value 0 and turns it about the joint's Z axis otherwise; a rigid group [Arm, Rider] carries the Rider along (kept at its captured offset from the Arm). Other has no joint and stays captured.",
+ "source": "stage5/5A",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "Q": {
+   "expr": "90"
+  }
+ },
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    60,
+    60,
+    20
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new",
+   "component": "c1"
+  },
+  {
+   "id": "b2",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new",
+   "component": "c2"
+  },
+  {
+   "id": "b3",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new",
+   "component": "c3"
+  },
+  {
+   "id": "b4",
+   "type": "box",
+   "size": [
+    10,
+    10,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new",
+   "component": "c4"
+  }
+ ],
+ "components": {
+  "c1": {
+   "name": "Base",
+   "bodies": [
+    "b1"
+   ],
+   "grounded": true
+  },
+  "c2": {
+   "name": "Arm",
+   "bodies": [
+    "b2"
+   ],
+   "position": {
+    "t": [
+     10,
+     0,
+     20
+    ],
+    "r": [
+     0,
+     0,
+     30
+    ]
+   }
+  },
+  "c3": {
+   "name": "Rider",
+   "bodies": [
+    "b3"
+   ],
+   "position": {
+    "t": [
+     10,
+     10,
+     20
+    ],
+    "r": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "c4": {
+   "name": "Other",
+   "bodies": [
+    "b4"
+   ],
+   "position": {
+    "t": [
+     50,
+     50,
+     0
+    ]
+   }
+  }
+ },
+ "joints": [
+  {
+   "id": "j1",
+   "name": "Pivot",
+   "type": "revolute",
+   "asBuilt": true,
+   "a": {
+    "component": "c2"
+   },
+   "b": {
+    "component": "c1",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      0,
+      20
+     ]
+    }
+   },
+   "value": {
+    "rot": "Q"
+   }
+  }
+ ],
+ "rigidGroups": [
+  [
+   "c2",
+   "c3"
+  ]
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "at_0_as_captured",
+   "params": {
+    "Q": "0"
+   },
+   "features": {
+    "*": "ok"
+   },
+   "joints": {
+    "j1": {
+     "status": "ok",
+     "child": "c2"
+    },
+    "rg1": "ok"
+   },
+   "components": {
+    "c2": {
+     "placement": [
+      0.8660254037844387,
+      -0.49999999999999994,
+      0,
+      10,
+      0.49999999999999994,
+      0.8660254037844387,
+      0,
+      0,
+      0,
+      0,
+      1,
+      20,
+      0,
+      0,
+      0,
+      1
+     ]
+    },
+    "c3": {
+     "placement": [
+      1,
+      0,
+      0,
+      10,
+      0,
+      1,
+      0,
+      10,
+      0,
+      0,
+      1,
+      20,
+      0,
+      0,
+      0,
+      1
+     ]
+    },
+    "c4": {
+     "placement": [
+      1,
+      0,
+      0,
+      50,
+      0,
+      1,
+      0,
+      50,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1
+     ]
+    }
+   }
+  },
+  {
+   "name": "turned_90",
+   "components": {
+    "c2": {
+     "placement": [
+      -0.5,
+      -0.8660254037844386,
+      0,
+      0,
+      0.8660254037844386,
+      -0.5,
+      0,
+      10,
+      0,
+      0,
+      1,
+      20,
+      0,
+      0,
+      0,
+      1
+     ]
+    },
+    "c3": {
+     "placement": [
+      0,
+      -1,
+      0,
+      -10,
+      1,
+      0,
+      0,
+      10,
+      0,
+      0,
+      1,
+      20,
+      0,
+      0,
+      0,
+      1
+     ]
+    }
+   }
+  }
+ ]
+}

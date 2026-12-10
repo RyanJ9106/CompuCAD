@@ -1,0 +1,157 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "linked_three_instances",
+ "comment": "Stage 5C",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {},
+ "features": [
+  {
+   "id": "base",
+   "type": "box",
+   "size": [
+    50,
+    50,
+    5
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "operation": "new",
+   "component": "c0"
+  }
+ ],
+ "components": {
+  "c0": {
+   "name": "Base",
+   "grounded": true,
+   "bodies": [
+    "base"
+   ]
+  },
+  "c1": {
+   "name": "Screw",
+   "source": {
+    "file": "tests/regress/linked_src/screw.src.json",
+    "parameters": {
+     "len": "30"
+    }
+   },
+   "position": {
+    "t": [
+     0,
+     0,
+     10
+    ],
+    "r": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "c2": {
+   "name": "Screw (2)",
+   "instanceOf": "c1",
+   "position": {
+    "t": [
+     20,
+     0,
+     10
+    ],
+    "r": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "c3": {
+   "name": "Screw (3)",
+   "instanceOf": "c1",
+   "position": {
+    "t": [
+     40,
+     0,
+     10
+    ],
+    "r": [
+     0,
+     90,
+     0
+    ]
+   }
+  }
+ },
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "instances_placed",
+   "features": {
+    "*": "ok"
+   },
+   "bodyCount": 4,
+   "bodies": {
+    "c1:b1": {
+     "volume": 3000,
+     "bbox": [
+      30,
+      10,
+      10
+     ],
+     "placedMin": [
+      -15,
+      -5,
+      10
+     ]
+    },
+    "c2:b1": {
+     "volume": 3000,
+     "placedMin": [
+      5,
+      -5,
+      10
+     ]
+    },
+    "c3:b1": {
+     "volume": 3000,
+     "bbox": [
+      30,
+      10,
+      10
+     ]
+    },
+    "*": {
+     "solids": 1,
+     "valid": true
+    }
+   },
+   "components": {
+    "c1": {
+     "bodies": [
+      "c1:b1"
+     ]
+    },
+    "c2": {
+     "bodies": [
+      "c2:b1"
+     ]
+    },
+    "c3": {
+     "bodies": [
+      "c3:b1"
+     ]
+    },
+    "c0": {
+     "bodies": [
+      "base"
+     ]
+    }
+   }
+  }
+ ]
+}

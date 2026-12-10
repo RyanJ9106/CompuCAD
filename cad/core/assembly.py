@@ -140,6 +140,9 @@ def placements(project, values=None, state=None, solver=None) -> dict:
     return {cid: 4x4} for the components it drives; those replace the captured position."""
     comps = components_of(project)
     out = {cid: position_matrix(c.get("position"), values) for cid, c in comps.items()}
+    if solver is None and state is not None and comps and (project.get("joints") or project.get("rigidGroups")):
+        from ..assembly import joints as _joints   # Stage 5A
+        solver = _joints.solver
     if solver is not None:
         for cid, M in (solver(project, values, state) or {}).items():
             if cid in out:
@@ -186,6 +189,9 @@ class Assembly:
         except Exception:  # noqa: BLE001  (a bad position expression: treat as placed, never crash the rebuild)
             mats = {cid: None for cid in self.comps}
         self.placed = {cid for cid, M in mats.items() if M is None or not is_identity(M)}
+        if project.get("joints") or project.get("rigidGroups"):   # Stage 5A: components joints may move
+            from ..assembly import joints as _joints
+            self.placed |= _joints.driven_components(project)
 
     def salt(self) -> str:
         """Part of the rebuild cache hash: membership and which components are placed decide scoping and the

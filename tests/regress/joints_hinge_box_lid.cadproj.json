@@ -1,0 +1,68 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "joints_hinge_box_lid",
+ "comment": "Stage 5A: a box (grounded) and a lid (own component, captured far away) joined by a revolute joint on the box's front top edge (rotation about the edge = joint X). Origins are edge midpoints picked from the box top / lid bottom faces (Z = face normal, X along the edge); the frames mate. R = 0 closes the lid on the box, R = 90 stands it upright in front of the hinge. Changing the box width W moves the edge midpoint: the lid follows (hinge stays on the edge). A block on the box's front face is a slider along the face normal (-Y). Joint values never change the bodies.",
+ "source": "stage5/5A",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"W": {"expr": "40"}, "R": {"expr": "90"}, "S": {"expr": "5"}},
+ "features": [
+  {"id": "b1", "type": "box", "size": ["W", 30, 20], "position": [0, 0, 0], "centered": false, "operation": "new", "component": "c1"},
+  {"id": "b2", "type": "box", "size": [40, 30, 3], "position": [0, 0, 0], "centered": false, "operation": "new", "component": "c2"},
+  {"id": "b3", "type": "box", "size": [10, 10, 10], "position": [0, 0, 0], "centered": true, "operation": "new", "component": "c3"}
+ ],
+ "components": {
+  "c1": {"name": "Box", "bodies": ["b1"], "grounded": true},
+  "c2": {"name": "Lid", "bodies": ["b2"], "grounded": false, "position": {"t": [100, 0, 0], "r": [0, 0, 0]}},
+  "c3": {"name": "Block", "bodies": ["b3"], "grounded": false, "position": {"t": [0, -100, 0], "r": [0, 0, 0]}}
+ },
+ "joints": [
+  {"id": "j1", "name": "Hinge", "type": "revolute", "axis": "x",
+   "a": {"component": "c2", "origin": {"kind": "edge_mid", "edge": {"ft": ["b2/bottom", "b2/front"], "m": [20, 0, 0], "t": "line"},
+                                         "face": {"tag": "b2/bottom", "p": [20, 15, 0], "n": [0, 0, -1], "t": "plane"}}},
+   "b": {"component": "c1", "origin": {"kind": "edge_mid", "edge": {"ft": ["b1/top", "b1/front"], "m": [20, 0, 20], "t": "line"},
+                                         "face": {"tag": "b1/top", "p": [20, 15, 20], "n": [0, 0, 1], "t": "plane"}}},
+   "flip": false, "angle": "0", "offset": [0, 0, 0], "value": {"rot": "R"},
+   "limits": {"rot": {"min": "0", "max": "110", "rest": "0"}}},
+  {"id": "j2", "name": "Slide", "type": "slider",
+   "a": {"component": "c3", "origin": {"kind": "face_center", "tag": "b3/bottom", "p": [0, 0, 0], "n": [0, 0, -1], "t": "plane"}},
+   "b": {"component": "c1", "origin": {"kind": "face_center", "tag": "b1/front", "p": [20, 0, 10], "n": [0, -1, 0], "t": "plane"}},
+   "value": {"slide": "S"}}
+ ],
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "lid_upright",
+   "features": {"*": "ok"},
+   "bodies": {"b1": {"volume": 24000}, "b2": {"volume": 3600, "min": [0, 0, 0], "max": [40, 30, 3], "placedMin": [0, -3, 20], "placedMax": [40, 0, 50]}},
+   "joints": {"j1": {"status": "ok", "child": "c2"}, "j2": {"status": "ok", "child": "c3"}},
+   "components": {
+    "c1": {"placement": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]},
+    "c2": {"placement": [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 20, 0, 0, 0, 1]},
+    "c3": {"placement": [1, 0, 0, 20, 0, 0, -1, -5, 0, 1, 0, 10, 0, 0, 0, 1]}
+   }
+  },
+  {
+   "name": "lid_closed",
+   "params": {"R": "0", "S": "0"},
+   "bodies": {"b2": {"volume": 3600, "placedMin": [0, 0, 20], "placedMax": [40, 30, 23]}},
+   "components": {
+    "c2": {"placement": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 20, 0, 0, 0, 1]},
+    "c3": {"placement": [1, 0, 0, 20, 0, 0, -1, 0, 0, 1, 0, 10, 0, 0, 0, 1]}
+   }
+  },
+  {
+   "name": "wider_box_keeps_hinge_on_edge",
+   "params": {"W": "60"},
+   "features": {"*": "ok"},
+   "bodies": {"b1": {"volume": 36000}, "b2": {"placedMin": [10, -3, 20], "placedMax": [50, 0, 50]}},
+   "joints": {"j1": "ok", "j2": "ok"},
+   "components": {
+    "c2": {"placement": [1, 0, 0, 10, 0, 0, -1, 0, 0, 1, 0, 20, 0, 0, 0, 1]},
+    "c3": {"placement": [1, 0, 0, 30, 0, 0, -1, -5, 0, 1, 0, 10, 0, 0, 0, 1]}
+   }
+  }
+ ]
+}

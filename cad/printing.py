@@ -22,6 +22,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .core import assembly
+
 PRINTERS = {
     "Bambu Lab H2D": {"bed": [325, 320, 325]},                     # single-nozzle print area
     "Bambu Lab H2D (two-nozzle print)": {"bed": [300, 320, 325]},  # area both nozzles reach
@@ -272,30 +274,43 @@ def _bodies(project, state, only=None):
     return out
 
 
+def print_occurrences(project, state, only=None):
+    """What the PRINT tab lays out: one entry per occurrence of a visible body (cad/occurrences.py), in its own
+    component frame (never placed). Today = one per body (id == body id); linked instances add more entries."""
+    from . import occurrences
+    return occurrences.occurrences(project, state, None, only=None if only is None else set(only), hidden="keep")
+
+
 def layout(project, state, meshes=None):
-    """Per body: 4x4 model->print matrix (row-major), print size, bed fit. Bodies are packed in rows on the bed."""
+    """Per occurrence: 4x4 model->print matrix (row-major), print size, bed fit. Parts are packed in rows on the bed.
+    `print.groupBy == "component"`: parts of one component sit together (each component starts a new row)."""
     pr = printer_of(project)
     bed = pr["bed"]
-    gap = float((project.get("print") or {}).get("spacing") or 6)
+    pcfg = project.get("print") or {}
+    gap = float(pcfg.get("spacing") or 6)
+    group = pcfg.get("groupBy") == "component"
+    corder = {c: i for i, c in enumerate(assembly.components_of(project))}
     items = []
-    for b in _bodies(project, state):
-        R = rot_of(project, b["id"])
-        if meshes is not None and b["id"] in meshes:
-            V = meshes[b["id"]][0]
-        else:
-            V, _ = body_mesh(b["shape"], 0.2, 0.5)
+    mcache = {}
+    for o in print_occurrences(project, state):
+        bid = o["body"]
+        R = rot_of(project, bid)
+        if bid not in mcache:
+            mcache[bid] = meshes[bid][0] if meshes is not None and bid in meshes else body_mesh(o["shape"], 0.2, 0.5)[0]
+        V = mcache[bid]
         if not len(V):
             continue
         P = V @ R.T
         lo, hi = P.min(0), P.max(0)
-        items.append({"id": b["id"], "R": R, "lo": lo, "hi": hi, "size": hi - lo})
+        items.append({"id": o["id"], "R": R, "lo": lo, "hi": hi, "size": hi - lo, "cid": o["cid"],
+                      "g": (corder.get(o["cid"], len(corder)) if group else 0)})
     # shelf packing per plate: deepest first, rows along X; a body that doesn't fit the rest of a plate starts the
     # next plate (plates sit side by side along +X, PLATE_GAP apart; plate 0 is the bed at the origin)
-    order = sorted(items, key=lambda it: (-it["size"][1], -it["size"][0]))
+    order = sorted(items, key=lambda it: (it["g"], -it["size"][1], -it["size"][0]))
     plates = []          # each: {"items": [...], "x", "y", "row_d", "w", "d"}
 
     def new_plate():
-        plates.append({"items": [], "x": 0.0, "y": 0.0, "row_d": 0.0, "w": 0.0, "d": 0.0})
+        plates.append({"items": [], "x": 0.0, "y": 0.0, "row_d": 0.0, "w": 0.0, "d": 0.0, "g": None})
         return plates[-1]
 
     for it in order:
@@ -303,7 +318,7 @@ def layout(project, state, meshes=None):
         target = None
         for pl in plates:
             x, y, row_d = pl["x"], pl["y"], pl["row_d"]
-            if x + w > bed[0] + 1e-6:                       # next row
+            if x + w > bed[0] + 1e-6 or (pl["g"] is not None and pl["g"] != it["g"]):   # next row
                 x, y, row_d = 0.0, y + row_d + gap, 0.0
             if x + w <= bed[0] + 1e-6 and y + d <= bed[1] + 1e-6:
                 target = (pl, x, y, row_d)
@@ -313,6 +328,7 @@ def layout(project, state, meshes=None):
         pl, x, y, row_d = target
         it["at"] = (x, y)
         pl["items"].append(it)
+        pl["g"] = it["g"]
         pl["x"], pl["y"], pl["row_d"] = x + w + gap, y, max(row_d, d)
         pl["w"], pl["d"] = max(pl["w"], x + w), max(pl["d"], y + max(row_d, d))
     out = {}
@@ -328,6 +344,8 @@ def layout(project, state, meshes=None):
             size = [float(v) for v in it["size"]]
             out[it["id"]] = {"m": [float(v) for v in M.reshape(-1)], "size": size, "fits": _fits(size, bed),
                              "rot": clean_rot(R), "plate": k}
+            if group:
+                out[it["id"]]["component"] = it["cid"]
     return {"bodies": out, "bed": bed, "printer": pr, "plates": max(1, len(plates)), "plateGap": PLATE_GAP,
             "packFits": len(plates) <= 1}
 
@@ -450,7 +468,7 @@ def check(project, state, bodies=None):
             continue
         name = app.get(bid, {}).get("name", b.get("name", bid))
         M = lay["bodies"][bid]["m"]
-        R = rot_of(project, bid)
+        R = rot_of(project, b.get("origId") or bid)   # 5C: instances share the original's rotation
         V, T, Pl = meshes[bid]
         m = orient_metrics(V, T, R, pr, Pl)
         bi = []
@@ -590,19 +608,21 @@ def write_3mf(path, objects, bed):
 
 def print_3mf(project, state, path, bodies=None, tol=0.01, ang=0.1):
     """Write the print layout (oriented, packed bodies) as a multi-object 3MF. Returns (path, layout)."""
-    sel = _bodies(project, state, bodies)
+    sel = print_occurrences(project, state, bodies)
     if not sel:
         raise ValueError("No visible bodies to print")
-    meshes = {b["id"]: body_mesh(b["shape"], tol, ang) for b in sel}
+    meshes = {}
+    for o in sel:
+        if o["body"] not in meshes:
+            meshes[o["body"]] = body_mesh(o["shape"], tol, ang)
     lay = layout(project, state, meshes)
-    app = project.get("bodies", {})
     objs = []
-    for b in sel:
-        if b["id"] not in lay["bodies"]:
+    for o in sel:
+        if o["id"] not in lay["bodies"]:
             continue
-        M = np.array(lay["bodies"][b["id"]]["m"]).reshape(4, 4)
-        V, T = meshes[b["id"]]
-        objs.append((app.get(b["id"], {}).get("name", b.get("name", b["id"])), V @ M[:3, :3].T + M[:3, 3], T))
+        M = np.array(lay["bodies"][o["id"]]["m"]).reshape(4, 4)
+        V, T = meshes[o["body"]]
+        objs.append((o["name"], V @ M[:3, :3].T + M[:3, 3], T))
     return write_3mf(path, objs, lay["bed"]), lay
 
 

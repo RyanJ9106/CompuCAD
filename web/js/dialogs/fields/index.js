@@ -52,6 +52,9 @@ import text from './text.js';
 import threadsize from './threadsize.js';
 import vec2 from './vec2.js';
 import vec3 from './vec3.js';
+import jointorigin from './jointorigin.js';
+import jointmotion from './jointmotion.js';
+import comppick from './comppick.js';
 
 export const FIELDS = {
   expr, text, code, check, seg, select, vec3, vec2, facepoints, rotate, holestd, sketchsel, features, axis,
@@ -66,6 +69,7 @@ export const FIELDS = {
   presspull,  // 2F: Press Pull faces / edge -> fillet / profile -> extrude
   pointref, skip,  // 2G: Move point-to-point / Align references, suppressed pattern instances
   featsel,  // 3C: Fillet / Chamfer feature selection (faces found by their persistent names)
+  jointorigin, jointmotion, comppick,  // 5A: joint origins (snap points), joint values + play, rigid group components
 };
 
 export const SELECT_TYPES = new Set(Object.keys(FIELDS).filter((k) => FIELDS[k].select));

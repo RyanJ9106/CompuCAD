@@ -211,11 +211,14 @@ def build_payload(project: dict, have=None, upto=None, preview=None) -> dict:
     density = MATERIALS.get(project.get("material", "PLA"), 1.24)
     appearance = project.get("bodies", {})
     bodies = []
+    sent_keys = set()   # instances share a body key: the mesh goes out once per payload (the client caches it by key)
     for i, b in enumerate(state.bodies):
         ap = appearance.get(b["id"], {})
+        if b.get("origId"):   # Stage 5C instance: colour / name follow the original's appearance until set on the instance
+            ap = {**{k: v for k, v in appearance.get(b["origId"], {}).items() if k in ("color", "name")}, **ap}
         entry = {
             "id": b["id"], "name": ap.get("name", b["name"]),
-            "color": ap.get("color", DEFAULT_COLORS[i % len(DEFAULT_COLORS)]),
+            "color": ap.get("color", b.get("color") or DEFAULT_COLORS[i % len(DEFAULT_COLORS)]),
             "visible": ap.get("visible", True), "key": b["key"],
         }
         skey = (b["key"], density)
@@ -236,8 +239,9 @@ def build_payload(project: dict, have=None, upto=None, preview=None) -> dict:
             except Exception as exc:  # noqa: BLE001
                 entry["stats"] = {"error": str(exc)}
             tm.lap("stats")
-        if b["key"] not in have:
+        if b["key"] not in have and b["key"] not in sent_keys:
             entry["mesh"] = _mesh_for(b)
+            sent_keys.add(b["key"])
             tm.lap("mesh")
         else:
             entry["mesh"] = None
@@ -255,6 +259,9 @@ def build_payload(project: dict, have=None, upto=None, preview=None) -> dict:
         "bodies": bodies, "sketches": sketches, "planes": planes, "axes": axes, "points": points,
         "materials": MATERIALS,
     }
+    jo = getattr(state, "joint_origins", None)
+    if jo:   # Stage 5A joint_origin features: {fid: {frame}} in their component's frame
+        out["jointOrigins"] = jo
     asm = _assembly_payload(project, state, values)
     if asm:
         out.update(asm)
@@ -284,16 +291,40 @@ def _assembly_payload(project, state, values):
     except Exception:  # noqa: BLE001  (a bad position expression: draw it unplaced)
         mats = {cid: np.eye(4) for cid in comps}
     out_c = []
+    cstat = getattr(state, "comp_status", {}) or {}
     for cid, c in comps.items():
         ent = {"id": cid, "name": c.get("name") or cid, "bodies": [b["id"] for b in state.bodies if bmap.get(b["id"]) == cid],
                "grounded": bool(c.get("grounded")), "visible": c.get("visible", True) is not False}
         if c.get("color"):
             ent["color"] = c["color"]
+        if isinstance(c.get("source"), dict) and c["source"].get("file"):   # Stage 5C: linked / instance (read-only geometry)
+            ent["source"] = c["source"]["file"]
+        if c.get("instanceOf"):
+            ent["instanceOf"] = c["instanceOf"]
+        if cid in cstat:
+            ent["status"], ent["message"] = cstat[cid]["status"], cstat[cid]["message"]
         out_c.append(ent)
     fcomp = {fid: c for fid, c in (getattr(state, "feat_comp", {}) or {}).items() if c in comps}
     act = project.get("activeComponent")
-    return {"components": out_c, "placements": {cid: assembly.flat(M) for cid, M in mats.items()},
-            "bodyComponent": bmap, "featureComponent": fcomp, "activeComponent": act if act in comps else None}
+    out = {"components": out_c, "placements": {cid: assembly.flat(M) for cid, M in mats.items()},
+           "bodyComponent": bmap, "featureComponent": fcomp, "activeComponent": act if act in comps else None}
+    out.update(_joints_payload(project, state, values))
+    return out
+
+
+def _joints_payload(project, state, values):
+    """Stage 5A (cad/assembly/joints.py): `joints` [{id, name, type, status, message?, a, b, dof, frame (world joint
+    frame, 16 floats), child / pre / post / inv / moves (client-side motion: child = pre . motion(q)^(+-1) . post)}],
+    `rigidGroups` [{id, name, components, status, message?}]. Empty without joints."""
+    from .assembly import joints
+    if not joints.has_joints(project):
+        return {}
+    try:
+        rep = joints.report(project, values, state)
+    except Exception as exc:  # noqa: BLE001  (never break the payload)
+        return {"joints": [{"id": j.get("id"), "status": "error", "message": f"Joint solver failed: {exc}"}
+                           for j in project.get("joints") or [] if isinstance(j, dict)]}
+    return {"joints": rep["joints"], "rigidGroups": rep["rigidGroups"]}
 
 
 def _preview_components(project, pv, asm):
@@ -527,39 +558,64 @@ def sketch_project_payload(project: dict, sketch_id: str, sources: list) -> dict
     return {"plane": plane.to_dict(), "results": project_sources(state, Ctx(values), plane, sources or [])}
 
 
+def _write_shape(shape, fmt, p, tolerance, angular):
+    if fmt == "stl":
+        cq.exporters.export(shape, str(p), exportType="STL", tolerance=tolerance, angularTolerance=angular)
+    elif fmt in ("step", "stp"):
+        cq.exporters.export(shape, str(p), exportType="STEP")
+    elif fmt == "3mf":
+        cq.exporters.export(shape, str(p), exportType="3MF", tolerance=tolerance, angularTolerance=angular)
+    elif fmt == "brep":
+        shape.exportBrep(str(p))
+    else:
+        raise ValueError(f"Unsupported format {fmt}")
+
+
+def _safe_name(s):
+    return "".join(c if (c.isalnum() or c in " -_.") else "_" for c in str(s)).strip() or "part"
+
+
 @locked
-def export_bodies(project: dict, fmt: str, out_path, body_ids=None, tolerance=0.01, angular=0.1, separate=False):
-    """Export bodies to STL / STEP / 3MF / BREP. Returns list of written paths."""
+def export_bodies(project: dict, fmt: str, out_path, body_ids=None, tolerance=0.01, angular=0.1, separate=False,
+                  split=None):
+    """Export bodies to STL / STEP / 3MF / BREP. Returns list of written paths.
+
+    Components (Stage 5D): STEP of a project with components is a structured assembly (one child per component with
+    its placement and colour, bodies as named parts). STL / 3MF / BREP default to one file of the placed assembly;
+    `split="component"` writes one file per component (`<stem>_<component>.<ext>`, parts in the component's own
+    frame, ready to print), `separate` one file per body (placed). Occurrences come from cad/occurrences.py."""
+    from . import occurrences as occ_mod
     state, statuses, values, _ = rebuild(project)
-    appearance = project.get("bodies", {})
-    hidden = _component_hidden(project, state)
-    shapes = {b["id"]: sh for b, sh in placed_bodies(project, state, values)}   # Stage 5.0: placed components
-    bodies = [b for b in state.bodies
-              if (body_ids is None and appearance.get(b["id"], {}).get("visible", True) and b["id"] not in hidden)
-              or (body_ids is not None and (b["id"] in body_ids or b["name"] in body_ids))]
-    if not bodies:
+    occs = occ_mod.occurrences(project, state, values, only=body_ids)
+    if not occs:
         raise ValueError("No bodies to export")
     fmt = fmt.lower().lstrip(".")
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    has_comps = bool(assembly.components_of(project))
     written = []
-    groups = [[b] for b in bodies] if separate else [bodies]
+    if has_comps and fmt in ("step", "stp") and not separate and split != "component":
+        asm = occ_mod.build_cq_assembly(occs, project.get("name") or "Assembly")
+        asm.export(str(out_path), exportType="STEP")
+        return [str(out_path)]
+    if has_comps and split == "component":
+        groups, names = {}, {}
+        for o in occs:
+            groups.setdefault(o["cid"], []).append(o["shape"])
+            names[o["cid"]] = o["comp"] or "Root"
+        for cid, shapes in groups.items():
+            p = out_path.with_name(f"{out_path.stem}_{_safe_name(names[cid])}{out_path.suffix}")
+            _write_shape(shapes[0] if len(shapes) == 1 else cq.Compound.makeCompound(shapes), fmt, p, tolerance, angular)
+            written.append(str(p))
+        return written
+    shapes = {o["id"]: occ_mod.placed(o) for o in occs}   # Stage 5.0: placed components
+    groups = [[o] for o in occs] if separate else [occs]
     for g in groups:
         p = out_path
         if separate:
-            name = appearance.get(g[0]["id"], {}).get("name", g[0]["name"])
-            p = out_path.with_name(f"{out_path.stem}_{name}{out_path.suffix}")
-        shape = shapes[g[0]["id"]] if len(g) == 1 else cq.Compound.makeCompound([shapes[b["id"]] for b in g])
-        if fmt == "stl":
-            cq.exporters.export(shape, str(p), exportType="STL", tolerance=tolerance, angularTolerance=angular)
-        elif fmt in ("step", "stp"):
-            cq.exporters.export(shape, str(p), exportType="STEP")
-        elif fmt == "3mf":
-            cq.exporters.export(shape, str(p), exportType="3MF", tolerance=tolerance, angularTolerance=angular)
-        elif fmt == "brep":
-            shape.exportBrep(str(p))
-        else:
-            raise ValueError(f"Unsupported format {fmt}")
+            p = out_path.with_name(f"{out_path.stem}_{g[0]['name']}{out_path.suffix}")
+        shape = shapes[g[0]["id"]] if len(g) == 1 else cq.Compound.makeCompound([shapes[o["id"]] for o in g])
+        _write_shape(shape, fmt, p, tolerance, angular)
         written.append(str(p))
     return written
 
@@ -586,7 +642,8 @@ def print_orient(project: dict, mode: str, bodies=None, normal=None, axis=None, 
         raise ValueError("No visible bodies")
     out, info = {}, {}
     for b in sel:
-        R = printing.rot_of(project, b["id"])
+        rk = b.get("origId") or b["id"]   # 5C: an instance is oriented through its original
+        R = printing.rot_of(project, rk)
         if mode == "auto":
             R, m = printing.auto_orient(b["shape"], pr)
             info[b["id"]] = m
@@ -600,7 +657,7 @@ def print_orient(project: dict, mode: str, bodies=None, normal=None, axis=None, 
             R = np.eye(3)
         else:
             raise ValueError(f"Unknown orient mode {mode}")
-        out[b["id"]] = printing.clean_rot(R)
+        out[rk] = printing.clean_rot(R)
     return {"rot": out, "info": info}
 
 
@@ -626,3 +683,29 @@ def list_projects():
         out.append({"path": str(p.relative_to(ROOT)).replace("\\", "/"), "name": p.name[:-len(".cadproj.json")],
                     "mtime": p.stat().st_mtime})
     return out
+
+
+# --------------------------------------------------------------------------- linked components / BOM (Stage 5C)
+@locked
+def bom_payload(project: dict) -> dict:
+    """Bill of materials of the project (cad/assembly/linked.py `bom`) with its CSV text."""
+    from .assembly import linked
+    data = linked.bom(project)
+    data["csv"] = linked.bom_csv(data)
+    return data
+
+
+@locked
+def break_link_payload(project: dict, cid: str) -> dict:
+    from .assembly import linked
+    return {"project": linked.break_link(project, cid)}
+
+
+def source_params(file: str) -> dict:
+    """{name: expression} of a project file's parameters (the Linked Parameters dialog)."""
+    from .assembly import linked
+    _raw, data = linked._read_project(linked.resolve_path(file))
+    out = {}
+    for k, v in (data.get("parameters") or {}).items():
+        out[k] = v.get("expr") if isinstance(v, dict) else str(v)
+    return {"parameters": out, "name": data.get("name")}

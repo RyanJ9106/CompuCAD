@@ -1,0 +1,31 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "Screw fixture",
+ "units": "mm",
+ "material": "PETG",
+ "parameters": {
+  "len": {
+   "expr": "20"
+  }
+ },
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    "len",
+    10,
+    10
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "operation": "new"
+  }
+ ],
+ "bodies": {},
+ "rollback": null
+}
