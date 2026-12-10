@@ -2,10 +2,12 @@
 import * as THREE from 'three';
 import { planeBasis, to3, entityPointIds, entityPolyline } from '../viewer.js';
 import { isMultiSelect } from '../platform.js';
+import { DIM_TYPES } from './shared.js';
 
 export class CorePart {
   // ------------------------------------------------------------- lifecycle
   begin(feature, plane) {
+    this._chk = new Set();
     this.f = feature;
     this.f.points = this.f.points || {};
     this.f.entities = this.f.entities || [];
@@ -126,7 +128,39 @@ export class CorePart {
   }
   addPoint(u, v) { const id = this._id('p'); this.f.points[id] = [u, v]; return id; }
   addEntity(e) { e.id = e.id || this._id({ line: 'l', circle: 'c', arc: 'a', point: 'h', spline: 'sp', ellipse: 'el' }[e.type] || 'e'); this.f.entities.push(e); return e.id; }
-  addConstraint(c) { c.id = this._id('k'); this.f.constraints.push(c); return c.id; }
+  /** Add a constraint. Unless it is driven or was already checked (this._noChk), it is queued for the batch conflict
+   *  check that the next solve() runs (_flushChecks): redundant / conflicting ones are dropped (dimensions become
+   *  driven) so a tool commit never leaves the sketch over-constrained. */
+  addConstraint(c) {
+    c.id = this._id('k'); this.f.constraints.push(c);
+    if (!c.driven && !this._noChk) (this._chk || (this._chk = new Set())).add(c.id);
+    return c.id;
+  }
+
+  /** One /api/solve check call for every constraint queued by addConstraint since the last solve (Stage 4 polish). */
+  async _flushChecks() {
+    const ids = this._chk;
+    if (!ids || !ids.size) return;
+    this._chk = new Set();
+    const sk = this.f;
+    const cs = sk.constraints.filter((c) => ids.has(c.id) && !c.driven);
+    if (!cs.length) return;
+    let res = null;
+    try {
+      res = await this.app.api.checkConstraints({ id: sk.id, points: sk.points, entities: sk.entities, constraints: sk.constraints },
+        this.app.project.parameters, cs.map((c) => c.id));
+    } catch (err) { return; }
+    if (!this.active || this.f !== sk || !res || !res.check) return;
+    // a tangent that already holds at its shared end point is first-order singular for the solver (reads as
+    // redundant although it constrains the shape), so only a real conflict drops a tangent
+    const bad = cs.filter((c) => res.check[c.id] === 'conflict' || (res.check[c.id] === 'redundant' && c.type !== 'tangent'));
+    if (!bad.length) return;
+    const dims = bad.filter((c) => DIM_TYPES.has(c.type));
+    for (const c of dims) c.driven = true;
+    const drop = new Set(bad.filter((c) => !DIM_TYPES.has(c.type)).map((c) => c.id));
+    if (drop.size) sk.constraints = sk.constraints.filter((c) => !drop.has(c.id));
+    if (dims.length) this.app.toast('A typed dimension would over-constrain the sketch: it was made a driven (reference) dimension', 'err');
+  }
   P(id) { if (id === 'O') return [0, 0]; return this.f.points[id]; }
   _radius(id) { const e = this.E(id); if (!e) return 0; if (e.type === 'circle') return e.r; if (e.type === 'ellipse') return +e.r2 || 0; const c = this.P(e.c), a = this.P(e.p1); return Math.hypot(a[0] - c[0], a[1] - c[1]); }
   E(id) { return this.f.entities.find((e) => e.id === id); }
@@ -299,6 +333,16 @@ export class CorePart {
       else hit = sp.every(inside);
       if (hit) out.push({ type: 'entity', id: e.id });
     }
+    // dimension labels and constraint glyphs: their drawn rectangle (window = entirely inside, crossing = overlapping)
+    const host = this.viewer.labels.getBoundingClientRect();
+    for (const el of this.labelEls.values()) {
+      const c = el._c;
+      if (!c || !c.id || el.style.display === 'none' || el.offsetParent === null) continue;
+      const r = el.getBoundingClientRect();
+      const l = r.left - host.left, rr = r.right - host.left, t = r.top - host.top, bb = r.bottom - host.top;
+      const hit = crossing ? (rr >= L && l <= R && bb >= T && t <= B) : (l >= L && rr <= R && t >= T && bb <= B);
+      if (hit) out.push({ type: 'constraint', id: c.id });
+    }
     return out;
   }
 
@@ -384,6 +428,7 @@ export class CorePart {
     if (this._inflight) { this._queued = { drag }; return; }
     this._inflight = true;
     try {
+      if (!drag) await this._flushChecks();
       const res = await this.app.api.solve({ id: this.f.id, points: this.f.points, entities: this.f.entities, constraints: this.f.constraints },
         this.app.project.parameters, this.plane, drag);
       if (!this.active) return;

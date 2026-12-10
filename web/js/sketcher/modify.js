@@ -698,22 +698,62 @@ export class ModifyPart {
     return pid;
   }
 
-  // fit point ids of the piece tA..tB (tB > tA; closed curves may wrap past span) of a spline / ellipse
+  // fit point ids of the piece tA..tB (tB > tA; closed curves may wrap past span) of a spline / ellipse. The piece is a
+  // new fit-point spline: the old fit points in the range plus the two cut points, with extra points sampled from the
+  // original curve wherever the new spline would drift away from it (see _refineFit), so the shape is kept.
   _pieceIds(e, cp, tA, tB, idA, idB) {
-    const ids = [idA];
+    const wrap = (t) => (cp.closed ? ((t % cp.span) + cp.span) % cp.span : t);
+    const items = [{ t: tA, id: idA, p: this.P(idA) }];
     if (e.type === 'spline') {
       const n = e.pts.length;
       const cand = [];
       for (let k = 0; k < cp.nFit; k++) { cand.push([k, k]); if (cp.closed) cand.push([k + cp.span, k]); }
       cand.sort((a, b) => a[0] - b[0]);
-      for (const [t, k] of cand) if (t > tA + 0.02 && t < tB - 0.02) ids.push(e.pts[k % n]);
-      if (ids.length < 2) { const m = cp.at(cp.closed ? N2PI((tA + tB) / 2) : (tA + tB) / 2); ids.push(this.addPoint(m[0], m[1])); }
+      for (const [t, k] of cand) if (t > tA + 0.02 && t < tB - 0.02) items.push({ t, id: e.pts[k % n], p: this.P(e.pts[k % n]) });
     } else { // ellipse: sampled fit points (the piece becomes a fit-point spline)
       const m = Math.max(2, Math.round((tB - tA) / TAU * 24));
-      for (let j = 1; j <= m; j++) { const q = cp.at(N2PI(tA + (tB - tA) * j / (m + 1))); ids.push(this.addPoint(q[0], q[1])); }
+      for (let j = 1; j <= m; j++) { const t = tA + (tB - tA) * j / (m + 1); items.push({ t, id: null, p: cp.at(wrap(t)) }); }
     }
-    ids.push(idB);
-    return ids;
+    items.push({ t: tB, id: idB, p: this.P(idB) });
+    this._refineFit(cp, items, wrap);
+    return items.map((it) => it.id || (it.id = this.addPoint(it.p[0], it.p[1])));
+  }
+
+  // insert fit points (sampled from the original curve, by halving the worst interval) until the centripetal spline
+  // through `items` stays within tol of the original over the range
+  _refineFit(cp, items, wrap, tol = 0.005) {
+    const tA = items[0].t, tB = items[items.length - 1].t;
+    const stepO = (cp.step || 1 / 16) / 8;
+    const no = Math.max(8, Math.ceil((tB - tA) / stepO));
+    const orig = [];
+    for (let k = 0; k <= no; k++) { const t = tA + (tB - tA) * k / no; orig.push({ t, p: cp.at(wrap(t)) }); }
+    const dseg = (p, a, b) => {
+      const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+      const u = l2 > 1e-18 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+      return Math.hypot(p[0] - a[0] - dx * u, p[1] - a[1] - dy * u);
+    };
+    const dpoly = (p, poly) => { let d = Infinity; for (let k = 0; k + 1 < poly.length; k++) d = Math.min(d, dseg(p, poly[k].p, poly[k + 1].p)); return d; };
+    const oPoly = orig;
+    for (let iter = 0; iter < 80 && items.length < 400; iter++) {
+      const segs = splineBeziers(items.map((it) => it.p), false);
+      const nw = [];
+      for (const { b } of segs) for (let k = nw.length ? 1 : 0; k <= 48; k++) {
+        const x = k / 48, s = 1 - x, w = [s * s * s, 3 * s * s * x, 3 * s * x * x, x * x * x];
+        nw.push({ p: [0, 1].map((c) => w[0] * b[0][c] + w[1] * b[1][c] + w[2] * b[2][c] + w[3] * b[3][c]) });
+      }
+      let worst = 0, wt = null;
+      for (const o of orig) { const d = dpoly(o.p, nw); if (d > worst) { worst = d; wt = o.t; } }
+      for (const q of nw) { // new-curve sample -> nearest original sample gives the parameter
+        const d = dpoly(q.p, oPoly);
+        if (d > worst) { worst = d; let bt = tA, bd = Infinity; for (const o of orig) { const dd = Math.hypot(o.p[0] - q.p[0], o.p[1] - q.p[1]); if (dd < bd) { bd = dd; bt = o.t; } } wt = bt; }
+      }
+      if (worst <= tol || wt == null) break;
+      let k = items.findIndex((it, i) => i + 1 < items.length && wt >= it.t && wt <= items[i + 1].t);
+      if (k < 0) break;
+      const t = (items[k].t + items[k + 1].t) / 2;
+      if (items[k + 1].t - items[k].t < 1e-6) break;
+      items.splice(k + 1, 0, { t, id: null, p: cp.at(wrap(t)) });
+    }
   }
 
   // replace a spline / ellipse by spline pieces (the first keeps the entity id)
@@ -730,8 +770,8 @@ export class ModifyPart {
   }
 
   // ---- trim of splines and ellipses: the clicked span between the nearest intersections is removed. Splines are cut
-  // at the exact intersection points, but the kept piece is a new fit-point spline through the old fit points in its
-  // range (its shape can shift slightly near the cut); a trimmed ellipse becomes a fit-point spline sampled on it.
+  // at the exact intersection points; the kept piece is a new fit-point spline that follows the original curve (extra fit
+  // points are added near the cut where needed); a trimmed ellipse becomes a fit-point spline sampled on it.
   _trimCurve(e, uv) {
     const cp = this._cparam(e); if (!cp) return;
     const eps = 1e-6 * cp.span;

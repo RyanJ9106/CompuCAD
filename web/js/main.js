@@ -124,7 +124,7 @@ class App {
   afterHistory() {
     if (this.sketcher.active) {
       const f = this.project.features.find((x) => x.id === this.sketchFeature.id);
-      if (f) { this.sketchFeature = f; this.sketcher.f = f; this.sketcher.sel = []; this.sketcher.solve(); }
+      if (f) { this.sketchFeature = f; this.sketcher.f = f; this.sketcher.sel = []; this.sketcher.solve(); this.rebuild(); }
       else this.finishSketch();
     } else {
       this.rebuild();
@@ -173,6 +173,7 @@ class App {
       const tr = performance.now();
       this.payload = p;
       this.applyPayload();
+      if (this.sketcher.active && this.sketchFeature) { const sk = p.sketches && p.sketches[this.sketchFeature.id]; if (sk && sk.plane) this.sketcher.refreshLinked(sk.linked || null); }  // live linked geometry
       const t1 = performance.now();
       // client-side timing log (2I): round trip, server build_payload, applyPayload; see also GET /api/timing
       this.timings = this.timings || [];

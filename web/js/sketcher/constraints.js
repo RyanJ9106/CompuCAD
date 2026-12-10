@@ -84,7 +84,8 @@ export class ConstraintsPart {
     }
     if (!keep.length) { this.render(); return; }
     this.app.pushUndo();
-    keep.forEach((c) => this.addConstraint(c));
+    this._noChk = true;
+    try { keep.forEach((c) => this.addConstraint(c)); } finally { this._noChk = false; }
     this.solve();
   }
 
@@ -120,7 +121,8 @@ export class ConstraintsPart {
       return;
     }
     this.app.pushUndo();
-    this.addConstraint(c);
+    this._noChk = true;
+    try { this.addConstraint(c); } finally { this._noChk = false; }
     this.render();
     this.editDimension(c.id, true);
   }
@@ -237,9 +239,32 @@ export class ConstraintsPart {
     const s = this.screenOf(anchor[0] + off[0], anchor[1] + off[1]);
     this._typeinOpen(s.x, s.y, String(c.value), (val) => {
       if (val === null) { if (isNew) this.solve(); return; }
-      if (!isNew) this.app.pushUndo();
-      c.value = val.trim();
-      this.solve();
+      this._applyDimValue(c, val.trim(), isNew);
     });
+  }
+
+  /** Set a dimension's value only when the sketch still solves with it; otherwise keep the old value and say so. */
+  async _applyDimValue(c, value, isNew) {
+    const sk = this.f, old = c.value;
+    if (value === String(old) && !isNew) return;
+    let ok = true;
+    const wasOk = !(this.info && this.info.ok === false);
+    if (wasOk) {
+      try {
+        const cons = this.f.constraints.map((k) => (k === c ? { ...k, value } : k));
+        const res = await this.app.api.solve({ id: sk.id, points: sk.points, entities: sk.entities, constraints: cons },
+          this.app.project.parameters, this.plane);
+        ok = res.ok !== false;
+      } catch (err) { ok = false; }
+      if (!this.active || this.f !== sk) return;
+    }
+    if (!ok) {
+      this.app.toast("That value can't be reached with the other constraints", 'err');
+      this.render();
+      return;
+    }
+    if (!isNew) this.app.pushUndo();
+    c.value = value;
+    this.solve();
   }
 }

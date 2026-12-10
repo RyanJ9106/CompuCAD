@@ -37,6 +37,15 @@ export class ProjectPart {
     }
   }
 
+  // a rebuild finished while this sketch is open (parameter edit, undo, ...): move the linked geometry to its new
+  // position and re-solve so dimensions to it follow. Selection, active tool and the sketch's own edits are untouched.
+  refreshLinked(linked) {
+    if (!this.active || !this.f) return;
+    const had = !!(this.linkState && (this.linkState.lost || this.linkState.changed || []).length);
+    this.applyLinked(this.f, linked);
+    if (linked || had) this.solve();
+  }
+
   // the link source(s) of a click with the Project / Intersect tool, or a message
   _linkSources(hit, e) {
     const app = this.app;
