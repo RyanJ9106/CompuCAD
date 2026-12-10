@@ -89,6 +89,7 @@ outcome. A rebuild is shared between groups that use the same `params`.
 | `totalVolume`, `totalVolumeTol` | Sum of all body volumes (relative tolerance, default 1e-3). Useful when a fix may split one body into several. |
 | `sketches` | `{sketchId: {"dof": 0, "ok": true, "regions": 2}}`, checked against the solved sketch. |
 | `construction` | `{featureId: expectation}` for construction planes, axes and points. Plane keys: `normal`, `parallel` (normal up to sign), `contains` (list of points on the plane), and `center` / `size` for the drawn rectangle. Axis keys: `dir`, `parallel`, `contains`. Point key: `point`. `tol` sets the position tolerance (default 0.01 mm); directions are checked to 1e-4. |
+| `components` | Stage 5.0: `{componentId: {"bodies": [ids] (exact set; key `""` = the root component), "placement": [16 numbers, row-major 4x4], "tol"}}`. Placement tolerance default 1e-6. |
 | `anyOf` | List of sub-groups, using the same keys except `name`, `xfail` and `params`. Passes if **any** of them holds. Use it when several fixes are acceptable, such as "clean error" or "correct geometry". |
 | `comment` | Free text. |
 
@@ -107,6 +108,7 @@ Python or OCCT error text once a clean message is required.
 | `solids`, `faces`, `shells` | Exact counts. `shells` > 1 means an internal void. |
 | `valid` | `BRepCheck` validity (`shape.isValid()`). |
 | `bbox` | Bounding-box size `[x, y, z]`. `null` entries are not checked. |
+| `placedMin`, `placedMax` | Bounding-box corners in assembly coordinates (the body's component placement applied, Stage 5.0); checked with `bboxTol`. |
 | `min`, `max` | Bounding-box corners `[x, y, z]`, with `null` = not checked. |
 | `bboxTol` | Absolute tolerance for `bbox`, `min` and `max` (default 0.01 mm). |
 | `selfInter` | Result of the `BOPAlgo_ArgumentAnalyzer` self-intersection probe (true = faulty). It is only computed when asked for, because it is slow on big bodies. |

@@ -44,15 +44,21 @@ export class PreviewPart {
         this.meshCache.set(b.key, data); // "pv:<key>": kept so the server need not resend it (have)
         // cut/intersect: the body as it will be (the tool shows in red/yellow); modify features: orange
         const color = pv.op === 'cut' || pv.op === 'intersect' ? new THREE.Color(b.color || '#8fa9c4').getHex() : (PREVIEW_COLORS[pv.op] ?? PREVIEW_COLORS.modify);
-        parts.push(this._previewMesh(data, color, 0.5, 'result', b.id));
+        parts.push(this._placed(this._previewMesh(data, color, 0.5, 'result', b.id), this.compMatrix(b.component || pv.component)));
       }
-      if (pv.tool) parts.push(this._previewMesh(pv.tool, PREVIEW_COLORS[pv.op] ?? PREVIEW_COLORS.join, 0.35, 'tool', null));
+      if (pv.tool) parts.push(this._placed(this._previewMesh(pv.tool, PREVIEW_COLORS[pv.op] ?? PREVIEW_COLORS.join, 0.35, 'tool', null), this.compMatrix(pv.component)));
       for (const p of parts) grp.add(...p);
       this.previewState = { mode: pv.mode, op: pv.op || null, ghosted: [...this._pvGhost] };
     }
     if (hadGhost) this.applyDisplayMode(); // restores previously ghosted bodies, then re-ghosts the current set
     else this._applyPreviewGhost();
     if (this._ghostShown) this._hidePreviewTool(true);   // a drag ghost (manipulator.js) stands in for the tool
+  }
+
+  // Stage 5.0: preview meshes of a feature in a placed component are drawn at its placement
+  _placed(objs, M) {
+    if (M) for (const o of objs) { o.matrixAutoUpdate = false; o.matrix.copy(M); o.updateMatrixWorld(true); }
+    return objs;
   }
 
   _previewMesh(data, color, opacity, role, bodyId) {
@@ -111,6 +117,7 @@ export class PreviewPart {
         if (v.length) dots.push(v[v.length - 1]);
         const pg = new THREE.Points(new THREE.BufferGeometry().setFromPoints(dots), new THREE.PointsMaterial({ color: ISSUE_COLOR, size: 5, sizeAttenuation: false, depthTest: false }));
         pg.renderOrder = 11; pg.raycast = noRaycast; pg.userData = { kind: 'issue' };
+        this._followBody(ln, b); this._followBody(pg, b);
         grp.add(ln, pg);
       } else if (it.kind === 'face' && b && b.data.faces[it.index]) {
         const f = b.data.faces[it.index], src = b.mesh.geometry;
@@ -119,6 +126,7 @@ export class PreviewPart {
         g.setIndex(new THREE.BufferAttribute(src.index.array.slice(f.s, f.s + f.c), 1));
         const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: ISSUE_COLOR, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide }));
         m.raycast = noRaycast; m.userData = { kind: 'issue' };
+        this._followBody(m, b);
         grp.add(m);
       } else if (Array.isArray(it.p) && it.p.length === 3 && it.p.every(Number.isFinite)) {
         pts.push(new THREE.Vector3(...it.p));

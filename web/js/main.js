@@ -5,10 +5,11 @@ import { Sketcher, SKETCH_TOOLS } from './sketcher.js';
 import { FEATURES, FeatureDialog, exprInput } from './dialogs/core.js';
 import { SELECT_TYPES } from './dialogs/fields/index.js';
 import { icon } from './icons.js';
-import { showDialogHandles } from './manipulators/registry.js';
+import { placeTris, showDialogHandles } from './manipulators/registry.js';
 import { PRESELECT, preselection } from './preselect.js';
 import { pickSnapPoint } from './dialogs/snap.js';
-import { facePlaneSpec, setBodyEdgeSource } from './selection.js';
+import { facePlaneSpec, setBodyEdgeSource, setPlacementSource, toComponentFrame } from './selection.js';
+import { ComponentsPart } from './components.js';
 import { PrintMode } from './print.js';
 import { IS_MAC, isDeleteKey, isMultiSelect, keyLabel, localizeTitles, navMode } from './platform.js';
 import { fillIcons, ui } from './ui-icons.js';
@@ -33,6 +34,7 @@ class App {
     this.selection = [];
     this.viewer = new Viewer($('#view'), $('#viewcube'), $('#labels'));
     setBodyEdgeSource((id) => { const b = this.viewer.bodies.get(id); return b && b.data && b.data.edges; });
+    setPlacementSource((hit) => this.hitMatrix(hit));   // Stage 5.0: picks -> the picked component's frame (components.js)
     this.viewer.setBed(...this.prefs.bed); this.viewer.bed.visible = this.prefs.showBed;
     this.viewer.navMode = () => navMode(this.prefs);   // mouse | trackpad (platform.js)
     this.sketcher = new Sketcher(this);
@@ -235,8 +237,10 @@ class App {
     const p = this.payload;
     // before setBodies: it may trim mesh-cache entries the preview still needs
     const pv = this.dialog && p.preview && p.preview.id === this.dialog.f.id ? p.preview : null;
+    if (!this.compMove) this._livePlace = null;   // the payload carries the captured placement now
+    this.applyPlacements();   // Stage 5.0 component placements (components.js), before any drawing
     this.viewer.setPreviewBodies(pv);
-    this.viewer.setBodies(p.bodies);
+    this.viewer.setBodies(this.viewerBodies());
     this.viewer.setCosmeticThreads(p.features);  // 2E: threads with Modeled off (viewer/cosmetic.js)
     this.refreshSketchDisplay();
     this.viewer.setConstruction(p, (id) => { const f = this.project.features.find((x) => x.id === id); return f && f.visible !== false; }, this.dialog && this.dialog.f.id, pv);
@@ -249,8 +253,9 @@ class App {
     if (this.dialog) {
       const st = p.features.find((f) => f.id === this.dialog.f.id);
       this.dialog.setStatus(st);
-      this.viewer.setPreviewIssues(this.featureIssues(st));
-      this.viewer.setSelection(this.dialog.selectionHighlights());
+      const M = this.featureMatrix(this.dialog.f);   // stored points are in the feature's component frame
+      this.viewer.setPreviewIssues(this.placePoints(this.featureIssues(st), M));
+      this.viewer.setSelection(this.placePoints(this.dialog.selectionHighlights(), M));
     } else { this.viewer.setPreviewIssues([]); this.viewer.setSelection(this.selection); }
     // a drag ghost held at release stays until the payload of the released value arrives: not when this payload is
     // an older (drag-rest) one and a newer preview is still queued or debounced (2I)
@@ -277,9 +282,9 @@ class App {
   updateMarkers() {
     let list = [];
     if (this.print && this.print.active) list = this.print.markers();
-    else if (this.dialog && this.dialog.markers) list = this.dialog.markers();
+    else if (this.dialog && this.dialog.markers) list = this.placePoints(this.dialog.markers(), this.featureMatrix(this.dialog.f));
     else if (this.showCOM && this.payload) {
-      for (const b of this.payload.bodies) if (b.visible && b.stats && b.stats.com) list.push({ p: b.stats.com, color: 0xff4fa0, size: 3 });
+      for (const b of this.payload.bodies) if (b.visible && b.stats && b.stats.com) list.push(...this.placePoints([{ p: b.stats.com, color: 0xff4fa0, size: 3 }], this.bodyMatrix(b.id)));
     }
     if (this._interf) for (const it of this._interf) if (it.center) list.push({ p: it.center, color: 0xff3030, size: 4 });
     this.viewer.setMarkers(list);
@@ -308,14 +313,19 @@ class App {
     try { const v = Function(`"use strict";return (${js});`)(); return typeof v === 'number' ? v : NaN; } catch { return NaN; }
   }
 
+  // the displayed edge / face a stored item names (its own `body` first: components may overlap in model coordinates)
+  _itemBodies(it) {
+    const own = it && it.body && this.viewer.bodies.get(it.body);
+    return own ? [own] : [...this.viewer.bodies.values()];
+  }
   matchEdge(it) {
     let best = null, bd = 0.5;
-    for (const b of this.viewer.bodies.values()) b.data.edges.forEach((e, i) => { const d = Math.hypot(e.m[0] - it.m[0], e.m[1] - it.m[1], e.m[2] - it.m[2]); if (d < bd) { bd = d; best = { kind: 'edge', bodyId: b.id, index: i, info: e }; } });
+    for (const b of this._itemBodies(it)) b.data.edges.forEach((e, i) => { const d = Math.hypot(e.m[0] - it.m[0], e.m[1] - it.m[1], e.m[2] - it.m[2]); if (d < bd) { bd = d; best = { kind: 'edge', bodyId: b.id, index: i, info: e }; } });
     return best;
   }
   matchFace(it) {
     let best = null, bd = 1;
-    for (const b of this.viewer.bodies.values()) b.data.faces.forEach((f, i) => {
+    for (const b of this._itemBodies(it)) b.data.faces.forEach((f, i) => {
       let d = Math.hypot(f.p[0] - it.p[0], f.p[1] - it.p[1], f.p[2] - it.p[2]);
       if (it.n && f.n) d += (1 - (f.n[0] * it.n[0] + f.n[1] * it.n[1] + f.n[2] * it.n[2])) * 5;
       if (d < bd) { bd = d; best = { kind: 'face', bodyId: b.id, index: i, info: f }; }
@@ -341,7 +351,7 @@ class App {
     let best = null, bd = 7;
     for (const [fid, sk] of Object.entries(p.sketches)) {
       if (!sk.plane || !sk.entities) continue;
-      const basis = planeBasis(sk.plane);
+      const basis = planeBasis(this.worldPlane(fid, sk.plane));   // where the sketch is drawn (placed component)
       for (const ent of sk.entities) {
         if (ent.type === 'point') continue;
         const poly = entityPolyline(ent, sk.points);
@@ -360,11 +370,13 @@ class App {
   // ================================================================ picking
   handlePick(hit, e) {
     if (this.print.active) { this.print.onPick(hit, e); return; }
+    if (this.measure) { this.measurePick(hit); return; }   // measures where things are drawn
+    if (this.compMove) return;   // the component triad owns the canvas (components.js)
+    hit = toComponentFrame(hit);   // Stage 5.0: picks are stored in the picked component's frame (selection.js)
     if (this.sketcher.active) {
       if (this.sketcher.tool === 'project' || this.sketcher.tool === 'intersect') this.sketcher.projectHit(hit, e);
       return;
     }
-    if (this.measure) { this.measurePick(hit); return; }
     if (this.dialog) {
       const mode = this._dialogMode || {};
       if (mode.points) {  // snap points (vertex / circle centre / sketch point / origin) for point-picking fields
@@ -432,6 +444,7 @@ class App {
 
   updateManipulator() {
     const V = this.viewer;
+    if (this.compMove && !this.sketcher.active && !this.dialog) { this._compTriad(); return; }   // component free move
     if (this.sketcher.active || this.sketchFeature || this.measure) { V.setManipulator(null); return; }
     const d = this.dialog;
     const fmt = (v) => String(+(+v).toFixed(3));
@@ -440,7 +453,9 @@ class App {
       if (!sel.length || !sel.every((h) => h.kind === 'face' && V.bodies.has(h.bodyId))) { V.setManipulator(null); return; }
       const last = sel[sel.length - 1];
       const items = [last, ...sel.slice(0, -1)].map((h) => ({ p: h.info.p, n: h.info.n || [0, 0, 0] }));
-      const fr = this.faceFrame(items); if (!fr) { V.setManipulator(null); return; }
+      let fr = this.faceFrame(items); if (!fr) { V.setManipulator(null); return; }
+      const PM = this.bodyMatrix(last.bodyId);   // the face's component placement (frames are in its frame)
+      if (PM) fr = { o: fr.o.clone().applyMatrix4(PM), n: fr.n.clone().transformDirection(PM), tris: placeTris(fr.tris, PM) };
       const start = (dist) => {
         this.selection = sel;
         this.openFeatureDialog('press_pull', null, { distance: dist }, { noSwing: true });
@@ -568,6 +583,7 @@ class App {
       if (existing) f = existing;
       else {
         f = { id: this.nextId(type), type, name: this.nextName(type), ...def.defaults(this), ...(preset || {}) };
+        this.stampComponent(f);   // the active component (components.js)
         this.applyPreselection(type, f);
         const idx = this.insertIndex();
         this.project.features.splice(idx, 0, f);
@@ -640,6 +656,7 @@ class App {
     this.closeDialog(false, true);
     this.pushUndo();
     const f = { id: this.nextId('sketch'), type: 'sketch', name: this.nextName('sketch'), plane: planeSpec, points: {}, entities: [], constraints: [] };
+    this.stampComponent(f);
     const idx = this.insertIndex();
     this.project.features.splice(idx, 0, f);
     if (this.project.rollback != null) this.project.rollback++;
@@ -662,7 +679,7 @@ class App {
     $('#sketch-banner').classList.remove('hidden');
     $('#sketch-banner-text').textContent = `Editing ${f.name}`;
     this.sketcher.applyLinked(f, sk.linked);  // 4D: linked projected geometry at its re-projected position
-    this.sketcher.begin(f, sk.plane);
+    this.sketcher.begin(f, this.worldPlane(f.id, sk.plane));   // a sketch on a placed component: its drawn plane
     this.setTab('sketch');
   }
 
@@ -828,7 +845,7 @@ class App {
   // ================================================================ browser tree
   renderBrowser() {
     const el = $('#browser-tree');
-    const open = this._treeOpen = this._treeOpen || { origin: false, bodies: true, sketches: true, planes: true };
+    const open = this._treeOpen = this._treeOpen || { origin: false, components: true, bodies: true, sketches: true, planes: true };
     const node = (html, cls = '') => { const d = document.createElement('div'); d.className = 'tnode ' + cls; d.innerHTML = html; return d; };
     const eye = (on) => `<span class="eye ${on ? '' : 'off'}" title="${on ? 'Hide' : 'Show'}">${ui(on ? 'eye' : 'eyeOff')}</span>`;
     const badge = (st) => (st === 'error' ? `<span class="tbadge err" title="Error">${ui('warn')}</span>` : st === 'warning' ? `<span class="tbadge warn" title="Warning">${ui('warn')}</span>` : '');
@@ -864,6 +881,14 @@ class App {
       d.oncontextmenu = (e) => { e.preventDefault(); this.bodyMenu(b, e); };
       return d;
     }));
+    // components (Stage 5.0, components.js): right-click the folder for New Component
+    {
+      const rows = this.componentRows(node, eye);
+      section('components', 'Components', rows.length, 'folder', rows);
+      const hdr = [...el.querySelectorAll('.tsection')].pop();
+      hdr.dataset.section = 'components';
+      hdr.oncontextmenu = (e) => { e.preventDefault(); this.componentsFolderMenu(e); };
+    }
     // sketches
     const sketches = this.project.features.filter((f) => f.type === 'sketch');
     const st = Object.fromEntries(((this.payload && this.payload.features) || []).map((s) => [s.id, s]));
@@ -893,7 +918,7 @@ class App {
     this.project.bodies = this.project.bodies || {};
     this.project.bodies[id] = { ...(this.project.bodies[id] || {}), ...patch };
     const b = this.payload.bodies.find((x) => x.id === id); Object.assign(b, patch);
-    this.viewer.setBodies(this.payload.bodies);
+    this.viewer.setBodies(this.viewerBodies());
     this.renderBrowser(); this.renderProps(); this.scheduleSave();
   }
 
@@ -982,6 +1007,7 @@ class App {
       return;
     }
     if (this.dialog) { this.popMenu([['OK', () => this.closeDialog(true)], ['Cancel', () => this.closeDialog(false)]], e.clientX, e.clientY); return; }
+    hit = toComponentFrame(hit);   // Stage 5.0: the commands below store it
     const items = [];
     const withSel = (tool) => () => { this.selection = [hit]; this.openFeatureDialog(tool); };
     if (hit && hit.kind === 'face') {
@@ -994,12 +1020,13 @@ class App {
     if (hit && hit.kind === 'edge') items.push(['Fillet', withSel('fillet'), 'F'], ['Chamfer', withSel('chamfer')], null);
     if (hit && hit.kind === 'face' && hit.info.t === 'plane') {
       items.push(['Create sketch on this face', () => this.createSketchOn(facePlaneSpec(hit))]);
-      items.push(['Look at', () => { const n = new THREE.Vector3(...hit.info.n); this.viewer.animateTo(n, Math.abs(n.z) > 0.99 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1)); }]);
+      items.push(['Look at', () => { const n = new THREE.Vector3(...hit.info.n); const LM = this.bodyMatrix(hit.bodyId); if (LM) n.transformDirection(LM); this.viewer.animateTo(n, Math.abs(n.z) > 0.99 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1)); }]);
     }
     if (hit && hit.bodyId) {
       const b = this.payload.bodies.find((x) => x.id === hit.bodyId);
       if (b) {
         const bodySel = (tool) => () => { this.selection = [{ kind: 'body', bodyId: b.id }]; this.openFeatureDialog(tool); };
+        items.push([`New Component from ${b.name}`, () => this.newComponent(this.selectedBodyIds().includes(b.id) ? this.selectedBodyIds() : [b.id])]);
         items.push([`Hide ${b.name}`, () => this.setBodyAppearance(b.id, { visible: false })], [`Move / copy ${b.name}`, bodySel('move'), 'M'], [`Split ${b.name}`, bodySel('split_body')], [`Scale ${b.name}`, bodySel('scale')]);
       }
     }
@@ -1203,6 +1230,13 @@ class App {
     if (!hit) return;
     const m = this.measure;
     if (m.picks.length >= 2) m.picks = [];
+    // Stage 5.0: measure where things are drawn (the hit's info is in its component's frame)
+    const M = hit.bodyId ? this.bodyMatrix(hit.bodyId) : null;
+    if (M && hit.info) {
+      const P = (a) => (Array.isArray(a) ? new THREE.Vector3(...a).applyMatrix4(M).toArray() : a);
+      const D = (a) => (Array.isArray(a) ? new THREE.Vector3(...a).transformDirection(M).toArray() : a);
+      hit = { ...hit, info: { ...hit.info, p: P(hit.info.p), c: P(hit.info.c), m: P(hit.info.m), n: D(hit.info.n), axis: D(hit.info.axis), dir: D(hit.info.dir) } };
+    }
     m.picks.push(hit);
     this.viewer.setSelection(m.picks);
     this.renderMeasure();
@@ -1251,6 +1285,8 @@ class App {
       for (let i = f.s; i < f.s + f.c; i += step) { const v = idx[i]; out.push(new THREE.Vector3(pos.getX(v), pos.getY(v), pos.getZ(v))); }
       for (const ei of f.fe || []) { const e = b.data.edges[ei]; for (let i = 0; i < e.n; i++) { const k = (e.o + i) * 3; out.push(new THREE.Vector3(b.ep[k], b.ep[k + 1], b.ep[k + 2])); } }
     }
+    const M = this.bodyMatrix(h.bodyId);   // placed component: where it is drawn
+    if (M) for (const v of out) v.applyMatrix4(M);
     return out;
   }
 
@@ -1287,7 +1323,7 @@ class App {
   }
 
   toggleOverhang() {
-    if (this.viewer.overhang) { this.viewer.setOverhang(null); this.viewer.setBodies(this.payload.bodies); this.toast('Overhang analysis off'); }
+    if (this.viewer.overhang) { this.viewer.setOverhang(null); this.viewer.setBodies(this.viewerBodies()); this.toast('Overhang analysis off'); }
     else {
       const a = +(prompt('Max overhang angle from vertical (degrees)', '45') || 0);
       if (!a) return;
@@ -1412,7 +1448,8 @@ class App {
     if (this.print.active && !this.dialog && this.print.onKey(e)) { e.preventDefault(); return; }
     if (this.sketcher.active && this.sketcher.onKey(e)) { this.refreshToolbar(); return; }
     if (e.key === 'Escape') {
-      if (this.dialog) this.closeDialog(false);
+      if (this.compMove) this.endComponentMove(true);
+      else if (this.dialog) this.closeDialog(false);
       else if (this.measure) this.toggleMeasure();
       else if (this.sketcher.active) this.finishSketch();
       else { this.selection = []; this.viewer.setSelection([]); this.renderProps(); this.updateManipulator(); }
@@ -1429,6 +1466,8 @@ class App {
     }
   }
 }
+
+Object.assign(App.prototype, ComponentsPart);   // Stage 5.0 components (components.js)
 
 window.app = new App();
 void exprInput;

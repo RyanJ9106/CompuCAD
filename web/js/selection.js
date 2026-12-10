@@ -8,6 +8,16 @@
 // of an edge's two faces; the backend looks them up first and uses the geometry only to choose / fall back.
 //   profile item     {sample, area, centroid}   (sketch-plane coordinates)
 // Older files hold {p, n} / {m, t} / [u, v]; the backend still accepts them.
+//
+// Stage 5.0 components: the viewer draws every component at its placement, so a click lands in assembly
+// coordinates, while features store references in the frame of the picked body's component (the model geometry
+// is never moved). `toComponentFrame(hit)` turns a viewer hit into that frame ONCE (App.handlePick and the
+// context menu call it; every builder below calls it again, which is a no-op for a converted hit):
+//   hit.point (THREE.Vector3) and hit.p ([x, y, z], snap points) -> inverse placement of the hit's body /
+//   sketch / construction point component. The payload data a hit carries (info: face / edge descriptors, nrm:
+//   mesh normal) is already in that frame; tags never change. The world values stay on hit.world {point, p}.
+import * as THREE from 'three';
+
 export const r6 = (v) => +(+v).toFixed(6);
 const v3 = (a) => a.map(r6);
 const point3 = (p) => {
@@ -16,8 +26,26 @@ const point3 = (p) => {
   return a.length === 3 && a.every(Number.isFinite) ? v3(a) : undefined;
 };
 
+// placement lookup, set once by the app: (hit) -> THREE.Matrix4 (component -> assembly) | null (identity)
+let placementOf = null;
+export function setPlacementSource(fn) { placementOf = fn; }
+
+// a viewer hit in the frame of its component (see the header); returns a copy, or the hit itself when it is in
+// the root / an unplaced component or was converted already
+export function toComponentFrame(hit) {
+  if (!hit || hit.local || !placementOf) return hit;
+  const M = placementOf(hit);
+  if (!M) return hit;
+  const inv = M.clone().invert();
+  const out = { ...hit, local: true, world: { point: hit.point, p: hit.p } };
+  if (hit.point && hit.point.isVector3) out.point = hit.point.clone().applyMatrix4(inv);
+  if (Array.isArray(hit.p) && hit.p.length === 3) out.p = new THREE.Vector3(...hit.p).applyMatrix4(inv).toArray();
+  return out;
+}
+
 // a viewer face hit -> face item
 export function faceItem(hit) {
+  hit = toComponentFrame(hit);
   const i = hit.info;
   const it = { p: v3(i.p), n: v3(i.n || [0, 0, 0]) };
   if (typeof i.tag === 'string' && i.tag) it.tag = i.tag;
@@ -77,6 +105,7 @@ export function faceAnchor(info, edges) {
 // a planar viewer face hit -> plane spec re-attached to that face on rebuild (+ faceAnchor keys: it follows the
 // face when the part is moved)
 export function facePlaneSpec(hit) {
+  hit = toComponentFrame(hit);
   const s = { ref: 'face', point: v3(hit.info.p), normal: v3(hit.info.n) };
   if (typeof hit.info.tag === 'string' && hit.info.tag) s.tag = hit.info.tag;
   const q = point3(hit.point);

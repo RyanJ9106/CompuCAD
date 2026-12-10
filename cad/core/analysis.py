@@ -35,17 +35,19 @@ def _com(shape):
         return None
 
 
-def interference(state):
-    """Pairwise overlapping volume between bodies."""
+def interference(state, placed=None):
+    """Pairwise overlapping volume between bodies. `placed` = [(body, shape)] with component placements applied
+    (Stage 5.0, service.placed_bodies); default: the bodies as modelled."""
     out = []
-    bs = state.bodies
+    bs = [b for b, _s in placed] if placed is not None else state.bodies
+    shp = [s for _b, s in placed] if placed is not None else [b["shape"] for b in bs]
     for i in range(len(bs)):
         for j in range(i + 1, len(bs)):
             a, b = bs[i], bs[j]
-            if not _bbox_overlap(a["shape"], b["shape"]):
+            if not _bbox_overlap(shp[i], shp[j]):
                 continue
             try:
-                inter = a["shape"].intersect(b["shape"])
+                inter = shp[i].intersect(shp[j])
                 v = inter.Volume() if _solids(inter) else 0.0
             except Exception:  # noqa: BLE001
                 v = -1

@@ -28,7 +28,7 @@ from .params import resolve_parameters
 
 # --------------------------------------------------------------------------- re-exports
 # (public API used by cadctl.py, cad/service.py, cad/server.py, tests and audit scripts)
-from .core import naming
+from .core import assembly, naming
 from .core.analysis import MATERIALS, _com, body_stats, interference  # noqa: F401
 from .core.geom import _extrude_face  # noqa: F401
 from .core.ops import (  # noqa: F401
@@ -133,6 +133,9 @@ def rebuild(project: dict, upto: int | None = None):
     if upto is not None:
         rollback = upto if rollback is None else min(rollback, upto)
     statuses = []
+    asm = assembly.begin(project, values)   # Stage 5.0 components (None without: nothing changes)
+    if asm is not None:
+        h = hashlib.sha1((h + asm.salt()).encode()).hexdigest()
     for i, f in enumerate(feats):
         fid = f.get("id") or f"f{i}"
         f.setdefault("id", fid)
@@ -157,12 +160,14 @@ def rebuild(project: dict, upto: int | None = None):
         work.feature = f
         work.feature_list = feats  # earlier feature dicts (pattern "Adjust" re-runs a patterned feature)
         naming.begin_feature(work)
+        assembly.begin_feature(work, asm, f)
         try:
             if handler is None:
                 raise FeatureError(f"Unknown feature type '{f.get('type')}'")
             handler(work, ctx, f)
             # F1 invariant: every body this feature created / changed holds one valid solid with volume > 0
             enforce_body_invariants(work, feature_label(f.get("type")))
+            assembly.end_feature(asm, state, work, f)
             _name_faces(state, work, f)
             _record_delta(state, work, f)
             work.feature = None
@@ -204,6 +209,7 @@ def rebuild(project: dict, upto: int | None = None):
                 st["trace"] = traceback.format_exc(limit=-6)
                 cacheable = f.get("type") != "script" and "Selector" not in raw and "pyparsing" not in raw and "callback" not in raw
         naming.end_feature()
+        assembly.end()
         statuses.append(st)
         if cacheable:
             _CACHE[h] = (state.copy(), st)

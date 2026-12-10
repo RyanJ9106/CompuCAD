@@ -75,6 +75,8 @@ export class ConstructionPart {
     for (const [id, pl] of Object.entries(planes || {})) {
       if (!visible(id)) continue;
       const m = planeMesh(pl, YELLOW, 0.12);
+      const M = this.featMatrix(id);   // on a placed component (Stage 5.0)
+      if (M) { m.applyMatrix4(M); m.updateMatrixWorld(true); }
       m.userData = { kind: 'plane', id, name: null };
       this.constructionPlanes.add(m);
     }
@@ -86,6 +88,8 @@ export class ConstructionPart {
     for (const [id, ax] of Object.entries(axes || {})) {
       if (!visible(id)) continue;
       const line = axisLine(ax, YELLOW);
+      const M = this.featMatrix(id);
+      if (M) { line.geometry.applyMatrix4(M); line.computeLineDistances(); }   // _axisSegments reads the positions
       line.userData = { kind: 'axis', id };
       g.add(line);
     }
@@ -96,8 +100,10 @@ export class ConstructionPart {
     const g = this._cgroup('constructionPoints');
     disposeGroup(g);
     this.cpoints = [];
-    for (const [id, p] of Object.entries(points || {})) {
+    for (let [id, p] of Object.entries(points || {})) {
       if (!visible(id) || !Array.isArray(p) || !p.every(Number.isFinite)) continue;
+      const M = this.featMatrix(id);
+      if (M) p = new THREE.Vector3(...p).applyMatrix4(M).toArray();   // drawn / snapped where it shows
       const sp = pointSprite(p, YELLOW);
       sp.userData = { kind: 'cpoint', id };
       g.add(sp);
@@ -106,9 +112,12 @@ export class ConstructionPart {
   }
 
   // the plane / axis / point being edited (h = payload.preview.handles: {kind: plane|axis|point, ...}); null clears
-  setConstructionPreview(h) {
+  setConstructionPreview(h, M) {
     const g = this._cgroup('constructionPreview');
     disposeGroup(g);
+    // the edited feature's component placement (Stage 5.0; payload.preview.component)
+    if (M) { g.matrixAutoUpdate = false; g.matrix.copy(M); } else { g.matrixAutoUpdate = true; g.matrix.identity(); }
+    g.matrixWorldNeedsUpdate = true;
     if (!h || !h.kind) return;
     if (h.kind === 'plane' && h.xDir && h.normal) g.add(planeMesh(h, ACTIVE, 0.2));
     else if (h.kind === 'axis' && h.a && h.b) g.add(axisLine(h, ACTIVE));
@@ -123,6 +132,7 @@ export class ConstructionPart {
     this.setConstructionPlanes(p.planes, vis);
     this.setConstructionAxes(p.axes, vis);
     this.setConstructionPoints(p.points, vis);
-    this.setConstructionPreview(edited && preview && preview.handles && ['plane', 'axis', 'point'].includes(preview.handles.kind) ? preview.handles : null);
+    this.setConstructionPreview(edited && preview && preview.handles && ['plane', 'axis', 'point'].includes(preview.handles.kind) ? preview.handles : null,
+      preview && this.compMatrix(preview.component));
   }
 }

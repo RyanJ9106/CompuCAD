@@ -1,0 +1,37 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "asm_cross_component_reference",
+ "comment": "Stage 5.0 v1 rule: a feature may only use one component's geometry. A fillet picking an edge of b1 (component c1) and one of b2 (component c2) errors 'reference is in another component' while c2 is placed (X != 0); with c2 at the identity placement the two frames coincide and the fillet builds.",
+ "source": "stage5/5.0",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"X": {"expr": "30"}},
+ "features": [
+  {"id": "b1", "type": "box", "size": [20, 20, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "b2", "type": "box", "size": [10, 10, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "fil", "type": "fillet", "radius": 1,
+   "edges": {"items": [
+    {"ft": ["b1/top", "b1/front"], "m": [0, -10, 10], "t": "line", "body": "b1"},
+    {"ft": ["b2/top", "b2/front"], "m": [0, -5, 10], "t": "line", "body": "b2"}]}}
+ ],
+ "components": {
+  "c1": {"name": "Base", "bodies": ["b1"], "grounded": true},
+  "c2": {"name": "Block", "bodies": ["b2"], "position": {"t": ["X", 0, 0], "r": [0, 0, 0]}}
+ },
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "placed_error",
+   "features": {"b1": "ok", "b2": "ok", "fil": {"status": "error", "msg~": "(?i)reference is in another component"}},
+   "bodies": {"b1": {"volume": 4000}, "b2": {"volume": 1000}}
+  },
+  {
+   "name": "identity_ok",
+   "params": {"X": "0"},
+   "features": {"*": "ok"},
+   "bodies": {"b1": {"volume<": 4000}, "b2": {"volume<": 1000}}
+  }
+ ]
+}

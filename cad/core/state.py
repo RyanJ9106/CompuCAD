@@ -88,6 +88,7 @@ class State:
         self.points: dict = {}     # construction points: fid -> np.array([x, y, z])
         self.cdisplay: dict = {}   # construction display frames (plane rect / axis segment): fid -> dict
         self.tools: dict = {}
+        self.feat_comp: dict = {}  # Stage 5.0: feature id -> component id (core/assembly.py; empty without components)
         self.counter = 0
         self.cur_hash = ""
         self.warnings: list = []
@@ -102,6 +103,7 @@ class State:
         s.points = dict(self.points)
         s.cdisplay = dict(self.cdisplay)
         s.tools = dict(self.tools)
+        s.feat_comp = dict(self.feat_comp)
         s.counter = self.counter
         return s
 

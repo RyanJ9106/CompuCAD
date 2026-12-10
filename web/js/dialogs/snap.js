@@ -3,8 +3,12 @@
 // a dialog may ask for with pickMode `points: {vertex, center, sketch, origin}` and returns the one
 // nearest the cursor (within SNAP_PX screen pixels) as a hit `{kind: 'point', p: [x, y, z], src, ...}`.
 // App.handlePick runs it before the normal viewer hit when the active field's pick mode has `points`.
+// Stage 5.0: candidates are tested where they are drawn (component placements applied); the returned hit is
+// converted back to the frame of its body's / sketch's component by selection.js toComponentFrame (p local,
+// world.p where it shows).
 import * as THREE from 'three';
 import { planeBasis, to3 } from '../viewer.js';
+import { toComponentFrame } from '../selection.js';
 
 export const SNAP_PX = 10;
 
@@ -12,15 +16,18 @@ export const SNAP_PX = 10;
 export function snapCandidates(app, opts = {}) {
   const out = [];
   const viewer = app.viewer;
+  const W = (p, M) => (M ? new THREE.Vector3(...p).applyMatrix4(M).toArray() : p);   // placed position
   if (opts.origin) out.push({ p: [0, 0, 0], src: 'origin' });
   if (opts.cpoint && viewer.cpoints) for (const c of viewer.cpoints) out.push({ p: c.p, src: 'cpoint', id: c.id });  // construction points (2H)
   if (opts.sketch && app.payload && app.payload.sketches) {
     for (const [sid, sk] of Object.entries(app.payload.sketches)) {
       if (!sk || !sk.plane || !sk.points) continue;
       const basis = planeBasis(sk.plane);
+      const M = viewer.featMatrix ? viewer.featMatrix(sid) : null;
       for (const [pid, uv] of Object.entries(sk.points)) {
         if (!uv || !Number.isFinite(uv[0]) || !Number.isFinite(uv[1])) continue;
         const v = to3(basis, uv[0], uv[1]);
+        if (M) v.applyMatrix4(M);
         out.push({ p: [v.x, v.y, v.z], src: 'sketch', sketch: sid, pointId: pid });
       }
     }
@@ -28,12 +35,13 @@ export function snapCandidates(app, opts = {}) {
   if (opts.vertex || opts.center) {
     for (const b of viewer.bodies.values()) {
       if (!b.mesh.visible || !b.data || !b.data.edges) continue;
+      const M = b.mesh.matrixAutoUpdate ? null : b.mesh.matrix;
       b.data.edges.forEach((ed, ei) => {
         if (opts.vertex) {
-          if (ed.a) out.push({ p: ed.a, src: 'vertex', bodyId: b.id, edge: ei });
-          if (ed.b) out.push({ p: ed.b, src: 'vertex', bodyId: b.id, edge: ei });
+          if (ed.a) out.push({ p: W(ed.a, M), src: 'vertex', bodyId: b.id, edge: ei });
+          if (ed.b) out.push({ p: W(ed.b, M), src: 'vertex', bodyId: b.id, edge: ei });
         }
-        if (opts.center && ed.t === 'circle' && ed.c) out.push({ p: ed.c, src: 'center', bodyId: b.id, edge: ei });
+        if (opts.center && ed.t === 'circle' && ed.c) out.push({ p: W(ed.c, M), src: 'center', bodyId: b.id, edge: ei });
       });
     }
   }
@@ -65,7 +73,7 @@ export function pickSnapPoint(app, e, opts = {}) {
     if (!best || d < bd - 0.5 || (Math.abs(d - bd) <= 0.5 && PRIORITY[c.src] < PRIORITY[best.src])) { bd = d; best = c; }
   }
   if (!best) return null;
-  return { kind: 'point', ...best, p: best.p.map(Number), point: new THREE.Vector3(...best.p) };
+  return toComponentFrame({ kind: 'point', ...best, p: best.p.map(Number), point: new THREE.Vector3(...best.p) });
 }
 
 export const POINT_LABELS = { vertex: 'Vertex', center: 'Circle centre', sketch: 'Sketch point', origin: 'Origin', cpoint: 'Construction point' };

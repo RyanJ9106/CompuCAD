@@ -33,7 +33,9 @@ export class CosmeticPart {
         const b = t.body ? this.bodies.get(t.body) : null;
         if (t.body && (!b || !b.mesh.visible)) continue;
         this.cosmeticThreads.push({ feature: st.id, ...t });
-        g.add(this._cosmeticThreadLines(t));
+        const o = this._cosmeticThreadLines(t);
+        if (b) this._followBody(o, b);   // the body's component placement
+        g.add(o);
       }
     }
   }

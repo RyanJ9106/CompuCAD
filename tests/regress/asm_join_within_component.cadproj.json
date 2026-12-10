@@ -1,0 +1,47 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "asm_join_within_component",
+ "comment": "Stage 5.0: a sketch on the top face of a placed component's body (stored in the component's own frame) and a join extrude. The boss also touches b1 (another component, same model height) but a feature only joins bodies of its own component: the sketch carries component c2, the extrude has none and takes c2 from its sketch. b1 must stay unchanged and no body may merge across components.",
+ "source": "stage5/5.0",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"X": {"expr": "30"}},
+ "features": [
+  {"id": "b1", "type": "box", "size": [20, 20, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "b2", "type": "box", "size": [10, 10, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "sk", "type": "sketch", "component": "c2",
+   "plane": {"ref": "face", "tag": "b2/top", "point": [0, 0, 10], "normal": [0, 0, 1], "body": "b2", "q": [1, 1, 10]},
+   "points": {"c": [0, 0]},
+   "entities": [{"id": "c1", "type": "circle", "c": "c", "r": 3}],
+   "constraints": [{"type": "coincident", "a": "c", "b": "O"}, {"type": "radius", "e": "c1", "value": 3}]},
+  {"id": "boss", "type": "extrude", "sketch": "sk", "profiles": "auto", "extent": "distance", "distance": 5, "operation": "join"}
+ ],
+ "components": {
+  "c1": {"name": "Base", "bodies": ["b1"], "grounded": true},
+  "c2": {"name": "Block", "bodies": ["b2"], "position": {"t": ["X", 0, 0], "r": [0, 0, 0]}}
+ },
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "placed",
+   "features": {"*": "ok"},
+   "sketches": {"sk": {"dof": 0}},
+   "bodyCount": 2,
+   "bodies": {
+    "b1": {"volume": 4000, "max": [10, 10, 10]},
+    "b2": {"volume": 1141.372, "max": [5, 5, 15], "placedMax": [35, 5, 15]},
+    "*": {"solids": 1, "valid": true}
+   },
+   "components": {"c1": {"bodies": ["b1"]}, "c2": {"bodies": ["b2"]}}
+  },
+  {
+   "name": "unplaced",
+   "params": {"X": "0"},
+   "features": {"*": "ok"},
+   "bodyCount": 2,
+   "bodies": {"b1": {"volume": 4000}, "b2": {"volume": 1141.372}}
+  }
+ ]
+}

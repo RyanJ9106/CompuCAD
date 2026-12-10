@@ -27,10 +27,31 @@ export class BodiesPart {
     // trim mesh cache
     const keys = new Set(list.map((b) => b.key));
     if (this.meshCache.size > 60) for (const k of [...this.meshCache.keys()]) if (!keys.has(k)) this.meshCache.delete(k);
-    if (this.printMats) for (const b of this.bodies.values()) this._applyPrintMat(b);
+    for (const b of this.bodies.values()) this._applyPrintMat(b);   // print layout / component placement (new meshes too)
     this.applyDisplayMode();
     if (this.overhang) this.setOverhang(this.overhang);
   }
+
+  // Stage 5.0 components: each component is drawn at its placement. bodies / features / comps = {id: THREE.Matrix4}
+  // (component -> assembly; identity placements are left out), faded = Set of body ids drawn translucent (bodies of
+  // other components while one is active). Meshes, faces and edges stay in their own (model) frame; the matrix
+  // goes on the mesh (raycasting follows it), and everything drawn from body / sketch / construction data follows
+  // through bodyMatrix() / featMatrix() (picking.js, display.js, construction.js, preview.js, cosmetic.js).
+  // The print view (setPrintLayout) replaces the placements: parts print in their own frame.
+  setPlacements(pl) {
+    this.bodyPlace = (pl && pl.bodies) || {};
+    this.featPlace = (pl && pl.features) || {};
+    this.compPlace = (pl && pl.comps) || {};
+    this.fadedBodies = (pl && pl.faded) || new Set();
+    for (const b of this.bodies.values()) this._applyPrintMat(b);
+    this.applyDisplayMode();
+  }
+
+  // the matrix a body is drawn with (component placement or print layout), or null (identity)
+  bodyMatrix(id) { const b = this.bodies.get(id); return b && !b.mesh.matrixAutoUpdate ? b.mesh.matrix : null; }
+  // placement of a feature's sketch / construction geometry (null = identity / print view)
+  featMatrix(id) { return (!this.printMats && this.featPlace && this.featPlace[id]) || null; }
+  compMatrix(cid) { return (!this.printMats && cid && this.compPlace && this.compPlace[cid]) || null; }
 
   // print view (web/js/print.js): {bodyId: row-major 4x4 model -> print matrix}; bodies without one are hidden.
   // null = back to model coordinates.
@@ -43,10 +64,13 @@ export class BodiesPart {
 
   _applyPrintMat(b) {
     const m = this.printMats && this.printMats[b.id];
+    const c = !this.printMats && this.bodyPlace && this.bodyPlace[b.id];
     for (const o of [b.mesh, b.edges]) {
       if (m) { o.matrixAutoUpdate = false; o.matrix.set(...m); }
+      else if (c) { o.matrixAutoUpdate = false; o.matrix.copy(c); }
       else { o.matrixAutoUpdate = true; o.position.set(0, 0, 0); o.quaternion.identity(); o.scale.set(1, 1, 1); o.updateMatrix(); }
       o.matrixWorldNeedsUpdate = true;
+      o.updateMatrixWorld(true);   // picks before the next frame already see the placement
     }
     if (this.printMats && !m) b.mesh.visible = false;
   }
@@ -86,8 +110,9 @@ export class BodiesPart {
     for (const b of this.bodies.values()) {
       const m = b.mesh.material;
       m.wireframe = false;
-      m.transparent = this.displayMode === 2; m.opacity = this.displayMode === 2 ? 0.15 : 1;
-      m.depthWrite = this.displayMode !== 2;
+      const faded = this.fadedBodies && this.fadedBodies.has(b.id);   // another component is active
+      m.transparent = this.displayMode === 2 || faded; m.opacity = this.displayMode === 2 ? 0.15 : faded ? 0.25 : 1;
+      m.depthWrite = this.displayMode !== 2 && !faded;
       b.edges.visible = b.mesh.visible && this.displayMode !== 1;
       b.edges.material.color.set(this.displayMode === 2 ? 0xcfd8e3 : COLORS.edge);
       m.clippingPlanes = this.sectionPlane ? [this.sectionPlane] : [];
@@ -102,16 +127,17 @@ export class BodiesPart {
   setOverhang(opts) {
     this.overhang = opts;
     // print view: each body's own placement (normals and heights in print coordinates, every body on z = 0)
-    const zOf = (b, p, i) => { const m = b.mesh.matrixAutoUpdate ? null : b.mesh.matrix.elements; return m ? m[2] * p.getX(i) + m[6] * p.getY(i) + m[10] * p.getZ(i) + m[14] : p.getZ(i); };
-    const nzOf = (b, n, i) => { const m = b.mesh.matrixAutoUpdate ? null : b.mesh.matrix.elements; return m ? m[2] * n.getX(i) + m[6] * n.getY(i) + m[10] * n.getZ(i) : n.getZ(i); };
+    const zOf = (b, p, i) => { const m = !this.printMats || b.mesh.matrixAutoUpdate ? null : b.mesh.matrix.elements; return m ? m[2] * p.getX(i) + m[6] * p.getY(i) + m[10] * p.getZ(i) + m[14] : p.getZ(i); };
+    const nzOf = (b, n, i) => { const m = !this.printMats || b.mesh.matrixAutoUpdate ? null : b.mesh.matrix.elements; return m ? m[2] * n.getX(i) + m[6] * n.getY(i) + m[10] * n.getZ(i) : n.getZ(i); };
     let zmin = Infinity;
-    for (const b of this.bodies.values()) if (b.mesh.matrixAutoUpdate) zmin = Math.min(zmin, b.mesh.geometry.boundingBox.min.z);
+    // model view: overhangs in each part's own frame (component placements ignored), floor = lowest model point
+    for (const b of this.bodies.values()) if (!this.printMats || b.mesh.matrixAutoUpdate) zmin = Math.min(zmin, b.mesh.geometry.boundingBox.min.z);
     const floor = (opts && opts.floor) || 0.05;
     for (const b of this.bodies.values()) {
       const g = b.mesh.geometry;
       if (!opts) { g.deleteAttribute('color'); b.mesh.material.vertexColors = false; b.mesh.material.needsUpdate = true; continue; }
       const n = g.getAttribute('normal'), p = g.getAttribute('position');
-      const z0 = b.mesh.matrixAutoUpdate ? zmin : 0;
+      const z0 = !this.printMats || b.mesh.matrixAutoUpdate ? zmin : 0;
       const col = new Float32Array(n.count * 3);
       const lim = Math.cos(THREE.MathUtils.degToRad(90 - opts.angle));
       const base = new THREE.Color(b.info.color);

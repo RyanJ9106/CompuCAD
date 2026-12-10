@@ -46,6 +46,7 @@ STEPS = [
     ("tests/pattern3b_test.py", [PY, "tests/pattern3b_test.py"], None),  # 3B: face -> feature provenance, deltas
     ("tests/print_test.py", [PY, "tests/print_test.py"], None),  # 3D printing: orient, plates, checks, 3MF
     ("tests/solver_test.py", [PY, "tests/solver_test.py"], None),  # 4C: clustered solver vs the pre-4C one, drag, conflict checks
+    ("tests/assembly_core_test.py", [PY, "tests/assembly_core_test.py"], None),  # 5.0: components payload, placed export / interference
 ]
 
 

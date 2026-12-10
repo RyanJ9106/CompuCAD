@@ -9,11 +9,13 @@ export class DisplayPart {
     this.profileGroup.clear();
     for (const [fid, sk] of Object.entries(sketches || {})) {
       if (!sk.plane || fid === activeId) continue;
-      if (visibleIds.has(fid)) this.sketchGroup.add(buildSketchLines(sk, { color: 0x8fb8e0, constructionColor: 0xb08050 }));
+      const M = this.featMatrix(fid);   // a sketch on a placed component (Stage 5.0)
+      const place = (o) => { if (M) { o.matrixAutoUpdate = false; o.matrix.copy(M); o.updateMatrixWorld(true); } return o; };
+      if (visibleIds.has(fid)) this.sketchGroup.add(place(buildSketchLines(sk, { color: 0x8fb8e0, constructionColor: 0xb08050 })));
       if ((visibleIds.has(fid) || (showProfilesFor && showProfilesFor.has(fid))) && sk.regions) {
         sk.regions.forEach((r, i) => {
           if (!r.mesh) return;
-          const m = regionMesh(r, 0x3d9df3, 0.08);
+          const m = place(regionMesh(r, 0x3d9df3, 0.08));
           m.userData = { kind: 'profile', sketch: fid, index: i, sample: r.sample };
           this.profileGroup.add(m);
         });

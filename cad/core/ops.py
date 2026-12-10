@@ -23,6 +23,7 @@ from OCP.BRepBndLib import BRepBndLib
 from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 
+from . import assembly
 from .state import FeatureError, State, _solids
 
 # A boolean "changed nothing" when the volume moved by less than this (relative to the bigger operand,
@@ -374,7 +375,7 @@ def apply_operation(state: State, tool, op, targets, base_id):
         affected = _join(state, tool, targets, base_id)
     elif op in ("cut", "intersect"):
         cands = [state.body(t) for t in targets] if targets else \
-            [b for b in state.bodies if _bbox_overlap(b["shape"], tool)]
+            [b for b in assembly.scope(state, state.bodies) if _bbox_overlap(b["shape"], tool)]
         explicit = bool(targets)
         changed_any = False
         if op == "intersect" and not explicit:
@@ -411,7 +412,7 @@ def _join(state, tool, targets, base_id):
     if targets:
         cands = [state.body(t) for t in targets]
     else:
-        cands = [b for b in state.bodies if _touches(b["shape"], tool)]
+        cands = [b for b in assembly.scope(state, state.bodies) if _touches(b["shape"], tool)]
     affected: list = []
     if not cands:
         for s in tool_solids:

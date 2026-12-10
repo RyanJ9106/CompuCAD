@@ -24,7 +24,7 @@ from OCP.TopTools import TopTools_IndexedMapOfShape
 from .model import MATERIALS, body_stats, rebuild
 from .sketchgeo import Plane, compute_regions
 from .solver import check_constraints, solve_sketch
-from .core import naming
+from .core import assembly, naming
 from .tessellate import b64, mesh_face_simple, mesh_shape, triangulation_arrays
 from .params import resolve_parameters
 
@@ -255,10 +255,79 @@ def build_payload(project: dict, have=None, upto=None, preview=None) -> dict:
         "bodies": bodies, "sketches": sketches, "planes": planes, "axes": axes, "points": points,
         "materials": MATERIALS,
     }
+    asm = _assembly_payload(project, state, values)
+    if asm:
+        out.update(asm)
+        if pv and pv.get("id"):
+            _preview_components(project, pv, asm)
     if preview:
         out["preview"] = pv
     out["timing"] = tm.done(preview=preview)
     return out
+
+
+# --------------------------------------------------------------------------- components (Stage 5.0)
+def _assembly_payload(project, state, values):
+    """Payload keys for a project with components ({} without, so old payloads are unchanged):
+      components        [{id, name, bodies, grounded, visible, color}] (file order; the root is implicit)
+      placements        {cid: 16 floats row-major}: component frame -> assembly (the viewer applies them;
+                        meshes / faces / edges stay in each body's own frame)
+      bodyComponent     {body id: cid} for bodies outside the root
+      featureComponent  {feature id: cid} for features whose geometry (sketch, plane ...) sits in a component
+      activeComponent   cid or None"""
+    comps = assembly.components_of(project)
+    if not comps:
+        return {}
+    bmap = assembly.body_components(project, state)
+    try:
+        mats = assembly.placements(project, values, state)
+    except Exception:  # noqa: BLE001  (a bad position expression: draw it unplaced)
+        mats = {cid: np.eye(4) for cid in comps}
+    out_c = []
+    for cid, c in comps.items():
+        ent = {"id": cid, "name": c.get("name") or cid, "bodies": [b["id"] for b in state.bodies if bmap.get(b["id"]) == cid],
+               "grounded": bool(c.get("grounded")), "visible": c.get("visible", True) is not False}
+        if c.get("color"):
+            ent["color"] = c["color"]
+        out_c.append(ent)
+    fcomp = {fid: c for fid, c in (getattr(state, "feat_comp", {}) or {}).items() if c in comps}
+    act = project.get("activeComponent")
+    return {"components": out_c, "placements": {cid: assembly.flat(M) for cid, M in mats.items()},
+            "bodyComponent": bmap, "featureComponent": fcomp, "activeComponent": act if act in comps else None}
+
+
+def _preview_components(project, pv, asm):
+    """Preview of a feature in a component: the tool and result bodies are drawn with its placement."""
+    fid = pv["id"]
+    c = asm["featureComponent"].get(fid)
+    if c is None:
+        f = next((g for g in project.get("features", []) if g.get("id") == fid), None)
+        c = (f or {}).get("component")
+    if c in asm["placements"]:
+        pv["component"] = c
+    for b in pv.get("bodies") or []:
+        bc = asm["bodyComponent"].get(b.get("id"))
+        if bc is not None:
+            b["component"] = bc
+
+
+def placed_bodies(project, state, values=None):
+    """[(body, shape in assembly coordinates)] for every body of `state` (placements applied)."""
+    comps = assembly.components_of(project)
+    if not comps:
+        return [(b, b["shape"]) for b in state.bodies]
+    bmap = assembly.body_components(project, state)
+    mats = assembly.placements(project, values or {}, state)
+    return [(b, assembly.placed_shape(b["shape"], mats.get(bmap.get(b["id"])))) for b in state.bodies]
+
+
+def _component_hidden(project, state):
+    """Ids of bodies whose component is hidden."""
+    comps = assembly.components_of(project)
+    if not comps:
+        return set()
+    bmap = assembly.body_components(project, state)
+    return {bid for bid, c in bmap.items() if comps.get(c, {}).get("visible", True) is False}
 
 
 # --------------------------------------------------------------------------- construction geometry (2H)
@@ -397,9 +466,9 @@ def _preview_payload(project: dict, fid: str, statuses: list, have: set, tm=None
 @locked
 def interference_payload(project: dict) -> dict:
     from .model import interference
-    state, _st, _v, _e = rebuild(project)
+    state, _st, values, _e = rebuild(project)
     names = {b["id"]: (project.get("bodies", {}).get(b["id"], {}).get("name") or b["name"]) for b in state.bodies}
-    res = interference(state)
+    res = interference(state, placed=placed_bodies(project, state, values) if assembly.components_of(project) else None)
     for r in res:
         r["aName"], r["bName"] = names.get(r["a"]), names.get(r["b"])
     return {"pairs": res, "bodies": len(state.bodies)}
@@ -461,10 +530,12 @@ def sketch_project_payload(project: dict, sketch_id: str, sources: list) -> dict
 @locked
 def export_bodies(project: dict, fmt: str, out_path, body_ids=None, tolerance=0.01, angular=0.1, separate=False):
     """Export bodies to STL / STEP / 3MF / BREP. Returns list of written paths."""
-    state, statuses, _, _ = rebuild(project)
+    state, statuses, values, _ = rebuild(project)
     appearance = project.get("bodies", {})
+    hidden = _component_hidden(project, state)
+    shapes = {b["id"]: sh for b, sh in placed_bodies(project, state, values)}   # Stage 5.0: placed components
     bodies = [b for b in state.bodies
-              if (body_ids is None and appearance.get(b["id"], {}).get("visible", True))
+              if (body_ids is None and appearance.get(b["id"], {}).get("visible", True) and b["id"] not in hidden)
               or (body_ids is not None and (b["id"] in body_ids or b["name"] in body_ids))]
     if not bodies:
         raise ValueError("No bodies to export")
@@ -478,7 +549,7 @@ def export_bodies(project: dict, fmt: str, out_path, body_ids=None, tolerance=0.
         if separate:
             name = appearance.get(g[0]["id"], {}).get("name", g[0]["name"])
             p = out_path.with_name(f"{out_path.stem}_{name}{out_path.suffix}")
-        shape = g[0]["shape"] if len(g) == 1 else cq.Compound.makeCompound([b["shape"] for b in g])
+        shape = shapes[g[0]["id"]] if len(g) == 1 else cq.Compound.makeCompound([shapes[b["id"]] for b in g])
         if fmt == "stl":
             cq.exporters.export(shape, str(p), exportType="STL", tolerance=tolerance, angularTolerance=angular)
         elif fmt in ("step", "stp"):

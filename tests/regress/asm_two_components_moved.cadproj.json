@@ -1,0 +1,48 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "asm_two_components_moved",
+ "comment": "Stage 5.0: two components, the second placed (translated + turned 90 deg about Z). The model geometry stays in each component's own frame (volumes / model bboxes as without components), the placement only moves the result (placedMin / placedMax). A cut with component c2 only touches c2's body although b1 overlaps the tool in model coordinates; the piece it splits off (b2.2) inherits c2. A box made by a feature without a component stays in the root.",
+ "source": "stage5/5.0",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {"X": {"expr": "40"}, "A": {"expr": "90"}},
+ "features": [
+  {"id": "b1", "type": "box", "size": [20, 20, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "b2", "type": "box", "size": [10, 10, 10], "position": [0, 0, 0], "centered": true, "operation": "new"},
+  {"id": "slot", "type": "box", "size": [2, 30, 30], "position": [0, 0, -10], "centered": true, "operation": "cut", "component": "c2"},
+  {"id": "b3", "type": "box", "size": [5, 5, 5], "position": [100, 0, 0], "centered": true, "operation": "new"}
+ ],
+ "components": {
+  "c1": {"name": "Base", "bodies": ["b1"], "grounded": true},
+  "c2": {"name": "Block", "bodies": ["b2"], "grounded": false, "position": {"t": ["X", 0, 0], "r": [0, 0, "A"]}}
+ },
+ "bodies": {},
+ "rollback": null,
+ "expect": [
+  {
+   "name": "placed",
+   "features": {"*": "ok"},
+   "bodyCount": 4,
+   "bodies": {
+    "b1": {"volume": 4000, "min": [-10, -10, 0], "max": [10, 10, 10], "placedMin": [-10, -10, 0]},
+    "b2": {"volume": 400, "min": [-5, -5, 0], "max": [-1, 5, 10], "placedMin": [35, -5, 0], "placedMax": [45, -1, 10]},
+    "b2.2": {"volume": 400, "min": [1, -5, 0], "max": [5, 5, 10], "placedMin": [35, 1, 0], "placedMax": [45, 5, 10]},
+    "b3": {"volume": 125, "placedMin": [97.5, -2.5, 0]},
+    "*": {"solids": 1, "valid": true}
+   },
+   "components": {
+    "c1": {"bodies": ["b1"], "placement": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]},
+    "c2": {"bodies": ["b2", "b2.2"], "placement": [0, -1, 0, 40, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]},
+    "": {"bodies": ["b3"]}
+   }
+  },
+  {
+   "name": "identity_same_geometry",
+   "params": {"X": "0", "A": "0"},
+   "features": {"*": "ok"},
+   "bodies": {"b1": {"volume": 4000}, "b2": {"volume": 400}, "b2.2": {"volume": 400}},
+   "components": {"c2": {"bodies": ["b2", "b2.2"], "placement": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]}}
+  }
+ ]
+}

@@ -213,10 +213,11 @@ def cmd_render(a):
 # A project may carry an "expect" block (a dict, or a list of dicts = named check groups). See tests/regress/README.md.
 
 _GROUP_KEYS = {"name", "xfail", "params", "features", "bodies", "bodyCount", "totalVolume", "totalVolumeTol", "sketches",
-               "construction", "anyOf", "comment"}
+               "construction", "components", "anyOf", "comment"}
+_COMPONENT_KEYS = {"bodies", "placement", "tol", "comment"}
 _CONSTRUCTION_KEYS = {"normal", "dir", "parallel", "contains", "point", "center", "size", "tol", "comment"}
 _BODY_KEYS = {"volume", "tol", "volume<", "volume>", "solids", "faces", "shells", "valid", "bbox", "bboxTol",
-              "min", "max", "selfInter", "absent", "comment"}
+              "min", "max", "placedMin", "placedMax", "selfInter", "absent", "comment"}
 _FEATURE_KEYS = {"status", "msg~", "msg!~"}
 _STATUSES = {"ok", "warning", "error", "suppressed", "rolledback"}
 
@@ -251,6 +252,14 @@ class _Actual:
         self.planes, self.axes = dict(state.planes), dict(state.axes)
         self.points = dict(getattr(state, "points", {}) or {})
         self.cdisplay = dict(getattr(state, "cdisplay", {}) or {})
+        # Stage 5.0 components: body -> component and component placements (4x4)
+        from cad.core import assembly
+        self.body_comp = assembly.body_components(proj, state)
+        try:
+            self.placements = assembly.placements(proj, _values, state)
+        except Exception as exc:  # noqa: BLE001
+            self.placements = {}
+            self.error = f"placements failed: {exc.__class__.__name__}: {exc}"
 
     def stat(self, bid, key):
         cache = self._stats.setdefault(bid, {})
@@ -269,6 +278,11 @@ class _Actual:
             v = bool(sh.isValid())
         elif key == "bb":
             bb = sh.BoundingBox()
+            v = (bb.xmin, bb.ymin, bb.zmin, bb.xmax, bb.ymax, bb.zmax)
+        elif key == "placedBb":   # bounding box in assembly coordinates (component placement applied)
+            from cad.core import assembly
+            M = self.placements.get(self.body_comp.get(bid))
+            bb = assembly.placed_shape(sh, M).BoundingBox()
             v = (bb.xmin, bb.ymin, bb.zmin, bb.xmax, bb.ymax, bb.zmax)
         elif key == "selfInter":
             from OCP.BOPAlgo import BOPAlgo_ArgumentAnalyzer
@@ -348,8 +362,10 @@ def _check_body(act, bid, spec):
             out.append(f"body {bid}: valid {act.stat(bid, 'valid')} != {spec['valid']}")
         btol = float(spec.get("bboxTol", 0.01))
         bb = act.stat(bid, "bb") if any(k in spec for k in ("bbox", "min", "max")) else None
+        pb = act.stat(bid, "placedBb") if any(k in spec for k in ("placedMin", "placedMax")) else None
         for k, got in (("bbox", None if bb is None else [bb[i + 3] - bb[i] for i in range(3)]),
-                       ("min", None if bb is None else list(bb[:3])), ("max", None if bb is None else list(bb[3:]))):
+                       ("min", None if bb is None else list(bb[:3])), ("max", None if bb is None else list(bb[3:])),
+                       ("placedMin", None if pb is None else list(pb[:3])), ("placedMax", None if pb is None else list(pb[3:]))):
             if k not in spec:
                 continue
             exp = spec[k]
@@ -364,6 +380,33 @@ def _check_body(act, bid, spec):
         raise
     except Exception as exc:  # noqa: BLE001  (measuring a corrupt shape can throw)
         out.append(f"body {bid}: measuring failed: {exc.__class__.__name__}: {exc}")
+    return out
+
+
+def _check_component(act, cid, spec):
+    """Stage 5.0: {"bodies": [ids] (exact set, "" = root component), "placement": [16 floats row-major], "tol"}."""
+    if not isinstance(spec, dict):
+        raise _SpecError(f"component '{cid}': expectation must be an object")
+    bad = set(spec) - _COMPONENT_KEYS
+    if bad:
+        raise _SpecError(f"component '{cid}': unknown key(s) {sorted(bad)}")
+    out = []
+    if "bodies" in spec:
+        if not isinstance(spec["bodies"], list):
+            raise _SpecError(f"component '{cid}': 'bodies' must be a list")
+        got = sorted(b for b in act.body_ids if act.body_comp.get(b, "") == cid)
+        if got != sorted(spec["bodies"]):
+            out.append(f"component {cid!r}: bodies {got} != {sorted(spec['bodies'])}")
+    if "placement" in spec:
+        exp = spec["placement"]
+        if not (isinstance(exp, list) and len(exp) == 16 and all(isinstance(e, (int, float)) for e in exp)):
+            raise _SpecError(f"component '{cid}': 'placement' must be 16 numbers (row-major 4x4)")
+        import numpy as np
+        M = act.placements.get(cid, np.eye(4)) if cid else np.eye(4)
+        tol = float(spec.get("tol", 1e-6))
+        got = np.asarray(M, float).reshape(-1)
+        if not np.allclose(got, np.asarray(exp, float), atol=tol):
+            out.append(f"component {cid!r}: placement {[round(float(x), 6) for x in got]} != {exp} (tol {tol:g})")
     return out
 
 
@@ -427,7 +470,7 @@ def _check_group(act, g):
     for k in ("totalVolume", "totalVolumeTol", "bodyCount"):
         if k in g and (isinstance(g[k], bool) or not isinstance(g[k], (int, float))):
             raise _SpecError(f"'{k}' must be a number")
-    for k in ("features", "bodies", "sketches", "params", "construction"):
+    for k in ("features", "bodies", "sketches", "params", "construction", "components"):
         if k in g and not isinstance(g[k], dict):
             raise _SpecError(f"'{k}' must be an object")
     if act.error:
@@ -475,6 +518,8 @@ def _check_group(act, g):
                 out.append(f"sketch {sid}: {k} {got!r} != {e!r}")
     for cid, spec in (g.get("construction") or {}).items():
         out += _check_construction(act, cid, spec)
+    for cid, spec in (g.get("components") or {}).items():
+        out += _check_component(act, cid, spec)
     if "anyOf" in g:
         alts = g["anyOf"]
         if not isinstance(alts, list) or not alts:

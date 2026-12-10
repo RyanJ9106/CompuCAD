@@ -110,11 +110,13 @@ export class PickingPart {
     for (const b of this.bodies.values()) {
       if (!b.mesh.visible) continue;
       const ep = b.ep;
+      const M = b.mesh.matrixAutoUpdate ? null : b.mesh.matrix;   // component placement / print layout
       b.data.edges.forEach((ed, ei) => {
         let prev = null, prevW = null;
         for (let i = 0; i < ed.n; i++) {
           const k = (ed.o + i) * 3;
           v.set(ep[k], ep[k + 1], ep[k + 2]);
+          if (M) v.applyMatrix4(M);
           const s = this.toScreen(v);
           if (prev) {
             const d = distSeg(mx, my, prev.x, prev.y, s.x, s.y);
@@ -148,7 +150,7 @@ export class PickingPart {
     }
   }
 
-  // a highlight drawn from a body's geometry takes the body's print-view placement (viewer/bodies.js setPrintLayout)
+  // a highlight drawn from a body's geometry takes the body's placement (component / print view, viewer/bodies.js)
   _followBody(o, b) { if (!b.mesh.matrixAutoUpdate) { o.matrixAutoUpdate = false; o.matrix.copy(b.mesh.matrix); } }
 
   setSelection(list) { this.selection = list || []; this.renderHighlights(); }
@@ -174,11 +176,11 @@ export class PickingPart {
         for (let i = 0; i < ed.n; i++) { const k = (ed.o + i) * 3; pts.push(new THREE.Vector3(b.ep[k], b.ep[k + 1], b.ep[k + 2])); }
         const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: it.sel ? COLORS.selEdge : COLORS.hoverEdge, depthTest: false }));
         ln.renderOrder = 10;
-        this.hlGroup.add(ln);
+        this._followBody(ln, b); this.hlGroup.add(ln);
         // fat-ish: duplicate offset in screen space not available; add points at vertices
         const pg = new THREE.Points(new THREE.BufferGeometry().setFromPoints(pts), new THREE.PointsMaterial({ color: it.sel ? COLORS.selEdge : COLORS.hoverEdge, size: 3, sizeAttenuation: false, depthTest: false }));
         pg.renderOrder = 10;
-        this.hlGroup.add(pg);
+        this._followBody(pg, b); this.hlGroup.add(pg);
       } else if (it.kind === 'body') {
         const b = this.bodies.get(it.bodyId); if (!b) continue;
         const m = new THREE.Mesh(b.mesh.geometry, new THREE.MeshBasicMaterial({ color: it.sel ? COLORS.selFace : COLORS.hoverFace, transparent: true, opacity: 0.3, depthTest: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
@@ -187,6 +189,7 @@ export class PickingPart {
         const o = this.profileGroup.children.find((p) => p.userData.sketch === it.sketch && p.userData.index === it.index);
         if (o) {
           const m = new THREE.Mesh(o.geometry, new THREE.MeshBasicMaterial({ color: it.sel ? COLORS.profileSel : COLORS.profile, transparent: true, opacity: it.sel ? 0.55 : 0.35, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+          if (!o.matrixAutoUpdate) { m.matrixAutoUpdate = false; m.matrix.copy(o.matrix); }   // placed sketch (display.js)
           this.hlGroup.add(m);
         }
       } else if (it.kind === 'axis') {
@@ -201,7 +204,8 @@ export class PickingPart {
           this.hlGroup.add(m);
         }
       } else if (it.kind === 'point' && it.p) {  // picked point (dialog point / vertex fields)
-        const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...it.p)]);
+        // a pick converted to its component's frame (selection.js toComponentFrame) is drawn where it was clicked
+        const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...((it.world && it.world.p) || it.p))]);
         const pt = new THREE.Points(g, new THREE.PointsMaterial({ color: it.sel ? COLORS.selEdge : COLORS.hoverEdge, size: 9, sizeAttenuation: false, depthTest: false }));
         pt.renderOrder = 11;
         this.hlGroup.add(pt);

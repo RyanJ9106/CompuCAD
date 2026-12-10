@@ -35,7 +35,7 @@ from OCP.gp import gp_Pnt, gp_Vec
 
 from ..sketchgeo import NAMED_PLANES, Plane
 from ..tessellate import edge_info, face_info
-from . import naming
+from . import assembly, naming
 from .state import FeatureError
 
 REF_TOL_REL = 0.05      # fraction of the body's bbox diagonal
@@ -306,6 +306,13 @@ def _match_face_tag(it, bodies, cache):
 
 
 def _match_face_item(it, bodies, cache, info=None):
+    ent, why = _match_face_item_raw(it, bodies, cache, info)
+    if ent is not None:
+        assembly.note_body(ent.get("b"))   # Stage 5.0: the component this reference uses
+    return ent, why
+
+
+def _match_face_item_raw(it, bodies, cache, info=None):
     """Best face for a face item {tag?, p, q, n, t, a, r, axis}: (entry, None) or (None, reason).
     A Stage 3 `tag` decides first (the signature only chooses among the faces of the tag's family); a tag
     whose faces were removed makes the reference lost, unless the geometric match is a face of the same
@@ -430,6 +437,13 @@ def _match_edge_tags(it, bodies, cache):
 
 
 def _match_edge_item(it, bodies, cache, info=None):
+    ent, why = _match_edge_item_raw(it, bodies, cache, info)
+    if ent is not None:
+        assembly.note_body(ent.get("b"))
+    return ent, why
+
+
+def _match_edge_item_raw(it, bodies, cache, info=None):
     """Best edge for an edge item {ft?, m, t, len, dir, r, f1, f2, convex}: (entry, None) or (None, reason).
     Stage 3: `ft` (the names of the two adjacent faces) decides first; see _match_face_item."""
     if not isinstance(it, dict):
