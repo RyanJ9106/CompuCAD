@@ -155,5 +155,72 @@ check("3mf: meshes on the slicer bed (z from 0, x >= 0)", onbed)
 check("slicers: detection runs", isinstance(printing.find_slicers(), list), printing.find_slicers())
 check("printer: defaults", printing.printer_of({})["minWall"] == 0.8)
 
+# --- print in place: box + lid joined by the print-in-place hinge preset (joint printPose rot 180)
+from cad.core import assembly as _asm  # noqa: E402
+from cad.assembly import presets  # noqa: E402
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "regress", "library_hinge_flat.cadproj.json"), encoding="utf-8") as fh:
+    hinge = json.load(fh)
+hinge.pop("expect", None)
+lay = service.print_layout(hinge)
+lb = lay["bodies"]
+check("in place: box and lid laid out as one group", lb["b1"].get("inPlace") and lb["b1"]["inPlace"] == lb["b2"].get("inPlace")
+      and len(lay.get("inPlace") or []) == 1 and lay["inPlace"][0]["members"] == ["b1", "b2"], {k: lb[k].get("inPlace") for k in lb})
+Mb, Ml = (np.array(lb[k]["m"]).reshape(4, 4) for k in ("b1", "b2"))
+check("in place: lid turned over (open at 180 deg), box as modelled", np.allclose(Mb[:3, :3], np.eye(3))
+      and np.allclose(Ml[:3, :3], np.diag([1, -1, -1]), atol=1e-9), [lb["b1"]["rot"], lb["b2"]["rot"]])
+from cad.model import rebuild as _rebuild  # noqa: E402
+hs = _rebuild(hinge)[0]
+hb = {b["id"]: b for b in hs.bodies}
+pb = {k: _asm.placed_shape(hb[k]["shape"], np.array(lb[k]["m"]).reshape(4, 4)) for k in ("b1", "b2")}
+bbs = {k: v.BoundingBox() for k, v in pb.items()}
+check("in place: both parts' outer faces on the bed (z 0), lid beside the box", abs(bbs["b1"].zmin) < 1e-6 and abs(bbs["b2"].zmin) < 1e-6
+      and bbs["b2"].ymin > bbs["b1"].ymin, {k: [round(b.zmin, 4), round(b.ymin, 2), round(b.ymax, 2)] for k, b in bbs.items()})
+inter = pb["b1"].intersect(pb["b2"])
+check("in place: no overlap, the 0.3 mm hinge clearance kept", (inter.Volume() if inter.Solids() else 0) < 1e-3
+      and abs(presets.min_distance(pb["b1"], pb["b2"]) - 0.3) < 0.01, presets.min_distance(pb["b1"], pb["b2"]))
+ch = service.print_check(hinge)
+probs = [i for i in ch["issues"] if i["severity"] != "info"]
+check("in place: check reports no problem (knuckle overhangs rest on the cradle)", not probs, [i["message"] for i in probs])
+check("in place: check names the group and its clearance", any(i["kind"] == "inplace" and "0.30 mm clearance" in i["message"]
+                                                                 for i in ch["issues"]), [i["message"] for i in ch["issues"]])
+out = os.path.join(tmp, "hinge.3mf")
+r = service.print_3mf(hinge, out)
+with zipfile.ZipFile(out) as zf:
+    root = ET.fromstring(zf.read("3D/3dmodel.model").decode())
+objs = {}
+for obj in root.iter("{%s}object" % ns["m"]):
+    V = np.array([[float(v.get(a)) for a in "xyz"] for v in obj.iter("{%s}vertex" % ns["m"])])
+    objs[obj.get("name")] = V
+bed = r["layout"]["bed"]
+ok3 = len(objs) == 2
+for k, nm in (("b1", "Body1"), ("b2", "Body2")):
+    V, _T = printing.body_mesh(hb[k]["shape"], 0.01, 0.1)
+    M = np.array(lb[k]["m"]).reshape(4, 4)
+    want = V @ M[:3, :3].T + M[:3, 3] + [bed[0] / 2, bed[1] / 2, 0]
+    got = objs.get(nm)
+    ok3 = ok3 and got is not None and got.shape == want.shape and np.abs(got - want).max() < 1e-4
+check("in place: the 3MF holds both parts at the laid-out (open, flat) positions", ok3, {k: v.shape for k, v in objs.items()})
+gap3 = min(float(np.min(np.linalg.norm(objs["Body2"] - p_, axis=1))) for p_ in objs["Body1"][::3]) if ok3 else 0
+check("in place: 3MF meshes keep the clearance (nearest vertices >= 0.29 mm apart)", gap3 >= 0.29, gap3)
+o = service.print_orient(hinge, "auto")
+check("in place: auto orient turns the group as one piece (stored on the box), keeps it flat, no support",
+      list(o["rot"]) == ["b1"] and np.allclose(np.array(o["rot"]["b1"]).reshape(3, 3), np.eye(3)) and o["info"]["b1"]["support"] < 1,
+      o)
+o2 = service.print_orient(hinge, "rotate", ["b2"], axis="Z", angle=90)
+lay2 = service.print_layout(with_rot(hinge, o2["rot"]))
+r1, r2 = (np.array(lay2["bodies"][k]["rot"]).reshape(3, 3) for k in ("b1", "b2"))
+check("in place: turning the lid turns the group (relative pose kept)", list(o2["rot"]) == ["b1"]
+      and np.allclose(r1.T @ r2, np.diag([1, -1, -1]), atol=1e-9), o2["rot"])
+fl = service.print_orient(hinge, "flat", ["b2"], normal=[0, 0, 1])
+check("in place: lay the lid's outer face flat = the group as laid out", np.allclose(np.array(fl["rot"]["b1"]).reshape(3, 3), np.eye(3)), fl)
+off = json.loads(json.dumps(hinge))
+off["print"] = {"inPlace": False}
+lo = service.print_layout(off)
+check("in place off: parts laid out on their own as before", "inPlace" not in lo and not any(b.get("inPlace") for b in lo["bodies"].values())
+      and np.allclose(np.array(lo["bodies"]["b2"]["rot"]).reshape(3, 3), np.eye(3)), {k: b["rot"] for k, b in lo["bodies"].items()})
+plain = json.loads(json.dumps(hinge))
+plain["joints"][0].pop("printPose")
+check("no print pose: same layout as with in place off", service.print_layout(plain)["bodies"] == lo["bodies"])
+
 print("PASSED" if not FAILS else f"FAILED: {len(FAILS)} check(s)")
 sys.exit(1 if FAILS else 0)

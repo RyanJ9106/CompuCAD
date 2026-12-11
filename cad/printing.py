@@ -6,6 +6,11 @@ The model is never changed: each body's print orientation is a rotation stored i
     "print": {"printer": {"name", "bed": [W, D, H], "nozzle", "layer", "overhang", "minWall", "slicer", "slicerPath"},
               "bodies": {"<id>": {"rot": [9 numbers]}}, "spacing": 6}
 
+Print in place: components connected by a joint with `printPose` ({key: value}, e.g. the print-in-place hinge's
+{"rot": 180}) are laid out as ONE rigid group at that pose (joints solved with those values): the group is oriented by
+the rotation of its first body (`print.bodies[<that body>].rot`), dropped and packed as a unit, and each part keeps
+its place relative to the others (the hinge clearance prints as modelled). `print.inPlace: false` turns it off.
+
 Coordinates: the layout is centred on the bed (viewer convention, bed drawn from -W/2..W/2); the 3MF moves it to
 0..W / 0..D (slicer bed coordinates).
 """
@@ -182,11 +187,14 @@ def _down(c, n, z0, pr, P=None):
     return on_bed, over
 
 
-def orient_metrics(V, T, R, pr, planar=None):
-    """Support / overhang / contact metrics of the mesh turned by R."""
+def orient_metrics(V, T, R, pr, planar=None, t=None, z0=None):
+    """Support / overhang / contact metrics of the mesh turned by R (moved by t; z0 = bed level, default its lowest
+    point)."""
     P = V @ R.T
+    if t is not None:
+        P = P + np.asarray(t, float)
     c, n, area = tri_data(P, T)
-    z0 = P[:, 2].min()
+    z0 = P[:, 2].min() if z0 is None else float(z0)
     h = P[:, 2].max() - z0
     on_bed, over = _down(c, n, z0, pr, planar)
     proj = area * np.abs(n[:, 2])
@@ -201,11 +209,8 @@ def _fits(size, bed):
     return size[0] <= bed[0] + 1e-6 and size[1] <= bed[1] + 1e-6 and size[2] <= bed[2] + 1e-6
 
 
-def auto_orient(shape, pr):
-    """Best print rotation for a body: few supports, a stable flat base, fits the bed. Returns (R, metrics)."""
-    V, T, P = body_mesh(shape, planar=True)
-    cands = []
-    # planar faces facing down -> on the bed (largest first)
+def _planar_normals(shape, Rm=None):
+    """[(area, normal)] of the planar faces of a shape (normals turned by Rm)."""
     faces = []
     for f in shape.Faces():
         if f.geomType() != "PLANE":
@@ -214,8 +219,22 @@ def auto_orient(shape, pr):
             nrm = f.normalAt()
         except Exception:  # noqa: BLE001
             continue
-        faces.append((f.Area(), (nrm.x, nrm.y, nrm.z)))
-    faces.sort(key=lambda x: -x[0])
+        n = np.array([nrm.x, nrm.y, nrm.z], float)
+        faces.append((f.Area(), tuple(Rm @ n if Rm is not None else n)))
+    return faces
+
+
+def auto_orient(shape, pr):
+    """Best print rotation for a body: few supports, a stable flat base, fits the bed. Returns (R, metrics)."""
+    V, T, P = body_mesh(shape, planar=True)
+    return orient_mesh(V, T, P, _planar_normals(shape), pr)
+
+
+def orient_mesh(V, T, P, faces, pr):
+    """auto_orient on a mesh (V, T, planar flags P) with candidate faces [(area, normal)] (print-in-place groups)."""
+    cands = []
+    # planar faces facing down -> on the bed (largest first)
+    faces = sorted(faces, key=lambda x: -x[0])
     seen = []
     for _, nv in faces:
         nv = np.array(nv) / np.linalg.norm(nv)
@@ -253,6 +272,96 @@ def auto_orient(shape, pr):
     return best[1], best[2]
 
 
+def group_mesh(project, state, g, tol=0.2, ang=0.5, planar=False):
+    """Mesh of a print-in-place group in its group frame (V, T[, P])."""
+    occ = {o["id"]: o for o in print_occurrences(project, state)}
+    Vs, Ts, Ps, Ms, k = [], [], [], [], 0
+    for oid in g["members"]:
+        o = occ.get(oid)
+        if o is None:
+            continue
+        r = body_mesh(o["shape"], tol, ang, planar=planar)
+        rel = g["rel"][oid]
+        Vs.append(r[0] @ rel[:3, :3].T + rel[:3, 3])
+        Ts.append(r[1] + k)
+        if planar:
+            Ps.append(r[2])
+        Ms.append(np.full(len(r[1]), len(Ms)))
+        k += len(r[0])
+    V = np.vstack(Vs) if Vs else np.zeros((0, 3))
+    T = np.vstack(Ts) if Ts else np.zeros((0, 3), dtype=np.int64)
+    if planar:
+        return V, T, (np.concatenate(Ps) if Ps else np.zeros(0, dtype=bool)), (np.concatenate(Ms) if Ms else np.zeros(0, int))
+    return V, T
+
+
+def group_points(project, state, g):
+    return group_mesh(project, state, g)[0]
+
+
+def orient_group(project, state, g, pr):
+    """auto_orient for a print-in-place group as one rigid piece."""
+    occ = {o["id"]: o for o in print_occurrences(project, state)}
+    V, T, P, part = group_mesh(project, state, g, 0.05, 0.2, planar=True)
+    faces = []
+    for oid in g["members"]:
+        if oid in occ:
+            faces += _planar_normals(occ[oid]["shape"], g["rel"][oid][:3, :3])
+    R, m = orient_mesh(V, T, P, faces, pr)
+    # overhangs resting on another part of the group across the clearance need no support
+    Pp = V @ R.T
+    c, n, area = tri_data(Pp, T)
+    z0 = Pp[:, 2].min()
+    _on, over = _down(c, n, z0, pr, P)
+    rest = _rest_mask_mesh(c, over, part, Pp, T)
+    over &= ~rest
+    m["overhang"] = float(area[over].sum())
+    m["support"] = float(np.sum((area * np.abs(n[:, 2]))[over] * (c[over, 2] - z0)))
+    return R, m
+
+
+def _rest_mask_mesh(c, over, part, V, T):
+    """Overhang triangles (centroids c) with a triangle of another part at most REST_GAP straight below (mesh rays)."""
+    rest = np.zeros(len(c), dtype=bool)
+    a, b, d = V[T[:, 0]], V[T[:, 1]], V[T[:, 2]]
+    e1, e2 = b - a, d - a
+    for i, o in _rest_probes(c, over):
+        sel = part != part[i]
+        lo = np.minimum(np.minimum(a[sel], b[sel]), d[sel])
+        hi = np.maximum(np.maximum(a[sel], b[sel]), d[sel])
+        near = (lo[:, 0] <= o[0]) & (hi[:, 0] >= o[0]) & (lo[:, 1] <= o[1]) & (hi[:, 1] >= o[1]) & (lo[:, 2] <= o[2]) \
+            & (hi[:, 2] >= o[2] - REST_GAP)
+        if not near.any():
+            continue
+        A, E1, E2 = a[sel][near], e1[sel][near], e2[sel][near]
+        dvec = np.array([0.0, 0.0, -1.0])
+        pv = np.cross(dvec, E2)
+        det = np.einsum("ij,ij->i", E1, pv)
+        ok = np.abs(det) > 1e-12
+        inv = np.where(ok, 1.0 / np.where(ok, det, 1.0), 0.0)
+        tv = o - A
+        u = np.einsum("ij,ij->i", tv, pv) * inv
+        qv = np.cross(tv, E1)
+        v = (qv @ dvec) * inv
+        t = np.einsum("ij,ij->i", E2, qv) * inv
+        hit = ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (t >= 0) & (t <= REST_GAP)
+        rest[i] |= bool(hit.any())
+    return rest
+
+
+def _rest_probes(c, over):
+    """(triangle index, probe point) pairs for the rest test: the centroid and points REST_SIDE beside it (an
+    overhang that close to a resting point bridges onto it)."""
+    for i in np.where(over)[0]:
+        for dx, dy in ((0, 0), (REST_SIDE, 0), (-REST_SIDE, 0), (0, REST_SIDE), (0, -REST_SIDE)):
+            yield int(i), c[i] + np.array([dx, dy, -1e-4])
+
+
+def lay_flat_mesh(V, normal):
+    R0 = rot_from_to(normal, [0, 0, -1])
+    return best_spin(V @ R0.T) @ R0
+
+
 def lay_flat(shape, normal, pr):
     """Rotation putting the face with this (model) normal on the bed, spun to the smallest footprint."""
     V, _ = body_mesh(shape)
@@ -281,6 +390,84 @@ def print_occurrences(project, state, only=None):
     return occurrences.occurrences(project, state, None, only=None if only is None else set(only), hidden="keep")
 
 
+def param_values(project):
+    from .params import resolve_parameters
+    return resolve_parameters(project.get("parameters", {}))[0]
+
+
+def inplace_joints(project):
+    """Joints flagged for printing in place (`printPose`), unless `print.inPlace` is false."""
+    if (project.get("print") or {}).get("inPlace") is False:
+        return []
+    return [j for j in project.get("joints") or [] if isinstance(j, dict) and isinstance(j.get("printPose"), dict)
+            and j.get("printPose") and not j.get("suppressed")]
+
+
+def inplace_groups(project, state, occs=None, values=None):
+    """Print-in-place groups: [{id, key, ref, joints [{id, name, pose}], cids, members [occ id], rel {occ id: 4x4
+    (part -> group frame)}, names}]. Group frame = the frame of the reference component (grounded / root member,
+    else the base side `b` of the first joint). Joints that don't solve at their pose are left out (`skipped`)."""
+    js = inplace_joints(project)
+    if not js:
+        return []
+    from .assembly import joints as _joints
+    values = param_values(project) if values is None else values
+    over = {}
+    for j in js:
+        try:
+            over[str(j.get("id"))] = {k: float(assembly._num(v, values)) for k, v in j["printPose"].items()}
+        except Exception:  # noqa: BLE001
+            continue
+    mats, rep = _joints.solve(project, values, state, over)
+    status = {str(r.get("id")): r for r in rep.get("joints") or []}
+    P = assembly.placements(project, values, state, solver=lambda *_a: mats)
+    comps = assembly.components_of(project)
+    parent = {}
+
+    def root(c):
+        while parent.get(c, c) != c:
+            c = parent[c]
+        return c
+    used = []
+    for j in js:
+        jid = str(j.get("id"))
+        r = status.get(jid) or {}
+        if jid not in over or r.get("status") == "error":
+            continue
+        ca, cb = (j.get("a") or {}).get("component", ""), (j.get("b") or {}).get("component", "")
+        ca, cb = ca or assembly.ROOT, cb or assembly.ROOT
+        if ca == cb:
+            continue
+        parent.setdefault(ca, ca)
+        parent.setdefault(cb, cb)
+        parent[root(ca)] = root(cb)
+        used.append((j, ca, cb))
+    if not used:
+        return []
+    occs = print_occurrences(project, state) if occs is None else occs
+    groups = {}
+    for j, ca, cb in used:
+        g = groups.setdefault(root(cb), {"joints": [], "cids": set(), "first_b": cb})
+        g["joints"].append({"id": str(j.get("id")), "name": j.get("name") or str(j.get("id")),
+                            "pose": over[str(j.get("id"))]})
+        g["cids"] |= {ca, cb}
+    out = []
+    for k, (gr, g) in enumerate(groups.items()):
+        cids = g["cids"]
+        grounded = [c for c in cids if c == assembly.ROOT or (comps.get(c) or {}).get("grounded")]
+        ref = grounded[0] if grounded else g["first_b"]
+        mem = [o for o in occs if (o["cid"] or assembly.ROOT) in cids]
+        if len({o["cid"] for o in mem}) < 2:
+            continue
+        M = lambda c: np.eye(4) if c == assembly.ROOT else np.asarray(P.get(c, np.eye(4)), float)   # noqa: E731
+        Pr_inv = assembly.invert(M(ref))
+        refs = [o for o in mem if (o["cid"] or assembly.ROOT) == ref] or mem
+        out.append({"id": f"g{k + 1}", "key": refs[0]["body"], "keyOcc": refs[0]["id"], "ref": ref, "joints": g["joints"], "cids": sorted(cids),
+                    "members": [o["id"] for o in mem], "rel": {o["id"]: Pr_inv @ M(o["cid"] or assembly.ROOT) for o in mem},
+                    "names": {o["id"]: o["name"] for o in mem}, "comp": {o["id"]: o["cid"] or assembly.ROOT for o in mem}})
+    return out
+
+
 def layout(project, state, meshes=None):
     """Per occurrence: 4x4 model->print matrix (row-major), print size, bed fit. Parts are packed in rows on the bed.
     `print.groupBy == "component"`: parts of one component sit together (each component starts a new row)."""
@@ -292,8 +479,28 @@ def layout(project, state, meshes=None):
     corder = {c: i for i, c in enumerate(assembly.components_of(project))}
     items = []
     mcache = {}
-    for o in print_occurrences(project, state):
+    occs = print_occurrences(project, state)
+    groups = inplace_groups(project, state, occs)
+    in_group = {m: g for g in groups for m in g["members"]}
+    gitems = {}
+    for o in occs:
         bid = o["body"]
+        g = in_group.get(o["id"])
+        if g is not None:     # print in place: the part goes into its group's item, in the group frame
+            if bid not in mcache:
+                mcache[bid] = meshes[bid][0] if meshes is not None and bid in meshes else body_mesh(o["shape"], 0.2, 0.5)[0]
+            V = mcache[bid]
+            if not len(V):
+                continue
+            rel = g["rel"][o["id"]]
+            it = gitems.get(g["id"])
+            if it is None:
+                it = gitems[g["id"]] = {"id": g["id"], "R": rot_of(project, g["key"]), "pts": [], "parts": [], "group": g,
+                                        "cid": g["ref"], "g": (corder.get(g["ref"], len(corder)) if group else 0)}
+                items.append(it)
+            it["pts"].append(V @ rel[:3, :3].T + rel[:3, 3])
+            it["parts"].append((o["id"], o["cid"], rel))
+            continue
         R = rot_of(project, bid)
         if bid not in mcache:
             mcache[bid] = meshes[bid][0] if meshes is not None and bid in meshes else body_mesh(o["shape"], 0.2, 0.5)[0]
@@ -304,6 +511,10 @@ def layout(project, state, meshes=None):
         lo, hi = P.min(0), P.max(0)
         items.append({"id": o["id"], "R": R, "lo": lo, "hi": hi, "size": hi - lo, "cid": o["cid"],
                       "g": (corder.get(o["cid"], len(corder)) if group else 0)})
+    for it in gitems.values():
+        P = np.vstack(it.pop("pts")) @ it["R"].T
+        it["lo"], it["hi"] = P.min(0), P.max(0)
+        it["size"] = it["hi"] - it["lo"]
     # shelf packing per plate: deepest first, rows along X; a body that doesn't fit the rest of a plate starts the
     # next plate (plates sit side by side along +X, PLATE_GAP apart; plate 0 is the bed at the origin)
     order = sorted(items, key=lambda it: (it["g"], -it["size"][1], -it["size"][0]))
@@ -342,12 +553,22 @@ def layout(project, state, meshes=None):
             M[:3, :3] = R
             M[:3, 3] = t
             size = [float(v) for v in it["size"]]
-            out[it["id"]] = {"m": [float(v) for v in M.reshape(-1)], "size": size, "fits": _fits(size, bed),
-                             "rot": clean_rot(R), "plate": k}
-            if group:
-                out[it["id"]]["component"] = it["cid"]
-    return {"bodies": out, "bed": bed, "printer": pr, "plates": max(1, len(plates)), "plateGap": PLATE_GAP,
-            "packFits": len(plates) <= 1}
+            parts = it.get("parts") or [(it["id"], it["cid"], None)]
+            for oid, cid, rel in parts:
+                Mo = M if rel is None else M @ rel
+                out[oid] = {"m": [float(v) for v in Mo.reshape(-1)], "size": size, "fits": _fits(size, bed),
+                            "rot": clean_rot(Mo[:3, :3]), "plate": k}
+                if rel is not None:
+                    g = it["group"]
+                    out[oid].update(inPlace=g["id"], groupKey=g["key"], ref=oid == g["keyOcc"])
+                if group:
+                    out[oid]["component"] = cid if rel is not None else it["cid"]
+    res = {"bodies": out, "bed": bed, "printer": pr, "plates": max(1, len(plates)), "plateGap": PLATE_GAP,
+           "packFits": len(plates) <= 1}
+    if groups:
+        res["inPlace"] = [{"id": g["id"], "key": g["key"], "keyOcc": g["keyOcc"], "members": g["members"], "joints": g["joints"],
+                           "names": g["names"], "comp": g["comp"]} for g in groups]
+    return res
 
 
 def _apply(M, p):
@@ -461,6 +682,7 @@ def check(project, state, bodies=None):
         meshes[b["id"]] = body_mesh(b["shape"], planar=True)
     lay = layout(project, state, meshes)
     issues, summary = [], {}
+    inplace_rest = {}
     app = project.get("bodies", {})
     for b in _bodies(project, state, bodies):
         bid = b["id"]
@@ -470,7 +692,12 @@ def check(project, state, bodies=None):
         M = lay["bodies"][bid]["m"]
         R = rot_of(project, b.get("origId") or bid)   # 5C: instances share the original's rotation
         V, T, Pl = meshes[bid]
-        m = orient_metrics(V, T, R, pr, Pl)
+        gid = lay["bodies"][bid].get("inPlace")
+        tr, zb = None, None
+        if gid:   # printed in place: its pose comes from the group (bed = z 0 of the whole group)
+            Mm = np.asarray(M, float).reshape(4, 4)
+            R, tr, zb = Mm[:3, :3], Mm[:3, 3], 0.0
+        m = orient_metrics(V, T, R, pr, Pl, tr, zb)
         bi = []
 
         def add(kind, severity, message, p):
@@ -484,9 +711,21 @@ def check(project, state, bodies=None):
                 "(try Auto orient or another printer)".format(*size, *pr["bed"]), ctr)
         # overhangs, per connected group of faces is overkill: report the biggest overhanging regions per face
         P = V @ R.T
+        if tr is not None:
+            P = P + tr
         c, n, area = tri_data(P, T)
-        z0 = P[:, 2].min()
+        z0 = P[:, 2].min() if zb is None else zb
         on_bed, over = _down(c, n, z0, pr, Pl)
+        if gid and over.any():
+            # print in place: an overhang that rests on another part of the group across the clearance (a hinge
+            # knuckle over its cradle) prints on that part, not in the air
+            rest = _rests_on_group(c, over, bid, gid, lay, state)
+            if rest.any():
+                inplace_rest[bid] = float(area[rest].sum())
+                over = over & ~rest
+                m["overhang"] = float(area[over].sum())
+                proj_a = area * np.abs(n[:, 2])
+                m["support"] = float(np.sum(proj_a[over] * (c[over, 2] - z0)))
         if m["overhang"] > 1.0:
             cm = tri_data(V, T)[0]
             idx = np.where(over)[0]
@@ -520,24 +759,41 @@ def check(project, state, bodies=None):
                 regs.append({"a": a_, "c": cm[near] * a_, "flat": float(area[tri][n[tri, 2] < -0.995].sum()),
                              "pts": list(c[tri])})
             regs.sort(key=lambda r: -r["a"])
-            shown = 0
+            shown = narrow = tiny = 0
+            low = []
             for r in regs:
                 if r["a"] < 2.0 or shown >= 6:
                     continue
-                shown += 1
                 ext = np.ptp(np.array(r["pts"])[:, :2], axis=0)
                 span = float(min(ext)) if len(r["pts"]) > 2 else 0.0
+                if gid and span <= 1.0:
+                    narrow += 1    # print in place: a strip under 1 mm wide between supports on the other part
+                    continue
+                if r["flat"] > 0.9 * r["a"] and span <= 1.0:
+                    tiny += 1      # a flat ceiling under 1 mm across (a teardrop hole's cut-off tip): nothing to report
+                    continue
+                if r["flat"] < 0.5 * r["a"] and max(p_[2] for p_ in r["pts"]) < z0 + NEAR_BED:
+                    low.append(r)  # the curved underside of a part lying on its side, just above the bed
+                    continue
+                shown += 1
                 if r["flat"] > 0.9 * r["a"] and span <= 15:
                     add("bridge", "info", f"Flat ceiling about {max(span, 1):.0f} mm across: prints as a bridge (no support "
                         "needed on most printers)", r["c"] / r["a"])
                 else:
                     add("overhang", "warning", f"Overhang of {r['a']:.0f} mm² steeper than {pr['overhang']:g}° needs support",
                         r["c"] / r["a"])
-            if not shown:
+            if low:
+                add("overhang", "info", f"Curved underside just above the bed ({sum(r['a'] for r in low):.0f} mm² within "
+                    f"{NEAR_BED:g} mm): prints from the first layers without support", low[0]["c"] / low[0]["a"])
+            if not shown and not (gid and narrow) and not low and not tiny:
                 add("overhang", "info", f"Small overhangs ({m['overhang']:.0f} mm²) - usually printable without support",
                     regs[0]["c"] / regs[0]["a"])
         # first layer
-        if m["contact"] < 1.0:
+        lift = float(P[:, 2].min() - z0) if gid else 0.0
+        if gid and lift > max(pr["layer"], 0.2):
+            add("contact", "warning", f"Floats {lift:.1f} mm above the bed in the print-in-place pose: it hangs on the joint "
+                "and needs support (the joint's print pose doesn't lay this part flat)", ctr)
+        elif m["contact"] < 1.0:
             add("contact", "error", "Nothing sits flat on the bed (curved / pointed bottom): lay a flat face down or add a flat base",
                 ctr)
         else:
@@ -560,6 +816,10 @@ def check(project, state, bodies=None):
                         "errors": sum(1 for i in bi if i["severity"] == "error"),
                         "warnings": sum(1 for i in bi if i["severity"] == "warning")}
         issues.extend(bi)
+    for g in lay.get("inPlace") or []:
+        if bodies is not None and not any(x in bodies for x in g["members"]):
+            continue
+        issues.extend(_group_issues(g, lay, state, inplace_rest))
     if bodies is None and lay["plates"] > 1:
         issues.append({"body": None, "name": "", "kind": "plate", "severity": "info", "p": [0, 0, 0], "pp": [0, 0, 0],
                        "message": f"The bodies need {lay['plates']} plates: they are laid out side by side "
@@ -567,6 +827,91 @@ def check(project, state, bodies=None):
     order = {"error": 0, "warning": 1, "info": 2}
     issues.sort(key=lambda i: order.get(i["severity"], 3))
     return {"issues": issues, "bodies": summary, "layout": lay, "printer": pr}
+
+
+NEAR_BED = 1.5    # a curved overhang (no flat ceiling) that stays this close to the bed prints without support
+REST_GAP = 0.8    # an overhang with another part of a print-in-place group at most this far below rests on it
+REST_SIDE = 0.5   # ... or that far beside such a point (bridges onto it)
+
+
+def _print_shape(lay, state, oid):
+    b = next((x for x in state.bodies if x["id"] == oid), None)
+    if b is None or oid not in lay["bodies"]:
+        return None
+    return assembly.placed_shape(b["shape"], np.asarray(lay["bodies"][oid]["m"], float).reshape(4, 4))
+
+
+def _rests_on_group(c, over, bid, gid, lay, state):
+    """Mask of the overhang triangles (centroids c, print coords) with another part of group `gid` right below them."""
+    from OCP.gp import gp_Dir, gp_Lin, gp_Pnt
+    from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
+    rest = np.zeros(len(c), dtype=bool)
+    others = [oid for oid, b in lay["bodies"].items() if b.get("inPlace") == gid and oid != bid]
+    sis = []
+    for oid in others:
+        sh = _print_shape(lay, state, oid)
+        if sh is None:
+            continue
+        si = IntCurvesFace_ShapeIntersector()
+        si.Load(sh.wrapped, 1e-6)
+        sis.append(si)
+    down = gp_Dir(0, 0, -1)
+    for i, p in _rest_probes(c, over):
+        if rest[i]:
+            continue
+        for si in sis:
+            si.Perform(gp_Lin(gp_Pnt(float(p[0]), float(p[1]), float(p[2])), down), 0.0, REST_GAP)
+            if si.IsDone() and si.NbPnt() > 0:
+                rest[i] = True
+                break
+    return rest
+
+
+def _group_issues(g, lay, state, rest):
+    """Issues of a print-in-place group: overlap / clearance between its parts as laid out."""
+    names = g["names"]
+    shapes = {oid: _print_shape(lay, state, oid) for oid in g["members"]}
+    shapes = {k: v for k, v in shapes.items() if v is not None}
+    gaps = []
+    ids = list(shapes)
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    for i, a in enumerate(ids):
+        for b in ids[i + 1:]:
+            if g["comp"].get(a) == g["comp"].get(b):
+                continue   # parts of one component never move against each other
+            d = BRepExtrema_DistShapeShape(shapes[a].wrapped, shapes[b].wrapped)
+            d.Perform()
+            dist = float(d.Value()) if d.IsDone() else float("nan")
+            vol = 0.0
+            if dist < 1e-6:
+                inter = shapes[a].intersect(shapes[b])
+                vol = float(inter.Volume()) if inter.Solids() else 0.0
+            gaps.append((a, b, dist, vol))
+    jn = ", ".join(f"'{j['name']}' at " + ", ".join(f"{k} {v:g}" for k, v in j["pose"].items()) for j in g["joints"])
+    parts = " + ".join(names.get(o, o) for o in g["members"])
+    out = []
+
+    def add(kind, sev, msg, oid):
+        bb = shapes[oid].BoundingBox() if oid in shapes else None
+        pp = [(bb.xmin + bb.xmax) / 2, (bb.ymin + bb.ymax) / 2, bb.zmin] if bb else [0, 0, 0]
+        M = np.asarray(lay["bodies"][oid]["m"], float).reshape(4, 4)
+        p = (np.linalg.inv(M) @ np.r_[pp, 1])[:3]
+        out.append({"body": oid, "name": names.get(oid, oid), "kind": kind, "severity": sev, "message": msg,
+                    "p": [float(v) for v in p], "pp": [float(v) for v in pp]})
+    bad = [x for x in gaps if x[3] > 1e-3]
+    for a, b, _d, vol in bad:
+        add("inplace", "error", f"Overlaps {names.get(b, b)} by {vol:.2f} mm³ in the print-in-place pose ({jn}): the parts "
+            "would print fused", a)
+    close = [x for x in gaps if x[3] <= 1e-3 and x[2] < 0.1]
+    for a, b, d, _v in close:
+        add("inplace", "warning", f"Only {d:.2f} mm from {names.get(b, b)} in the print-in-place pose ({jn}): the parts may "
+            "fuse (0.2 to 0.4 mm clearance prints free)", a)
+    if not bad and not close and gaps:
+        dmin = min(x[2] for x in gaps)
+        ra = sum(rest.get(o, 0.0) for o in g["members"])
+        add("inplace", "info", f"{parts} print in place, joined ({jn}): {dmin:.2f} mm clearance, no overlap"
+            + (f"; {ra:.0f} mm² rest on the other part across the clearance (no support)" if ra > 0.5 else ""), g["keyOcc"])
+    return out
 
 
 # ------------------------------------------------------------------ 3MF

@@ -1,6 +1,7 @@
 // PRINT tab: the visible bodies laid out on the printer bed in their print orientation (the model itself is never
 // changed). Orientation per body lives in project.print.bodies[id].rot (3x3 row-major, model -> print); printer /
-// slicer settings in project.print.printer. Backend: cad/printing.py via /api/print/*.
+// slicer settings in project.print.printer. Backend: cad/printing.py via /api/print/*. Parts joined by a print-in-place
+// joint (`printPose`) come back as one group (same size, `inPlace` group id) unless project.print.inPlace is false.
 import * as THREE from 'three';
 import { api } from './api.js';
 
@@ -292,13 +293,17 @@ export class PrintMode {
       const sum = ck && ck.bodies[id];
       const st = !b.fits ? '<span class="pp-bad">too big</span>' : sum ? (sum.errors ? `<span class="pp-bad">${sum.errors} error${sum.errors > 1 ? 's' : ''}</span>` : sum.warnings ? `<span class="pp-warn">${sum.warnings} warning${sum.warnings > 1 ? 's' : ''}</span>` : '<span class="pp-ok">OK</span>') : '';
       return `<div class="pp-body" data-id="${esc(id)}">
-        <div class="pp-bname"><span class="swatch" style="background:${nb.color || '#888'}"></span><span class="nm">${esc(nb.name || id)}</span>${r.plates > 1 ? `<span class="pp-plate">plate ${b.plate + 1}</span>` : ''}${st}</div>
+        <div class="pp-bname"><span class="swatch" style="background:${nb.color || '#888'}"></span><span class="nm">${esc(nb.name || id)}</span>${b.inPlace ? `<span class="pp-plate pp-inplace" title="${esc(inPlaceTip(b.inPlace))}">in place</span>` : ''}${r.plates > 1 ? `<span class="pp-plate">plate ${b.plate + 1}</span>` : ''}${st}</div>
         <div class="pp-bsize">${b.size.map((v) => fmt(v)).join(' × ')} mm</div>
         <div class="pp-bbtns"><button data-a="auto" title="Auto orient this body">Auto</button><button data-a="flat" title="Click one of its faces to lay it on the bed">Lay flat</button><button data-a="rx" title="Turn 90° about X">↻X</button><button data-a="ry" title="Turn 90° about Y">↻Y</button><button data-a="rz" title="Turn 90° about Z">↻Z</button><button data-a="reset" title="As modelled">Reset</button></div>
       </div>`;
     };
     const issues = ck ? ck.issues : [];
     const hasComps = !!(this.project.components && Object.keys(this.project.components).length);
+    // print in place: joints with a print pose (hinge presets) lay their parts out together at that pose
+    const hasPip = (this.project.joints || []).some((j) => j && j.printPose && !j.suppressed);
+    const groups = Object.fromEntries(((r && r.inPlace) || []).map((g) => [g.id, g]));
+    const inPlaceTip = (gid) => { const g = groups[gid]; if (!g) return ''; return `Printed in place with ${g.members.map((m) => g.names[m] || m).join(' + ')} (${g.joints.map((j) => `${j.name} at ${Object.entries(j.pose).map(([k, v]) => `${k} ${fmt(v)}`).join(', ')}`).join('; ')}): oriented and placed together`; };
     el.innerHTML = `
       <div class="pp-head"><span class="pp-title">Print</span><span class="pp-printer" title="Printer & slicer setup">${esc(pr.name || '')} · ${pr.bed ? pr.bed.map((v) => fmt(v, 0)).join('×') : ''} · ${fmt(pr.nozzle || 0.4, 2)} mm</span></div>
       <div class="pp-busy${this._busy ? '' : ' hidden'}">${esc(this._busy || '')}</div>
@@ -308,6 +313,7 @@ export class PrintMode {
         <button class="btn" data-g="check">Check</button>
       </div>
       <label class="pp-toggle"><input type="checkbox" data-g="overhang"${this.showOverhang === false ? '' : ' checked'}> Show overhangs (red = needs support)</label>
+      ${hasPip ? `<label class="pp-toggle" title="Parts joined by a print-in-place joint (hinge) are laid out together, open at the joint's print pose, and print as one job"><input type="checkbox" data-g="inplace"${(this.project.print || {}).inPlace === false ? '' : ' checked'}> Print hinged parts in place</label>` : ''}
       ${hasComps ? `<label class="pp-toggle" title="Parts of one component are placed next to each other on the plate"><input type="checkbox" data-g="group"${(this.project.print || {}).groupBy === 'component' ? ' checked' : ''}> Group by component</label>` : ''}
       <div class="pp-sec">Bodies <span class="tcount">${bodies.length}</span>${r && r.plates > 1 ? `<span class="pp-note">${r.plates} plates</span>` : ''}</div>
       <div class="pp-list">${bodies.length ? bodies.map(row).join('') : '<div class="muted">No visible bodies. Show a body in the browser to print it.</div>'}</div>
@@ -321,6 +327,7 @@ export class PrintMode {
       </div>`;
     el.querySelectorAll('[data-g]').forEach((b) => {
       const g = b.dataset.g;
+      if (g === 'inplace') { b.onchange = () => { this.app.pushUndo(); const pb = this.printBlock(); if (b.checked) delete pb.inPlace; else pb.inPlace = false; this.app.scheduleSave(); this.refresh(true); }; return; }
       if (g === 'group') { b.onchange = () => { this.app.pushUndo(); this.printBlock().groupBy = b.checked ? 'component' : 'none'; this.app.scheduleSave(); this.refresh(true); }; return; }
       if (g === 'overhang') { b.onchange = () => { this.showOverhang = b.checked; this.refresh(); }; return; }
       b.onclick = () => ({ orient: () => this.orient('auto'), flat: () => this.togglePick(), check: () => this.runCheck(), send: () => this.send(), '3mf': () => this.download(), setup: () => this.openSetup() }[g])();

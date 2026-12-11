@@ -1,0 +1,81 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "Hinge pin",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "d": {
+   "expr": "3",
+   "comment": "pin diameter"
+  },
+  "L": {
+   "expr": "40",
+   "comment": "shaft length"
+  },
+  "head": {
+   "expr": "6",
+   "comment": "head diameter"
+  },
+  "headT": {
+   "expr": "1.2",
+   "comment": "head thickness"
+  },
+  "ch": {
+   "expr": "0.3",
+   "comment": "tip chamfer"
+  }
+ },
+ "features": [
+  {
+   "id": "s1",
+   "type": "script",
+   "name": "Hinge pin",
+   "code": "# hinge pin: shaft along +z from z = 0 (the head's inner face), head below\nd = P['d']; L = P['L']\nshaft = cq.Workplane('XY').circle(d / 2).extrude(L)\nif P['ch'] > 0:\n    shaft = shaft.faces('>Z').edges().chamfer(P['ch'])\nhead = cq.Workplane('XY').workplane(offset=-P['headT']).circle(P['head'] / 2).extrude(P['headT'])\nresult = shaft.union(head)\n",
+   "operation": "new"
+  }
+ ],
+ "bodies": {
+  "s1": {
+   "name": "Hinge pin"
+  }
+ },
+ "rollback": null,
+ "preset": {
+  "id": "pin_hinge_pin",
+  "name": "Hinge pin",
+  "category": "Hinges",
+  "kind": "part",
+  "anchor": "face",
+  "hidden": true,
+  "description": "Pin of the pin hinge (inserted by the Pin hinge preset). Prints standing on its head.",
+  "joint": "rigid",
+  "origin": {
+   "kind": "point",
+   "p": [
+    0,
+    0,
+    0
+   ],
+   "z": [
+    0,
+    0,
+    -1
+   ]
+  },
+  "params": [
+   {
+    "name": "d",
+    "label": "Diameter",
+    "default": "3",
+    "unit": "mm"
+   },
+   {
+    "name": "L",
+    "label": "Length",
+    "default": "40",
+    "unit": "mm"
+   }
+  ]
+ }
+}

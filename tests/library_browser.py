@@ -12,6 +12,9 @@ Own temp projects (copies of the regress fixtures), plus one user preset written
   D. Drag "Socket head screw" onto a hole wall of a plate: the dialog detects M3, OK adds a linked component + rigid joint.
   E. Save to Library (panel button) writes the plate as a user preset; it appears under My parts; dragging it onto a
      face of another project inserts it as a linked component.
+  F. Drag "Pin hinge" onto the box's back top edge: the dialog offers the knuckle count and L = edge - 4; OK adds two
+     linked leaves + a linked pin (three components), a revolute joint between the leaves (limits 0..180) and rigid
+     joints, all solving, in ONE undo step; the lid stays closed at 0 and opens on the client.
 """
 import asyncio
 import json
@@ -130,6 +133,7 @@ async def run(b, out, tmp):
     st = await wait_dialog(b)
     check("B: dialog opens with the edge length and 0.3 mm clearance", st and st["vals"].get("L") == "40" and st["vals"].get("gap") == "0.3", st)
     check("B: preview ok in the dialog (OK enabled)", st and st["ok"] and st["status"].startswith("Adds"), st)
+    check("B: 'Print open and flat' option shown and on", await b.js("(() => { const o = document.querySelector('#lib-dialog [data-o=flat]'); return !!o && o.checked; })()"))
     await b.shot(os.path.join(out, "b_dialog.png"))
     await click_el(b, "document.querySelector('#lib-dialog [data-ok]')", 1.0)
     await settle(b, 2.5)
@@ -207,6 +211,40 @@ async def run(b, out, tmp):
     check("E: the saved part is inserted as a linked component", comp and comp["source"]["file"].endswith("Library_test_plate.preset.json"), comp)
     check("E: its joint solves", all(x[1] == "ok" for x in s6["pjoints"]), s6["pjoints"])
     await b.shot(os.path.join(out, "e_user_preset.png"))
+
+    # F ---------------------------------------------------------------- pin hinge (two printed leaves + pin)
+    await open_project(b, box_path)
+    await view(b, [0.35, 1.0, 0.55])
+    if not await b.js("!!document.querySelector('#lib-panel')"):
+        await click_el(b, "document.querySelector('.tbtn[data-tool=library]')", 1.5)
+    s0 = await b.js(STATE)
+    start = await card_xy(b, "Pin hinge")
+    end = await b.js(f"{SCR}(20, 30, 19.6)")
+    seen = await pointer_drag(b, start, end)
+    check("F: pin hinge: edge accepted (glyph ok)", seen["glyph"] == "ok", seen)
+    st = await wait_dialog(b)
+    check("F: dialog: L = edge - 4, knuckle choice shown", st and st["vals"].get("L") == "36"
+          and await b.js("!!document.querySelector('#lib-dialog [data-o=knuckles]')"), st)
+    check("F: preview ok in the dialog (OK enabled)", st and st["ok"], st)
+    await click_el(b, "document.querySelector('#lib-dialog [data-ok]')", 1.0)
+    await settle(b, 3.0)
+    s7 = await b.js(STATE)
+    new = {k: c for k, c in s7["comps"].items() if c.get("preset")}
+    files = sorted(os.path.basename(c["source"]["file"]) for c in new.values() if c.get("source"))
+    check("F: two linked leaves + a linked pin", files == ["pin_hinge_leaf.preset.json", "pin_hinge_leaf.preset.json", "pin_hinge_pin.preset.json"], files)
+    pj = [x for x in s7["joints"] if x.get("preset")]
+    rev = [x for x in pj if x["type"] == "revolute"]
+    check("F: one revolute joint between the leaves (limits 0..180) + rigid joints", len(rev) == 1 and rev[0]["limits"]["rot"]["min"] == "0"
+          and rev[0]["limits"]["rot"]["max"] == "180" and len(pj) >= 3 and all(x["type"] in ("revolute", "rigid") for x in pj), pj)
+    check("F: every joint solves ok, components without errors", all(x[1] == "ok" for x in s7["pjoints"])
+          and all(c.get("status") != "error" for c in (await b.js("app.payload.components || []"))), s7["pjoints"])
+    check("F: one undo step for the insert", s7["undo"] == s0["undo"] + 1, (s0["undo"], s7["undo"]))
+    await b.shot(os.path.join(out, "f_pin_hinge.png"))
+    jid = rev[0]["id"] if rev else "x"
+    await b.js(f"(() => {{ const pl = app.jointSolveClient({{{json.dumps(jid)}: {{rot: 100}}}}, {{clamp: true}}); app._livePlace = pl; app.applyPlacements(); return 1; }})()")
+    await asyncio.sleep(0.5)
+    await b.shot(os.path.join(out, "f_pin_hinge_open.png"))
+    await b.js("app._livePlace = null; app.applyPlacements(); 1")
 
 
 async def main(out):

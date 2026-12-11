@@ -89,6 +89,8 @@ def list_presets() -> list:
         except Exception:  # noqa: BLE001  (a broken file is left out, never breaks the panel)
             continue
         pr = data["preset"]
+        if pr.get("hidden"):
+            continue   # a part only another preset inserts (pin hinge leaf / pin)
         out.append({"id": pr.get("id") or p.name[:-len(".preset.json")], "name": pr.get("name") or p.stem,
                     "category": pr.get("category") or ("My parts" if USER_DIR in p.parents else "Parts"),
                     "kind": pr.get("kind") or "part", "anchor": pr.get("anchor") or "face",
@@ -458,7 +460,10 @@ def _hinge_expand(project, state, values, drop, data, exprs, opts):
         raise PresetError(f"Both parts are grounded ({_comp_name(proj, cid_b)}, {_comp_name(proj, cid_l)}): unground the lid")
     # derived parameters
     extra = {"R": "od/2", "w": "od/2 + gap + standoff", "kl": f"(L - {n - 1}*gap)/{n}", "ph": "pin*0.3",
-             "rs": "pin/2 - gap + gap*sqrt(2)"}
+             "rs": "pin/2 - gap + gap*sqrt(2)",
+             # the cradle left under the lid knuckle ends cz inside the axis plane: at least the clearance from the lid
+             # web (which reaches the axis plane) and where it is still 1 mm thick
+             "cz": "max(gap, (sqrt(2*(R + gap)*(R + gap) - (R*sqrt(2) - 1)*(R*sqrt(2) - 1)) - (R*sqrt(2) - 1))/2)"}
     allx = {**exprs, **extra}
     _add_params(proj, gid, allx, {"L": "hinge length", "od": "knuckle diameter", "pin": "cone pin diameter",
                                   "gap": "print clearance", "standoff": "axis distance from the wall beyond the knuckle"})
@@ -481,40 +486,93 @@ def _hinge_expand(project, state, values, drop, data, exprs, opts):
     wl = w + dz
     if wl < R + g + 0.2:
         raise PresetError("The lid's hinge side is not flush with the base: move it so both back faces line up")
+    # ---- print open and flat (option `flat`, default on): the axis drops below the rim to half the closed height,
+    # so at 180 deg the lid's outer face lands in the plane of the base's bottom (both lie on the bed, printed in
+    # place). drop = (base depth below the rim - lid top above the rim) / 2, measured now (parameter <gid>_drop).
+    lg = -dy                                   # lid bottom above the base rim (the closed gap)
+    ext_b = _extent_along(b["shape"], np.eye(4), h["bm"], n_top)
+    ext_l = _extent_along(lid["shape"], np.linalg.inv(Pb) @ Pl, h["bm"], n_top)
+    depth, top_l = -ext_b[0], ext_l[1]         # base bottom below the rim, lid top above the rim
+    flat = opts.get("flat", True) is not False
+    drop = (depth - top_l) / 2 if flat else 0.0
+    if flat and drop < -1e-3:
+        flat, drop = False, 0.0                # a lid deeper than the base can't lie flat beside it (try Swap)
+    drop = max(drop, 0.0)
+    t_lid = max(top_l - lg, 0.5)
+    ta = min(t_lid, 2 * R)                     # how much of the lid's back the hanging web holds on to
+    hang = flat and drop + lg > g + 0.05       # the lid web hangs down beside the base wall to the lowered axis
     feats = []
+    if flat:
+        _add_params(proj, gid, {"drop": _fmt(_g(drop, 4))},
+                    {"drop": "hinge axis below the rim: (box depth - lid top above the rim)/2 lays the open lid flat"})
+    dropx = G("drop") if flat else None
     bitem, litem = edge_item(b, h["bedge"]), edge_item(lid, h["ledge"])
     jb, jl = f"{gid}_jb", f"{gid}_jl"
     feats.append({"id": jb, "type": "joint_origin", "name": f"{gid} axis (base)", "component": cid_b or None,
                   "origin": {"kind": "edge_mid", "edge": bitem, "face": face_item(b, h["bout"]), "xRef": _vec(X)},
-                  "offset": [0, 0, G("w")]})
+                  "offset": [0, f"-{dropx}" if flat else 0, G("w")]})
     feats.append({"id": jl, "type": "joint_origin", "name": f"{gid} axis (lid)", "component": cid_l,
                   "origin": {"kind": "edge_mid", "edge": litem, "face": face_item(lid, h["lout"]), "xRef": _vec(Xl)},
-                  "offset": [_g(dx), _g(dy), f"{G('w')} + {_fmt(_g(dz))}" if abs(dz) > 1e-6 else G("w")]})
-    # ---- base knuckles: teardrop profile (45 deg underside down to the wall), extruded over the whole length
+                  "offset": [_g(dx), f"{_fmt(_g(dy))} - {dropx}" if flat else _g(dy),
+                             f"{G('w')} + {_fmt(_g(dz))}" if abs(dz) > 1e-6 else G("w")]})
+    # ---- base knuckles: teardrop profile (45 deg underside down to the wall), extruded over the whole length;
+    # cut flat at the base's bottom when the teardrop would reach below it
     s2 = math.sqrt(2)
+    yb = depth - drop                          # base bottom below the axis
+    clip = flat and yb < R * s2 + w - 0.05
+    bpts = {"c": [0, 0], "pB": [0, _g(-w)], "pK": [0, _g(-R)], "pT": [_g(-R / s2), _g(R / s2)],
+            "pC": [_g(-R * s2 - w), _g(-w)]}
+    bents = [{"id": "l1", "type": "line", "p1": "pB", "p2": "pK"},
+             {"id": "a1", "type": "arc", "c": "c", "p1": "pK", "p2": "pT"},
+             {"id": "l2", "type": "line", "p1": "pT", "p2": "pC"},
+             {"id": "l3", "type": "line", "p1": "pC", "p2": "pB"},
+             {"id": "l4", "type": "line", "p1": "c", "p2": "pT", "construction": True}]
+    bcons = [{"type": "coincident", "a": "c", "b": "O"},
+             {"type": "pointOnLine", "p": "pB", "e": "YAXIS"},
+             {"type": "pointOnLine", "p": "pK", "e": "YAXIS"},
+             {"type": "distance", "a": "O", "b": "pB", "value": G("w")},
+             {"type": "radius", "e": "a1", "value": G("R")},
+             {"type": "horizontal", "a": "pC", "b": "pB"},
+             {"type": "perpendicular", "e1": "l4", "e2": "l2"},
+             {"type": "angle", "e1": "l2", "e2": "XAXIS", "value": "45"}]
+    if clip:
+        bpts["pD"] = [_g(-yb), _g(-yb + R * s2)]
+        bpts["pC"] = [_g(-yb), _g(-w)]
+        bents[2] = {"id": "l2", "type": "line", "p1": "pT", "p2": "pD"}
+        bents.insert(3, {"id": "l5", "type": "line", "p1": "pD", "p2": "pC"})
+        bcons += [{"type": "hdistance", "a": "O", "b": "pD", "value": f"{_fmt(_g(depth, 4))} - {dropx}"},
+                  {"type": "vertical", "a": "pC", "b": "pD"}]
     feats.append({"id": f"{gid}_sb", "type": "sketch", "name": f"{gid} base profile", "component": cid_b or None,
                   "plane": {"ref": "joint_origin", "id": jb, "normal": "x"},
-                  "points": {"c": [0, 0], "pB": [0, _g(-w)], "pK": [0, _g(-R)], "pT": [_g(-R / s2), _g(R / s2)],
-                             "pC": [_g(-R * s2 - w), _g(-w)]},
-                  "entities": [{"id": "l1", "type": "line", "p1": "pB", "p2": "pK"},
-                               {"id": "a1", "type": "arc", "c": "c", "p1": "pK", "p2": "pT"},
-                               {"id": "l2", "type": "line", "p1": "pT", "p2": "pC"},
-                               {"id": "l3", "type": "line", "p1": "pC", "p2": "pB"},
-                               {"id": "l4", "type": "line", "p1": "c", "p2": "pT", "construction": True}],
-                  "constraints": [{"type": "coincident", "a": "c", "b": "O"},
-                                  {"type": "pointOnLine", "p": "pB", "e": "YAXIS"},
-                                  {"type": "pointOnLine", "p": "pK", "e": "YAXIS"},
-                                  {"type": "distance", "a": "O", "b": "pB", "value": G("w")},
-                                  {"type": "radius", "e": "a1", "value": G("R")},
-                                  {"type": "horizontal", "a": "pC", "b": "pB"},
-                                  {"type": "perpendicular", "e1": "l4", "e2": "l2"},
-                                  {"type": "angle", "e1": "l2", "e2": "XAXIS", "value": "45"}],
-                  "profiles": "auto", "visible": False})
+                  "points": bpts, "entities": bents, "constraints": bcons, "profiles": "auto", "visible": False})
     feats.append({"id": f"{gid}_eb", "type": "extrude", "name": f"{gid} base knuckles", "component": cid_b or None,
                   "sketch": f"{gid}_sb", "profiles": "auto", "extent": "symmetric", "distance": G("L"), "halfLength": False,
                   "operation": "join", "targets": [b["id"]], "flip": False})
     # lid zones: cut a clearance circle out of the base (leaves a cradle under the lid knuckle)
-    feats.append(_circle_sketch(f"{gid}_sc", f"{gid} clearance", cid_b, jb, f"{G('R')} + {G('gap')}", R + g))
+    # lid zones: cut the clearance (R + gap round the axis, and everything outside the plane cz inside the axis) out of
+    # the base: leaves a cradle under the lid knuckle, at least 1 mm thick, clear of the lid web at every angle
+    cz, Rg = v["cz"], R + g
+    ybig = R * s2 + w + 1
+    feats.append({"id": f"{gid}_sc", "type": "sketch", "name": f"{gid} clearance", "component": cid_b or None,
+                  "plane": {"ref": "joint_origin", "id": jb, "normal": "x"},
+                  "points": {"c": [0, 0], "P1": [_g(-math.sqrt(max(Rg * Rg - cz * cz, 0))), _g(-cz)], "T": [_g(Rg), 0],
+                             "Q1": [_g(Rg), _g(Rg + 1)], "Q2": [_g(-ybig), _g(Rg + 1)], "Q3": [_g(-ybig), _g(-cz)]},
+                  "entities": [{"id": "a1", "type": "arc", "c": "c", "p1": "P1", "p2": "T"},
+                               {"id": "l1", "type": "line", "p1": "T", "p2": "Q1"},
+                               {"id": "l2", "type": "line", "p1": "Q1", "p2": "Q2"},
+                               {"id": "l3", "type": "line", "p1": "Q2", "p2": "Q3"},
+                               {"id": "l4", "type": "line", "p1": "Q3", "p2": "P1"}],
+                  "constraints": [{"type": "coincident", "a": "c", "b": "O"},
+                                  {"type": "radius", "e": "a1", "value": f"{G('R')} + {G('gap')}"},
+                                  {"type": "pointOnLine", "p": "T", "e": "XAXIS"},
+                                  {"type": "vdistance", "a": "O", "b": "P1", "value": G("cz")},
+                                  {"type": "vertical", "a": "T", "b": "Q1"},
+                                  {"type": "vdistance", "a": "O", "b": "Q1", "value": f"{G('R')} + {G('gap')} + 1"},
+                                  {"type": "horizontal", "a": "Q1", "b": "Q2"},
+                                  {"type": "hdistance", "a": "O", "b": "Q2", "value": f"{G('R')}*sqrt(2) + {G('w')} + 1"},
+                                  {"type": "vertical", "a": "Q2", "b": "Q3"},
+                                  {"type": "horizontal", "a": "Q3", "b": "P1"}],
+                  "profiles": "auto", "visible": False})
     zone = lambda k: f"-{G('L')}/2 + {k}*({G('kl')} + {G('gap')})"   # noqa: E731  start of knuckle zone k (frame X)
     for k in range(1, n, 2):
         feats.append({"id": f"{gid}_c{k}", "type": "extrude", "name": f"{gid} lid zone {k}", "component": cid_b or None,
@@ -528,27 +586,50 @@ def _hinge_expand(project, state, values, drop, data, exprs, opts):
             feats.append(_cone(f"{gid}_p{k}e", f"{gid} pin {k}+", cid_b, f"{gid}_sp", f"{zone(k)} + {G('kl')}", False, G("ph"), "join", b["id"]))
         if k > 0:       # start of base zone k -> into lid zone k-1 (-X)
             feats.append(_cone(f"{gid}_p{k}s", f"{gid} pin {k}-", cid_b, f"{gid}_sp", zone(k), True, G("ph"), "join", b["id"]))
-    # ---- lid knuckles: circle + web to the lid's wall, per lid zone. The web stops at R/sqrt(2) above the axis
-    # (where the circle is at 45 deg): higher material would sweep into the base's cradle near 180 deg
+    # ---- lid knuckles, per lid zone. The web reaches the axis plane (not beyond: past it, it would sweep into the
+    # base's cradle near 180 deg; the cradle stops cz short of that plane)
     wl_expr = f"{G('w')} + {_fmt(_g(dz))}" if abs(dz) > 1e-6 else G("w")
     q4 = math.sqrt(max(R * R - g * g, 0.0))
+    # profile: circle R + web from the lid's back (held over ta of its height) to the axis plane; with the lowered
+    # axis the web hangs down beside the base wall (gap from it) to the knuckle
+    if hang:
+        lb = drop + lg
+        lb_x = f"{dropx} + {_fmt(_g(lg, 6))}"
+        zw, zw_x = w - g, f"{G('w')} - {G('gap')}"
+    else:
+        lb, lb_x = lg, _fmt(_g(lg, 6))
+        zw, zw_x = wl, wl_expr
+    top = lb + ta
+    top_x = f"{lb_x} + {_fmt(_g(ta, 6))}"
+    lpts = {"c": [0, 0], "q4": [_g(g), _g(-q4)], "q1": [_g(g), _g(-zw)]}
+    lents, lcons = [], [{"type": "coincident", "a": "c", "b": "O"},
+                        {"type": "vertical", "a": "q4", "b": "q1"},
+                        {"type": "hdistance", "a": "O", "b": "q1", "value": G("gap")},
+                        {"type": "vdistance", "a": "O", "b": "q1", "value": zw_x}]
+    chain = ["q4", "q1"]
+    if hang:
+        lpts.update(q5=[_g(lb), _g(-zw)], q6=[_g(lb), _g(-wl)])
+        lcons += [{"type": "horizontal", "a": "q1", "b": "q5"}, {"type": "hdistance", "a": "O", "b": "q5", "value": lb_x},
+                  {"type": "vertical", "a": "q5", "b": "q6"}, {"type": "vdistance", "a": "O", "b": "q6", "value": wl_expr}]
+        chain += ["q5", "q6"]
+    lpts["q7"] = [_g(top), _g(-wl)]
+    lcons += [{"type": "horizontal", "a": chain[-1], "b": "q7"}, {"type": "hdistance", "a": "O", "b": "q7", "value": top_x}]
+    chain.append("q7")
+    if top >= R + 0.05:    # web up to the axis plane above the knuckle
+        lpts.update(q8=[_g(top), 0], q3=[_g(R), 0])
+        lcons += [{"type": "vertical", "a": "q7", "b": "q8"}, {"type": "pointOnLine", "p": "q8", "e": "XAXIS"},
+                  {"type": "pointOnLine", "p": "q3", "e": "XAXIS"}, {"type": "radius", "e": "a1", "value": G("R")}]
+        chain += ["q8", "q3"]
+    else:                  # a thin lid: the web's top meets the knuckle circle
+        lpts["q8"] = [_g(top), _g(-math.sqrt(max(R * R - top * top, 0)))]
+        lcons += [{"type": "vertical", "a": "q7", "b": "q8"}, {"type": "radius", "e": "a1", "value": G("R")}]
+        chain.append("q8")
+    for k in range(len(chain) - 1):
+        lents.append({"id": f"l{k + 1}", "type": "line", "p1": chain[k], "p2": chain[k + 1]})
+    lents.append({"id": "a1", "type": "arc", "c": "c", "p1": chain[-1], "p2": "q4"})
     feats.append({"id": f"{gid}_sl", "type": "sketch", "name": f"{gid} lid profile", "component": cid_l,
                   "plane": {"ref": "joint_origin", "id": jl, "normal": "x"},
-                  "points": {"c": [0, 0], "q1": [_g(g), _g(-wl)], "q2": [_g(R / s2), _g(-wl)], "q3": [_g(R / s2), _g(-R / s2)],
-                             "q4": [_g(g), _g(-q4)]},
-                  "entities": [{"id": "l1", "type": "line", "p1": "q1", "p2": "q2"},
-                               {"id": "l2", "type": "line", "p1": "q2", "p2": "q3"},
-                               {"id": "a1", "type": "arc", "c": "c", "p1": "q3", "p2": "q4"},
-                               {"id": "l3", "type": "line", "p1": "q4", "p2": "q1"}],
-                  "constraints": [{"type": "coincident", "a": "c", "b": "O"},
-                                  {"type": "radius", "e": "a1", "value": G("R")},
-                                  {"type": "hdistance", "a": "O", "b": "q3", "value": f"{G('R')}*sqrt(2)/2"},
-                                  {"type": "vertical", "a": "q2", "b": "q3"},
-                                  {"type": "horizontal", "a": "q1", "b": "q2"},
-                                  {"type": "vertical", "a": "q4", "b": "q1"},
-                                  {"type": "hdistance", "a": "O", "b": "q1", "value": G("gap")},
-                                  {"type": "vdistance", "a": "O", "b": "q1", "value": wl_expr}],
-                  "profiles": "auto", "visible": False})
+                  "points": lpts, "entities": lents, "constraints": lcons, "profiles": "auto", "visible": False})
     for k in range(1, n, 2):
         feats.append({"id": f"{gid}_l{k}", "type": "extrude", "name": f"{gid} lid knuckle {k}", "component": cid_l,
                       "sketch": f"{gid}_sl", "profiles": "auto", "extent": "distance", "start": "offset",
@@ -573,8 +654,18 @@ def _hinge_expand(project, state, values, drop, data, exprs, opts):
                    "b": {"component": cid_b, "origin": {"kind": "joint_origin", "id": jb}},
                    "flip": True, "angle": "0", "offset": [0, 0, 0], "value": {"rot": "0"},
                    "limits": {"rot": {"min": "0", "max": "180", "rest": "0"}}, "preset": gid})
+    if flat:
+        joints[-1]["printPose"] = {"rot": "180"}   # PRINT tab: both parts laid out open and flat, printed in place
     return {"features": [f["id"] for f in feats], "joints": [jid], "components": created,
-            "bodies": [b["id"], lid["id"]], "knuckles": n}
+            "bodies": [b["id"], lid["id"]], "knuckles": n, "flat": flat}
+
+
+def _extent_along(shape, M, o, d):
+    """(min, max) of (p - o) . d over the shape's (tessellated) points, the shape moved by the 4x4 M first."""
+    vs, _t = assembly.placed_shape(shape, M).tessellate(0.05, 0.2)
+    P = np.array([[v.x, v.y, v.z] for v in vs], float).reshape(-1, 3)
+    s = (P - np.asarray(o, float)) @ np.asarray(d, float)
+    return (float(s.min()), float(s.max())) if len(s) else (0.0, 0.0)
 
 
 def _position_of(M):
@@ -897,6 +988,8 @@ def _clip_defaults(project, state, values, drop, data):
 def _clip_check(v):
     if v["c"] < 0.05:
         raise PresetError("Clearance must be at least 0.05 mm")
+    if v.get("hc", 1) < 0.2:
+        raise PresetError("The catch ledge must be at least 0.2 mm (it is what holds the lid shut)")
     if v["a"] < 0.8:
         raise PresetError("Arm thickness must be at least 0.8 mm")
     if v["hd"] <= 0 or v["hd"] > v["wall"] - 0.4:
@@ -911,7 +1004,9 @@ def _clip_expand(project, state, values, drop, data, exprs, opts):
     """Cantilever arm with a hook on the lid, inside the box wall; a window through the wall catches the hook.
     Section in the edge frame (sketch x = up, y = out, origin on the outside top edge of the wall):
     arm y in [-(wall + c + a), -(wall + c)] from 0.5 mm into the lid down to -arm; hook with a 45 deg lead-in
-    reaching hd into the wall; window x in [-arm - c, -arm + hd + 2c + hf], through the wall."""
+    reaching hd into the wall, a flat catch ledge hc wide at its tip and a 45 deg slope back to the arm (no overhang
+    wider than hc when the lid prints upside down); window x in [-arm - c, -arm + hd + 2c + hf], through the wall,
+    its top bevelled at 45 deg clear of the hook's slope."""
     h = _hinge_find(project, state, values, drop, opts.get("swap"))
     gid = opts["gid"]
     G = lambda k: f"{gid}_{k}"   # noqa: E731
@@ -919,6 +1014,7 @@ def _clip_expand(project, state, values, drop, data, exprs, opts):
     proj = project
     _add_params(proj, gid, exprs, {"b": "clip width", "a": "arm thickness", "arm": "arm length below the rim",
                                    "hd": "hook depth into the wall", "hf": "hook flat", "c": "clearance",
+                                   "hc": "flat catch ledge at the hook tip (the rest slopes 45 deg)",
                                    "wall": "box wall (measured)"})
     v = _eval_params(exprs, project)
     _clip_check(v)
@@ -942,42 +1038,53 @@ def _clip_expand(project, state, values, drop, data, exprs, opts):
               "offset": [_g(dx), _g(dy), _g(dz)]}]
     T, c, a, L, hd, hf = v["wall"], v["c"], v["a"], v["arm"], v["hd"], v["hf"]
     top = h["gap"] + 0.5
-    # arm + hook (lid)
+    # arm + hook (lid). The catch is flat only over its last `hc` at the tip (a positive latch); between the arm and
+    # that ledge it slopes at 45 deg, so the lid printed upside down needs no support under the hook
+    w = min(hd, v["hc"])
+    xc = -L + hd + c + hf                 # catch height
+    yk = -(T - hd) - w                    # inner end of the flat ledge
     P = {"P1": [top, -(T + c + a)], "P2": [-L, -(T + c + a)], "P3": [-L, -(T + c)], "P4": [-L + hd + c, -(T - hd)],
-         "P5": [-L + hd + c + hf, -(T - hd)], "P6": [-L + hd + c + hf, -(T + c)], "P7": [top, -(T + c)]}
-    ids = ["P1", "P2", "P3", "P4", "P5", "P6", "P7"]
-    ents = [{"id": f"l{i + 1}", "type": "line", "p1": ids[i], "p2": ids[(i + 1) % 7]} for i in range(7)]
+         "P5": [xc, -(T - hd)], "P6": [xc, yk], "P8": [xc + hd + c - w, -(T + c)], "P7": [top, -(T + c)]}
+    ids = ["P1", "P2", "P3", "P4", "P5", "P6", "P8", "P7"]
+    ents = [{"id": f"l{i + 1}", "type": "line", "p1": ids[i], "p2": ids[(i + 1) % len(ids)]} for i in range(len(ids))]
     feats.append({"id": f"{gid}_sa", "type": "sketch", "name": f"{gid} arm profile", "component": cid_l or None,
                   "plane": {"ref": "joint_origin", "id": jl, "normal": "x"},
                   "points": {k: [_g(x), _g(y)] for k, (x, y) in P.items()}, "entities": ents,
                   "constraints": [{"type": "horizontal", "e": "l1"}, {"type": "vertical", "e": "l2"},
                                   {"type": "angle", "e1": "l3", "e2": "XAXIS", "value": "45"},
                                   {"type": "horizontal", "e": "l4"}, {"type": "vertical", "e": "l5"},
-                                  {"type": "horizontal", "e": "l6"}, {"type": "vertical", "e": "l7"},
+                                  {"type": "angle", "e1": "l6", "e2": "XAXIS", "value": "45"},
+                                  {"type": "horizontal", "e": "l7"}, {"type": "vertical", "e": "l8"},
                                   {"type": "hdistance", "a": "O", "b": "P2", "value": G("arm")},
                                   {"type": "vdistance", "a": "O", "b": "P2", "value": f"{G('wall')} + {G('c')} + {G('a')}"},
                                   {"type": "hdistance", "a": "O", "b": "P1", "value": _fmt(_g(top))},
                                   {"type": "vdistance", "a": "O", "b": "P3", "value": f"{G('wall')} + {G('c')}"},
                                   {"type": "vdistance", "a": "O", "b": "P4", "value": f"{G('wall')} - {G('hd')}"},
                                   {"type": "hdistance", "a": "O", "b": "P5", "value": f"{G('arm')} - {G('hd')} - {G('c')} - {G('hf')}"},
+                                  {"type": "vdistance", "a": "O", "b": "P6", "value": f"{G('wall')} - {G('hd')} + min({G('hd')}, {G('hc')})"},
                                   {"type": "vdistance", "a": "O", "b": "P7", "value": f"{G('wall')} + {G('c')}"}],
                   "profiles": "auto", "visible": False})
     feats.append({"id": f"{gid}_ea", "type": "extrude", "name": f"{gid} arm", "component": cid_l or None,
                   "sketch": f"{gid}_sa", "profiles": "auto", "extent": "symmetric", "distance": G("b"), "halfLength": False,
                   "operation": "join", "targets": [lid["id"]], "flip": False})
-    # window through the wall (box)
-    W = {"W1": [-L - c, -(T + 1)], "W2": [-L + hd + 2 * c + hf, -(T + 1)], "W3": [-L + hd + 2 * c + hf, 1], "W4": [-L - c, 1]}
-    wids = ["W1", "W2", "W3", "W4"]
+    # window through the wall (box): flat top over the ledge, bevelled at 45 deg (c clear of the hook's slope) inside
+    s2 = math.sqrt(2)
+    xw = xc + c
+    yb = yk + c * (s2 - 1)
+    W = {"W1": [-L - c, -(T + 1)], "W2": [xc + yk + c * s2 + (T + 1), -(T + 1)], "W3": [xw, yb], "W4": [xw, 1], "W5": [-L - c, 1]}
+    wids = ["W1", "W2", "W3", "W4", "W5"]
     feats.append({"id": f"{gid}_sw", "type": "sketch", "name": f"{gid} window", "component": cid_b or None,
                   "plane": {"ref": "joint_origin", "id": jb, "normal": "x"},
                   "points": {k: [_g(x), _g(y)] for k, (x, y) in W.items()},
-                  "entities": [{"id": f"w{i + 1}", "type": "line", "p1": wids[i], "p2": wids[(i + 1) % 4]} for i in range(4)],
-                  "constraints": [{"type": "horizontal", "e": "w1"}, {"type": "vertical", "e": "w2"},
-                                  {"type": "horizontal", "e": "w3"}, {"type": "vertical", "e": "w4"},
+                  "entities": [{"id": f"w{i + 1}", "type": "line", "p1": wids[i], "p2": wids[(i + 1) % len(wids)]} for i in range(len(wids))],
+                  "constraints": [{"type": "horizontal", "e": "w1"}, {"type": "angle", "e1": "w2", "e2": "XAXIS", "value": "45"},
+                                  {"type": "vertical", "e": "w3"}, {"type": "horizontal", "e": "w4"}, {"type": "vertical", "e": "w5"},
                                   {"type": "hdistance", "a": "O", "b": "W1", "value": f"{G('arm')} + {G('c')}"},
                                   {"type": "vdistance", "a": "O", "b": "W1", "value": f"{G('wall')} + 1"},
-                                  {"type": "hdistance", "a": "O", "b": "W3", "value": f"{G('arm')} - {G('hd')} - 2*{G('c')} - {G('hf')}"},
-                                  {"type": "vdistance", "a": "O", "b": "W3", "value": "1"}],
+                                  {"type": "hdistance", "a": "O", "b": "W4", "value": f"{G('arm')} - {G('hd')} - 2*{G('c')} - {G('hf')}"},
+                                  {"type": "vdistance", "a": "O", "b": "W4", "value": "1"},
+                                  {"type": "vdistance", "a": "O", "b": "W3",
+                                   "value": f"{G('wall')} - {G('hd')} + min({G('hd')}, {G('hc')}) - {G('c')}*(sqrt(2) - 1)"}],
                   "profiles": "auto", "visible": False})
     feats.append({"id": f"{gid}_ew", "type": "extrude", "name": f"{gid} window", "component": cid_b or None,
                   "sketch": f"{gid}_sw", "profiles": "auto", "extent": "symmetric", "distance": f"{G('b')} + 2*{G('c')}",
@@ -990,11 +1097,185 @@ def _clip_expand(project, state, values, drop, data, exprs, opts):
     return {"features": [f["id"] for f in feats], "joints": [], "components": [], "bodies": [b["id"], lid["id"]]}
 
 
+# --------------------------------------------------------------------------- pin hinge (two leaves + a pin, as parts)
+
+PIN_LEAF = LIBRARY / "hinges" / "pin_hinge_leaf.preset.json"
+PIN_PIN = LIBRARY / "hinges" / "pin_hinge_pin.preset.json"
+
+
+def _pin_find(project, state, values, drop, swap=None):
+    """The base / lid pair at the edge like the print-in-place hinge; on a part without a lid, the edge's faces alone
+    (lid None): the leaf goes on the more upright face."""
+    try:
+        return _hinge_find(project, state, values, drop, swap)
+    except PresetError as exc:
+        if "No lid found" not in str(exc):
+            raise
+    b, e = _match_edge(state, drop)
+    c = BRepAdaptor_Curve(e)
+    if c.GetType() != GeomAbs_Line:
+        raise PresetError("A hinge goes on a straight edge")
+    adj = _adjacent_faces(b, e)
+    m = _xyz(c.Value((c.FirstParameter() + c.LastParameter()) / 2))
+    normals = [_plane_normal(b, f, m) for f in adj] if len(adj) == 2 else []
+    if len(normals) != 2 or any(n is None for n in normals):
+        raise PresetError("Drop the hinge on an edge between two flat faces")
+    if abs(float(normals[0] @ normals[1])) > 0.05:
+        raise PresetError("The two faces at the edge must be square to each other (a box edge)")
+    cid_b = _component_of_body(project, state, b["id"])
+    Pb = _placement(project, values, state, cid_b)
+    ti = 0 if (Pb[:3, :3] @ normals[0])[2] >= (Pb[:3, :3] @ normals[1])[2] else 1
+    return {"base": b, "bedge": e, "bout": adj[1 - ti], "btop": adj[ti], "bm": m, "cid_b": cid_b, "Pb": Pb, "lid": None,
+            "gap": 0.0}
+
+
+def _pin_defaults(project, state, values, drop, data):
+    h = _pin_find(project, state, values, drop, (drop or {}).get("swap"))
+    L = float(BRepAdaptorLen(h["bedge"]))
+    if h["lid"] is not None:
+        L = min(L, float(BRepAdaptorLen(h["ledge"])))
+    out = _params_of(data)
+    out["L"] = _fmt(max(math.floor((L - 4) * 10 + 1e-6) / 10, 8))
+    info = {"base": h["base"]["id"], "baseName": _body_name(project, state, h["base"]["id"]), "edgeLength": _g(L, 4)}
+    if h["lid"] is not None:
+        info.update(lid=h["lid"]["id"], lidName=_body_name(project, state, h["lid"]["id"]), lidGap=_g(h["gap"], 4))
+    return out, info
+
+
+def _pin_check(v, n):
+    R = v["od"] / 2
+    if n < 2:
+        raise PresetError("A hinge needs at least 2 knuckles")
+    if v["pin"] + 2 * v["clear"] > v["od"] - 1.6:
+        raise PresetError(f"The pin hole leaves less than 0.8 mm of knuckle wall: pin at most {_g(v['od'] - 1.6 - 2 * v['clear'], 2)} mm")
+    if v["t"] > R:
+        raise PresetError(f"Leaves thicker than the knuckle radius ({_g(R, 2)} mm) can't fold to 180 degrees")
+    if v["wl"] < R + v["gap"] + 2:
+        raise PresetError(f"Leaf width must be at least {_g(R + v['gap'] + 2, 2)} mm (knuckle radius + gap + 2)")
+    kl = (v["L"] - (n - 1) * v["gap"]) / n
+    if kl < 2:
+        raise PresetError(f"Knuckles too short ({kl:.2f} mm): use fewer knuckles or a longer hinge")
+
+
+def _pin_expand(project, state, values, drop, data, exprs, opts):
+    h = _pin_find(project, state, values, drop, opts.get("swap"))
+    n = int(opts.get("knuckles") or 5)
+    gid = opts["gid"]
+    v = _eval_params(exprs, project)
+    _pin_check(v, n)
+    proj = project
+    b, lid = h["base"], h["lid"]
+    created = []
+    cid_b, Pb = h["cid_b"], h["Pb"]
+    R = v["od"] / 2
+    standoff = 0.3
+    a = R + standoff
+    n_top = _plane_normal(b, h["btop"], h["bm"])
+    n_out = _plane_normal(b, h["bout"], h["bm"])
+    X = _unit(np.cross(n_top, n_out))
+    lg = float(h.get("gap") or 0.0)
+    comps = proj.setdefault("components", {})
+    if lid is not None:
+        cid_l = h["cid_l"]
+        if cid_l == cid_b:
+            cid_l = _ensure_own_component(proj, state, lid["id"], _body_name(project, state, lid["id"]), gid)
+            created.append(cid_l)
+            h["Pl"] = Pb.copy()
+            comps[cid_l]["position"] = _position_of(Pb)
+        gr = lambda c: c == assembly.ROOT or bool((comps.get(c) or {}).get("grounded"))   # noqa: E731
+        if gr(cid_l) and gr(cid_b):
+            raise PresetError(f"Both parts are grounded ({_comp_name(proj, cid_b)}, {_comp_name(proj, cid_l)}): unground the lid")
+    # leaf / pin parameters (numbers: they are the linked parts' parameter overrides)
+    common = {"L": _fmt(v["L"]), "n": str(n), "od": _fmt(v["od"]), "pin": _fmt(v["pin"]), "clear": _fmt(v["clear"]),
+              "gap": _fmt(v["gap"]), "standoff": _fmt(standoff), "t": _fmt(v["t"]), "wl": _fmt(v["wl"]),
+              "screw": _fmt(v["screw"])}
+
+    def new_comp(name, file, params):
+        k = 1
+        while f"c{k}" in comps:
+            k += 1
+        cid = f"c{k}"
+        used = {c.get("name") for c in comps.values() if isinstance(c, dict)}
+        nm, j = name, 1
+        while nm in used:
+            j += 1
+            nm = f"{name} ({j})"
+        comps[cid] = {"name": nm, "source": {"file": _rel(file), "parameters": params}, "grounded": False,
+                      "position": {"t": [0, 0, 0], "r": [0, 0, 0]}, "preset": gid}
+        created.append(cid)
+        return cid
+    gtag = gid[1:] if gid[1:].isdigit() else gid
+    cA = new_comp(f"Hinge {gtag} leaf A", PIN_LEAF, {**common, "side": "0"})
+    cB = new_comp(f"Hinge {gtag} leaf B", PIN_LEAF, {**common, "side": "1"})
+    cP = new_comp(f"Hinge {gtag} pin", PIN_PIN, {"d": _fmt(v["pin"]), "L": _fmt(v["L"]), "head": _fmt(v["od"])})
+    joints = proj.setdefault("joints", [])
+
+    def add_joint(j):
+        j["id"] = _new_joint_id(joints)
+        j["preset"] = gid
+        joints.append(j)
+        return j["id"]
+    # a leaf's mounting frame: axis foot, z into the part it sits on, x = -leaf x (so the leaf's plate runs away from
+    # the edge: down the base for leaf A, up the lid for leaf B)
+    mount = {"kind": "point", "p": [0, 0, 0], "z": [0, 0, -1], "x": [-1, 0, 0]}
+    bitem = edge_item(b, h["bedge"])
+    # leaf A on the base's outer face, its axis foot half the lid gap above the edge
+    jA = add_joint({"name": f"Hinge {gtag} leaf A", "type": "rigid",
+                    "a": {"component": cA, "origin": dict(mount)},
+                    "b": {"component": cid_b, "origin": {"kind": "edge_mid", "edge": bitem, "face": face_item(b, h["bout"]),
+                                                          "xRef": _vec(X)}},
+                    "flip": False, "angle": "0", "offset": [0, _g(lg / 2), 0]})
+    # the hinge: leaf B turns about the axis (leaf A's x reversed: B's plate points the other way)
+    jH = add_joint({"name": f"Hinge {gtag}", "type": "revolute", "axis": "x",
+                    "a": {"component": cB, "origin": {"kind": "point", "p": [0, 0, _g(a)], "z": [0, 0, 1], "x": [1, 0, 0]}},
+                    "b": {"component": cA, "origin": {"kind": "point", "p": [0, 0, _g(a)], "z": [0, 0, 1], "x": [-1, 0, 0]}},
+                    "flip": True, "angle": "0", "offset": [0, 0, 0], "value": {"rot": "0"},
+                    "limits": {"rot": {"min": "0", "max": "180", "rest": "0"}}})
+    # the pin, head against leaf A's first knuckle, held by leaf A
+    jP = add_joint({"name": f"Hinge {gtag} pin", "type": "rigid",
+                    "a": {"component": cP, "origin": dict(mount)},
+                    "b": {"component": cA, "origin": {"kind": "point", "p": [_g(-v["L"] / 2), 0, _g(a)], "z": [1, 0, 0], "x": [0, 1, 0]}},
+                    "flip": False, "angle": "0", "offset": [0, 0, 0]})
+    added_j = [jA, jH, jP]
+    if lid is not None:
+        # the lid hangs on leaf B: its edge frame (X reversed, so leaf B's plate points up the lid) at the lid edge's
+        # place relative to the axis foot
+        Pl = h["Pl"]
+        Xw = Pb[:3, :3] @ X
+        out_w, up_w = Pb[:3, :3] @ n_out, Pb[:3, :3] @ n_top
+        foot = (Pb @ np.r_[h["bm"], 1])[:3] + up_w * (lg / 2)
+        lm_w = (Pl @ np.r_[h["lm"], 1])[:3]
+        Fb = np.column_stack([-Xw, up_w, -out_w])         # leaf B mount frame (x, y = z cross x, z) in world
+        off = Fb.T @ (lm_w - foot)
+        Xl = Pl[:3, :3].T @ (-Xw)
+        litem = edge_item(lid, h["ledge"])
+        jL = add_joint({"name": f"Hinge {gtag} lid", "type": "rigid",
+                        "a": {"component": cid_l, "origin": {"kind": "edge_mid", "edge": litem, "face": face_item(lid, h["lout"]),
+                                                              "xRef": _vec(Xl)}},
+                        "b": {"component": cB, "origin": dict(mount)},
+                        "flip": False, "angle": "0", "offset": _vec(off)})
+        added_j.append(jL)
+    # captured positions = where the joints put the new parts (no jump when the joints are solved)
+    from .. import model
+    from . import joints as _joints
+    st2, _s, vals2, _e = model.rebuild(proj)
+    mats, rep = _joints.solve(proj, vals2, st2)
+    bad = [r for r in rep["joints"] if r.get("id") in added_j and r.get("status") == "error"]
+    if bad:
+        raise PresetError(bad[0].get("message") or "The hinge joints don't solve")
+    for c in (cA, cB, cP):
+        if c in mats:
+            comps[c]["position"] = _position_of(np.asarray(mats[c], float))
+    return {"features": [], "joints": added_j, "components": created,
+            "bodies": [b["id"]] + ([lid["id"]] if lid is not None else []), "knuckles": n, "leaves": [cA, cB], "pin": cP}
+
+
 MACROS = {
     "hinge_pip": {"defaults": _hinge_defaults, "expand": _hinge_expand, "prefix": "H"},
     "insert_boss": {"defaults": _boss_defaults, "expand": _boss_expand, "prefix": "B"},
     "lid_lip": {"defaults": _lip_defaults, "expand": _lip_expand, "prefix": "LL"},
     "snap_clip": {"defaults": _clip_defaults, "expand": _clip_expand, "prefix": "SC"},
+    "pin_hinge": {"defaults": _pin_defaults, "expand": _pin_expand, "prefix": "PH"},
 }
 
 

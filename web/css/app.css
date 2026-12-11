@@ -406,6 +406,7 @@ table.grid td.val { color: var(--muted); font-variant-numeric: tabular-nums; tex
 #print-panel .pp-bname .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #print-panel .pp-bname .swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
 #print-panel .pp-plate { font-size: 10.5px; color: var(--muted); font-weight: 400; }
+#print-panel .pp-inplace { color: var(--accent, #5a96e6); }
 #print-panel .pp-bsize { color: var(--muted); margin: 1px 0 5px 17px; font-variant-numeric: tabular-nums; }
 #print-panel .pp-bbtns { display: flex; gap: 3px; margin-left: 17px; }
 #print-panel .pp-bbtns button { height: 22px; padding: 0 7px; border-radius: 4px; background: var(--bg4); color: var(--text2); font-size: 11.5px; }

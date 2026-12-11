@@ -7,6 +7,13 @@
 // triad of a jointed component, the Drive Joints sliders and play all use it; only the collision stop calls the server
 // (POST /api/motion/collide, cad/assembly/motion.py) and the Interference command (POST /api/interference).
 //
+// Pointer drag collision stop (pref `dragCollide`, default on): the drag handler only compares bounding boxes (the
+// moving components' bodies against the still ones, all boxes taken once at drag start). While they are apart the pose
+// is free; when they overlap the path from the last free pose to the wanted one is checked by /api/motion/collide (at most
+// one request in flight, the newest wanted pose queued) and the drag is held at the contact: a one-parameter drag is
+// clamped on the client at the contact value in the direction it was blocked. Release re-checks the whole path from the
+// drag start to the final value and commits the contact pose if it hits (touching bodies tinted red for a moment).
+//
 // Format: joint `limits` {key: {min, max, rest}} (expressions, see joints.py) and top-level
 // `motionLinks: [{id, name, a: {joint, key}, b: {joint, key}, ratio, offset?, suppressed?}]` (b = a * ratio + offset).
 import * as THREE from 'three';
@@ -176,7 +183,7 @@ export const MotionPart = {
 
   _jointDragOk() {
     return !this.dialog && !this.sketcher.active && !this.compMove && !this.measure && !(this.print && this.print.active) && !this.driveOpen
-      && !this.section && !this._jointPlay && this.hasComponents() && ((this.payload && this.payload.joints) || []).length > 0;
+      && !this.section && !this._jointPlay && !this._jdragBusy && this.hasComponents() && ((this.payload && this.payload.joints) || []).length > 0;
   },
 
   // viewer pointer events (joints.js jointPointer calls this first): down on a body of a jointed component starts a drag
@@ -219,6 +226,116 @@ export const MotionPart = {
     d.local = d.grab.clone().applyMatrix4(M0.clone().invert());   // the grabbed point in its component's frame
     d.start = JSON.stringify(d.u);
     this._glyph0 = this._glyphSize();
+    clearTimeout(this._contactTimer);
+    this.viewer.setContactTint && this.viewer.setContactTint(null);
+    d.col = this.prefs.dragCollide === false ? null : this._dragCollideSetup(d);
+  },
+
+  // ---------------------------------------------------------------- collision stop while dragging
+  // local bounding boxes of every visible body by component + the start placements (taken once per drag)
+  _dragCollideSetup(d) {
+    const V = this.viewer, boxes = [];
+    for (const [id, e] of V.bodies || []) {
+      if (!e.mesh || !e.mesh.visible || !e.mesh.geometry) continue;
+      const g = e.mesh.geometry;
+      if (!g.boundingBox) g.computeBoundingBox();
+      if (!g.boundingBox || g.boundingBox.isEmpty()) continue;
+      boxes.push({ id, cid: this.bodyComp(id) || '', box: g.boundingBox.clone().expandByScalar(-0.02) });
+    }
+    if (boxes.length < 2) return null;
+    const pl0 = this.jointSolveClient(d.u, { clamp: true });
+    const mat = (pl, cid) => pl[cid] || (cid ? this.compMatrix(cid) : null) || new THREE.Matrix4();
+    for (const b of boxes) b.M0 = mat(pl0, b.cid).clone();
+    return { boxes, pl0, mat, safe: null, want: null, block: null, busy: false, again: false, checks: 0, pairs: null };
+  },
+
+  // the group's values in d.u-like overrides -> {jid: {key: v}} of only the dragged parameters
+  _groupVals(d, ov) {
+    const P = d.plan, g = P.groups[d.group == null ? 0 : d.group], o = {};
+    for (const pi of g) { const p = P.params[pi]; (o[p.jid] ||= {})[p.key] = clampTo(ov[p.jid][p.key], this.jointLimit(p.jid, p.key)); }
+    return o;
+  },
+
+  // do the boxes of the components this pose moves overlap a box that stays put?
+  _boxesMeet(c, pl) {
+    const moving = [], still = [];
+    for (const b of c.boxes) {
+      const M = c.mat(pl, b.cid);
+      if (M.equals(b.M0)) still.push(b); else moving.push(b.box.clone().applyMatrix4(M));
+    }
+    if (!moving.length || !still.length) return false;
+    for (const s of still) { const w = s.wbox || (s.wbox = s.box.clone().applyMatrix4(s.M0)); if (moving.some((m) => m.intersectsBox(w))) return true; }
+    return false;
+  },
+
+  // is `want` (group values) past the contact the drag was stopped at? (one parameter: the side it was blocked on)
+  _pastBlock(c, want) {
+    const b = c.block; if (!b) return false;
+    const ks = Object.entries(want).flatMap(([jid, o]) => Object.keys(o).map((k) => [jid, k]));
+    if (ks.length !== 1) return true;
+    const [jid, k] = ks[0], v = want[jid][k], vb = b.vals[jid][k];
+    return (v - vb) * b.dir > 0;
+  },
+
+  _contactNote(pairs) { return pairs.map((p) => `${p.aName} / ${p.bName}`).join(', '); },
+
+  _contactTint(pairs, hold) {
+    const ids = new Set(); for (const p of pairs || []) { ids.add(p.bodyA); ids.add(p.bodyB); }
+    this.viewer.setContactTint && this.viewer.setContactTint(ids.size ? [...ids] : null);
+    clearTimeout(this._contactTimer);
+    if (ids.size && hold) this._contactTimer = setTimeout(() => this.viewer.setContactTint && this.viewer.setContactTint(null), hold);
+  },
+
+  // the values to draw for the fitted pose d.u (collision stop applied); starts a path check when the boxes meet
+  _dragCollide(d) {
+    const c = d.col, want = this._groupVals(d, d.u);
+    if (!c.safe) c.safe = this._groupVals(d, JSON.parse(d.start));
+    const merged = (gv) => { const ov = {}; for (const [jid, o] of Object.entries(d.u)) ov[jid] = { ...o, ...(gv[jid] || {}) }; return ov; };
+    if (c.block && this._pastBlock(c, want)) return merged(c.block.vals);
+    const ov = merged(want);
+    if (!this._boxesMeet(c, this.jointSolveClient(ov, { clamp: true }))) {
+      c.safe = want; c.want = null;
+      if (c.block) { c.block = null; this._contactTint(null); }
+      return ov;
+    }
+    c.want = want;
+    this._dragCheck(d);
+    return c.block ? merged(c.block.vals) : ov;   // shown optimistically until the server answers
+  },
+
+  async _dragCheck(d) {
+    const c = d.col;
+    if (c.busy) { c.again = true; return; }
+    c.busy = true;
+    try {
+      do {
+        c.again = false;
+        const from = c.safe, to = c.want;
+        if (!to || JSON.stringify(from) === JSON.stringify(to)) break;
+        let r;
+        try { r = await api.post('/api/motion/collide', { project: this.project, spec: { from, to, steps: 12, tolerance: 0.25 } }); } catch (e) { break; }
+        c.checks++;
+        if (this._jdrag !== d || d.ending) break;
+        if (r.hit) {
+          const ks = Object.entries(to).flatMap(([jid, o]) => Object.keys(o).map((k) => [jid, k]));
+          const dir = ks.length === 1 ? Math.sign(to[ks[0][0]][ks[0][1]] - from[ks[0][0]][ks[0][1]]) || 1 : 0;
+          c.block = { vals: r.poses, dir };
+          c.safe = r.poses;
+          c.pairs = r.pairs;
+          this._contactTint(r.pairs);
+          this.status('Contact: ' + this._contactNote(r.pairs));
+          const want = c.want;
+          if (!want || this._pastBlock(c, want)) {
+            const ov = {}; for (const [jid, o] of Object.entries(d.u)) ov[jid] = { ...o, ...(r.poses[jid] || {}) };
+            d.shown = ov;
+            this.showPose(this.jointSolveClient(ov, { clamp: true }));
+          }
+        } else {
+          c.safe = to;
+          if (c.block) { c.block = null; this._contactTint(null); }
+        }
+      } while (c.again);
+    } finally { c.busy = false; }
   },
 
   _jdragMove(d, e) {
@@ -249,22 +366,46 @@ export const MotionPart = {
     }
     const g = P.groups[d.group], f = fit(g);
     g.forEach((pi, k) => { d.u[P.params[pi].jid][P.params[pi].key] = f.x[k]; });
-    const pl = this.jointSolveClient(d.u, { clamp: true });
+    d.shown = d.col ? this._dragCollide(d) : d.u;
+    const pl = this.jointSolveClient(d.shown, { clamp: true });
     this.showPose(pl);
+    if (d.col && d.col.block) { this.status('Contact: ' + this._contactNote(d.col.pairs || [])); d.times.push(performance.now() - t0); this._jdragTimes = d.times; return; }
     const hitLimit = g.some((pi) => { const p = P.params[pi], L = this.jointLimit(p.jid, p.key); return L && d.u[p.jid][p.key] !== clampTo(d.u[p.jid][p.key], L); });
     this.status(hitLimit ? 'Joint limit reached' : g.map((pi) => { const p = P.params[pi]; return `${DOF_LABEL[p.key] || p.key} ${r3(clampTo(d.u[p.jid][p.key], this.jointLimit(p.jid, p.key)))}${p.kind === 'rot' ? '°' : ' mm'}`; }).join('   '));
     d.times.push(performance.now() - t0);
     this._jdragTimes = d.times;
   },
 
-  _jdragEnd(d) {
-    const P = d.plan, vals = this.jointValuesWith(d.u, { clamp: true });
+  async _jdragEnd(d) {
+    const P = d.plan;
+    let u = d.shown || d.u;
+    if (d.col) {
+      // the whole path from the drag start to the released value: stop at the first contact on it
+      d.ending = true;
+      u = d.u;   // the wanted value: the path to it decides (a contact seen during the drag is found again)
+      const from = this._groupVals(d, JSON.parse(d.start)), to = this._groupVals(d, u);
+      if (JSON.stringify(from) !== JSON.stringify(to)) {
+        this._jdragBusy = true;
+        let r = null;
+        try { r = await api.post('/api/motion/collide', { project: this.project, spec: { from, to, steps: 24, tolerance: 0.25 } }); } catch (e) { r = null; }
+        this._jdragBusy = false;
+        if (r) d.col.checks++;
+        if (r && r.hit) {
+          const ov = {}; for (const [jid, o] of Object.entries(u)) ov[jid] = { ...o, ...(r.poses[jid] || {}) };
+          u = ov;
+          this._contactTint(r.pairs, 1800);
+          this.toast('Stopped at contact: ' + this._contactNote(r.pairs));
+        } else this._contactTint(null);
+      } else if (d.col.block) this._contactTint(d.col.pairs, 1800);
+      this._jdragLastCol = { checks: d.col.checks };
+    }
+    const vals = this.jointValuesWith(u, { clamp: true });
     const g = P.groups[d.group == null ? 0 : d.group];
     const changed = [];
     for (const pi of g) {
       const p = P.params[pi];
       const j = (this.project.joints || []).find((x) => x.id === p.jid);
-      const v = clampTo(d.u[p.jid][p.key], this.jointLimit(p.jid, p.key));
+      const v = clampTo(u[p.jid][p.key], this.jointLimit(p.jid, p.key));
       const old = this.evalExpr((j.value || {})[p.key] ?? '0');
       if (!j || Math.abs(v - old) < 1e-9) continue;
       changed.push([j, p.key, v]);

@@ -1,0 +1,96 @@
+{
+ "format": "cadpreset",
+ "version": 1,
+ "preset": {
+  "id": "pin_hinge",
+  "name": "Pin hinge",
+  "category": "Hinges",
+  "kind": "macro",
+  "macro": "pin_hinge",
+  "anchor": "edge",
+  "icon": "hinge",
+  "description": "Two printed leaves and a pin as separate parts: drop it on the box edge under a closed lid (or on any straight edge). The leaves sit on the back faces, a revolute joint (0 to 180 degrees) turns the lid, the pin is held by the box's leaf. The leaves print flat, the pin standing on its head.",
+  "params": [
+   {
+    "name": "L",
+    "label": "Length",
+    "default": "36",
+    "unit": "mm",
+    "min": 8,
+    "hint": "Hinge length along the edge (default: the edge length less 4 mm)"
+   },
+   {
+    "name": "od",
+    "label": "Knuckle diameter",
+    "default": "6",
+    "unit": "mm",
+    "min": 3
+   },
+   {
+    "name": "pin",
+    "label": "Pin diameter",
+    "default": "3",
+    "unit": "mm",
+    "min": 1.5
+   },
+   {
+    "name": "clear",
+    "label": "Pin clearance",
+    "default": "0.2",
+    "unit": "mm",
+    "min": 0.05,
+    "hint": "Radial play of the pin in the knuckle holes"
+   },
+   {
+    "name": "gap",
+    "label": "Knuckle gap",
+    "default": "0.4",
+    "unit": "mm",
+    "min": 0.2,
+    "hint": "Gap between the knuckles of the two leaves"
+   },
+   {
+    "name": "t",
+    "label": "Leaf thickness",
+    "default": "2",
+    "unit": "mm",
+    "min": 0.8
+   },
+   {
+    "name": "wl",
+    "label": "Leaf width",
+    "default": "14",
+    "unit": "mm",
+    "min": 4,
+    "hint": "From the axis to the leaf's edge"
+   },
+   {
+    "name": "screw",
+    "label": "Screw holes",
+    "default": "3.4",
+    "unit": "mm",
+    "min": 0,
+    "hint": "Countersunk hole diameter (0 = no holes)"
+   }
+  ],
+  "options": [
+   {
+    "name": "knuckles",
+    "label": "Knuckles",
+    "default": 5,
+    "choices": [
+     3,
+     5,
+     7,
+     9
+    ]
+   },
+   {
+    "name": "swap",
+    "label": "Swap base and lid",
+    "default": false,
+    "type": "bool"
+   }
+  ]
+ }
+}

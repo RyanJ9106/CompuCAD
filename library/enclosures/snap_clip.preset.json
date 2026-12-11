@@ -9,13 +9,14 @@
   "macro": "snap_clip",
   "anchor": "edge",
   "icon": "clip",
-  "description": "Cantilever clip on the lid that snaps into a window in the box wall: drop it on the top outside edge of the box with the lid closed on it. The hook has a 45 degree lead-in, so the lid pushes shut; press the arm in to open.",
+  "description": "Cantilever clip on the lid that snaps into a window in the box wall: drop it on the top outside edge of the box with the lid closed on it. The hook has a 45 degree lead-in, so the lid pushes shut, and a flat catch ledge with a 45 degree slope behind it, so the lid prints upside down without support; press the arm in to open.",
   "params": [
    {"name": "b", "label": "Width", "default": "8", "unit": "mm", "min": 2},
    {"name": "a", "label": "Arm thickness", "default": "1.6", "unit": "mm", "min": 0.8, "hint": "Thinner = softer snap (PLA: 1.2 to 2 mm)"},
    {"name": "arm", "label": "Arm length", "default": "8", "unit": "mm", "min": 4, "hint": "Length below the rim; longer = less strain"},
    {"name": "hd", "label": "Hook depth", "default": "1", "unit": "mm", "min": 0.3, "hint": "How far the hook reaches into the wall"},
    {"name": "hf", "label": "Hook flat", "default": "0.8", "unit": "mm", "min": 0.2},
+   {"name": "hc", "label": "Catch ledge", "default": "0.6", "unit": "mm", "min": 0.2, "hint": "Flat part of the catch at the hook tip; the rest slopes at 45 degrees so the lid prints upside down without support"},
    {"name": "c", "label": "Clearance", "default": "0.2", "unit": "mm", "min": 0.05},
    {"name": "wall", "label": "Box wall", "default": "2", "unit": "mm", "min": 0.8, "hint": "Measured at the drop"}
   ],

@@ -1,5 +1,8 @@
 """Browser test for the PRINT tab (web/js/print.js): print view on the bed, auto orient, lay flat by clicking a face,
-rotate, printability check with markers, 3MF download, Send to slicer (dry run), undo, back to SOLID.
+rotate, printability check with markers, 3MF download, Send to slicer (dry run), undo, back to SOLID. Then print in place
+on a scratch copy of tests/regress/library_hinge_flat (box + lid on the print-in-place hinge): one group laid out open at
+the joint's print pose (lid at 180 degrees beside the box, both on the bed, rows tagged "in place"), the check reports
+only the in-place info, and the "Print hinged parts in place" checkbox switches it off and on again (undoable).
     FORGE_URL=http://127.0.0.1:9111/ FORGE_CDP=10111 .venv/Scripts/python tests/print_browser.py [out_dir]
 Needs a running CompuCAD server (FORGE_URL) and Edge. Opens a scratch project in a temp dir (the user's projects are
 not touched). Never opens a real slicer (the send check uses `dry`). Exit code 0 when every check passes.
@@ -137,6 +140,42 @@ async def run(b, out):
     check("no JS exceptions", errs == "[]", errs)
 
 
+async def run_inplace(b, out, proj):
+    await b.js(f"app.open({json.dumps(proj)})")
+    await asyncio.sleep(5)
+    await click_sel(b, '.tab[data-tab="print"]', 6)
+    st = await b.js(STATE)
+    lay = await b.js("(() => { const L = app.print.layout; return {g: (L.inPlace || []).map((g) => g.members), b: Object.fromEntries(Object.entries(L.bodies).map(([k, v]) => [k, v.inPlace || null]))}; })()")
+    check("in place: one group of the two hinged bodies", len(lay["g"]) == 1 and len(lay["g"][0]) == 2, lay)
+    check("in place: both bodies on the bed", st["mats"] == 2 and all(abs(z[0]) < 1e-3 for z in st["zs"].values()), st["zs"])
+    check("in place: checkbox shown and on, rows tagged", await b.js("(() => { const c = document.querySelector('#print-panel [data-g=inplace]'); return !!c && c.checked; })()")
+          and await b.js("document.querySelectorAll('#print-panel .pp-inplace').length") == 2)
+    # the drawn relative pose of the two parts = the joint solved at its print pose (180)
+    rel = await b.js("""(() => { const V = app.viewer, L = app.print.layout, g = L.inPlace[0], [a, c] = g.members;
+      const ca = app.bodyComp(a), cc = app.bodyComp(c), pl = app.jointSolveClient({[app.project.joints[0].id]: {rot: 180}}, {clamp: false});
+      const P = (cid) => pl[cid] || app.compMatrix(cid) || new (V.target.constructor === Object ? Object : V.bodies.get(a).mesh.matrix.constructor)();
+      const ma = V.bodies.get(a).mesh.matrix, mc = V.bodies.get(c).mesh.matrix;
+      const drawn = ma.clone().invert().multiply(mc), want = P(ca).clone().invert().multiply(P(cc));
+      return Math.max(...drawn.elements.map((x, i) => Math.abs(x - want.elements[i]))); })()""")
+    check("in place: parts drawn in the joint's print pose relative to each other", rel < 1e-6, rel)
+    await b.shot(os.path.join(out, "print_inplace.png"))
+    await click_sel(b, '#print-panel [data-g=check]', 10)
+    iss = await b.js("app.print.check.issues.map((i) => [i.kind, i.severity])")
+    check("in place check: the hinge reported as info only (no warning / error)", ["inplace", "info"] in iss
+          and not any(i[1] in ("warning", "error") for i in iss), iss)
+    u0 = await b.js("app.undoStack.length")
+    await click_sel(b, '#print-panel [data-g=inplace]', 5)
+    st = await b.js("({ip: (app.project.print || {}).inPlace, g: (app.print.layout.inPlace || []).length, tags: document.querySelectorAll('#print-panel .pp-inplace').length})")
+    check("checkbox off: print.inPlace false, parts laid out one by one", st["ip"] is False and st["g"] == 0 and st["tags"] == 0
+          and await b.js("app.undoStack.length") == u0 + 1, st)
+    await click_sel(b, '#print-panel [data-g=inplace]', 5)
+    st = await b.js("({ip: 'inPlace' in (app.project.print || {}), g: (app.print.layout.inPlace || []).length})")
+    check("checkbox on again: key removed, group back", st["ip"] is False and st["g"] == 1, st)
+    await click_sel(b, '.tab[data-tab="solid"]', 3)
+    errs = await b.js("JSON.stringify(window.__errs || [])")
+    check("in place: no JS exceptions", errs == "[]", errs)
+
+
 async def main(out):
     tmp = tempfile.mkdtemp()
     out = out or tmp
@@ -144,6 +183,12 @@ async def main(out):
     proj = os.path.join(tmp, "print_ui.cadproj.json")
     with open(proj, "w", encoding="utf-8") as fh:
         json.dump(PROJECT, fh)
+    hinge = os.path.join(tmp, "print_inplace.cadproj.json")
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "regress", "library_hinge_flat.cadproj.json"), encoding="utf-8") as fh:
+        hp = json.load(fh)
+    hp.pop("expect", None)
+    with open(hinge, "w", encoding="utf-8") as fh:
+        json.dump(hp, fh)
     prof = tempfile.mkdtemp()
     proc = subprocess.Popen([EDGE, "--headless=new", f"--remote-debugging-port={CDP}", f"--user-data-dir={prof}", "--window-size=1500,900",
                              "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--no-first-run", "about:blank"],
@@ -173,6 +218,7 @@ async def main(out):
             await b.js(f"app.open({json.dumps(proj)})")
             await asyncio.sleep(5)
             await run(b, out)
+            await run_inplace(b, out, hinge)
     finally:
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
     print("PASSED" if not FAILS else f"FAILED: {len(FAILS)} check(s)")

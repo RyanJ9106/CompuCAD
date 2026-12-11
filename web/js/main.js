@@ -1194,6 +1194,7 @@ class App {
       <div class="field" style="margin-top:8px"><label>Presets</label><select id="pf-preset"><option value="">—</option><option value="256,256">Bambu X1/P1 (256×256)</option><option value="180,180">Bambu A1 mini (180×180)</option><option value="250,210">Prusa MK4 (250×210)</option><option value="220,220">Ender 3 (220×220)</option><option value="350,350">Voron 350</option></select></div>
       <div class="field" style="margin-top:8px"><label>Show bed</label><input type="checkbox" id="pf-show" ${this.prefs.showBed ? 'checked' : ''}></div>
       <div class="field" style="margin-top:8px"><label>Sketch grid snap</label><div class="row"><input type="checkbox" id="pf-snap" ${this.prefs.gridSnap ? 'checked' : ''}><input type="text" id="pf-step" value="${this.prefs.gridStep}" style="width:60px"> mm</div></div>
+      <div class="field" style="margin-top:8px"><label>Stop component drags at contact</label><input type="checkbox" id="pf-dcol" ${this.prefs.dragCollide !== false ? 'checked' : ''}></div>
       <div class="field" style="margin-top:8px"><label>Navigation</label><select id="pf-nav">
         <option value="auto">Automatic (${IS_MAC ? 'trackpad on this Mac' : 'mouse on this PC'})</option>
         <option value="mouse">Mouse: wheel zooms, right-drag orbits, middle-drag pans</option>
@@ -1206,6 +1207,7 @@ class App {
       this.prefs.gridSnap = body.querySelector('#pf-snap').checked;
       this.prefs.gridStep = +body.querySelector('#pf-step').value || 1;
       this.prefs.nav = body.querySelector('#pf-nav').value;
+      this.prefs.dragCollide = body.querySelector('#pf-dcol').checked;
       this.viewer.setBed(...this.prefs.bed); this.viewer.bed.visible = this.prefs.showBed;
       this.savePrefs(); this.renderProps();
     }, 'primary']]);

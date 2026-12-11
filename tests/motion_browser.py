@@ -5,8 +5,12 @@
 Needs a running CompuCAD server (FORGE_URL) and Edge (helpers from tests/manip_browser.py / joints_browser.py). Scratch
 copies of tests/regress/motion_lid_stop_block (box, lid on a revolute hinge limited to 0..110, stop block in front) and
 motion_link_ratio (three arms, links ratio 2 and -0.5):
-  1. Real mouse drag of the lid body past its limit: it follows, stops at 110 ("Joint limit reached"), release writes
-     value 110 (one undo step, no timeline entry); drag p95 per move measured in the page, no network call during the drag.
+  1. Real mouse drag of the lid body past its limit (collision stop on drags switched off): it follows, stops at 110
+     ("Joint limit reached"), release writes value 110 (one undo step, no timeline entry); drag p95 per move measured in
+     the page, no network call during the drag.
+  1b. Same drag with the collision stop on (pref dragCollide, default): the lid stops at the stop block within 1 degree,
+     the touching bodies are tinted red, only /api/motion/collide requests (never two at once) go out while dragging,
+     the handler stays cheap; dragging back away from the block is free again.
   2. Drive Joints (ASSEMBLE button): slider / typed value moves the lid; Collision stop + Animate to values halts the
      lid at the stop block within 1 degree, the touching bodies are tinted red, Apply writes the stop value.
   3. Move triad on the jointed lid is projected onto the hinge (the lid rotates, never translates).
@@ -115,6 +119,7 @@ async def run(b, out, tmp):
     check("lid joint solved with limits 0..110", st["j"] == "ok" and abs(st["v"]["rot"] - 60) < 1e-9 and st["l"]["rot"]["max"] == 110, st)
     u0 = await b.js("app.undoStack.length")
     nf = await b.js("app.project.features.length")
+    await b.js("app.prefs.dragCollide = false; 1")
     await b.js("""(() => { window.__calls = 0; window.__t = []; const f = window.fetch; window.fetch = (...a) => { window.__calls++; return f(...a); };
       const orig = app.jointDragEvent.bind(app);
       app.jointDragEvent = function (type, e) { if (type === 'up') window.__callsUp = window.__calls; const t0 = performance.now(); const r = orig(type, e); if (type === 'drag') { const d = performance.now() - t0; requestAnimationFrame(() => window.__t.push([d, performance.now() - t0])); } return r; }; return 1; })()""")
@@ -145,6 +150,45 @@ async def run(b, out, tmp):
     await settle(b, 1.0)
     rot = float(await b.js("app.project.joints[0].value.rot"))
     check("drag back: follows the pointer (about 60)", abs(rot - 60) < 6, rot)
+
+    # ---------------------------------------------------------------- 1b. drag with the collision stop
+    await b.js("app.prefs.dragCollide = true; 1")
+    await b.js("""(() => { window.__other = 0; window.__col = 0; window.__inflight = 0; window.__maxin = 0; window.__dragging = false;
+      const f = window.__realFetch || (window.__realFetch = window.fetch);
+      window.fetch = (u, ...a) => { const col = String(u).includes('/api/motion/collide');
+        if (window.__dragging) { if (col) window.__col++; else window.__other++; }
+        if (!col) return f(u, ...a);
+        window.__inflight++; window.__maxin = Math.max(window.__maxin, window.__inflight);
+        return f(u, ...a).finally(() => { window.__inflight--; }); };
+      window.__t2 = []; const orig = app.jointDragEvent.__orig || app.jointDragEvent;
+      app.jointDragEvent = function (type, e) { if (type === 'down') window.__dragging = true; if (type === 'up') window.__dragging = false;
+        const t0 = performance.now(); const r = orig.call(app, type, e); if (type === 'drag') window.__t2.push(performance.now() - t0); return r; };
+      app.jointDragEvent.__orig = orig; return 1; })()""")
+    u0 = await b.js("app.undoStack.length")
+    await drag_lid(b, "c2", local, [60, 70, 80, 90, 95, 100, 105, 110, 120, 135, 150, 150, 150])
+    tint = 0
+    for _ in range(15):   # tinted once the release check answers, for 1.8 s
+        tint = await b.js("(app.viewer._mg ? app.viewer._mg.children.filter((o) => o.userData.motion === 'contact').length : 0)")
+        if tint:
+            break
+        await asyncio.sleep(0.1)
+    await asyncio.sleep(0.8)
+    await settle(b, 1.0)
+    rot = float(await b.js("app.project.joints[0].value.rot"))
+    st = await b.js("({other: window.__other, col: window.__col, maxin: window.__maxin, t: window.__t2, last: app._jdragLastCol})")
+    print(f"      drag with collision stop: stopped at {rot:.2f} (analytic {expected_stop:.2f}); collide requests during the drag {st['col']},"
+          f" handler p95 {pct(st['t'], .95):.2f} ms")
+    check("drag into the stop block: lid stops within 1 degree of the contact", 0 <= expected_stop - rot < 1.0, [rot, expected_stop])
+    check("contact tinted red on release", tint == 2, tint)
+    check("one undo step for the stopped drag", await b.js("app.undoStack.length") == u0 + 1)
+    check("collision stop drag: only collide requests, never two at once, handler p95 < 30 ms",
+          st["other"] == 0 and st["col"] >= 1 and st["maxin"] <= 2 and len(st["t"]) >= 5 and pct(st["t"], .95) < 30, st)
+    await b.shot(os.path.join(out, "1b_drag_contact.png"))
+    await drag_lid(b, "c2", local, [rot, 90, 80, 70, 60, 60])
+    await settle(b, 1.0)
+    rot = float(await b.js("app.project.joints[0].value.rot"))
+    check("drag back from the contact: free again (about 60)", abs(rot - 60) < 6, rot)
+    await b.js("app.jointDragEvent = app.jointDragEvent.__orig; window.fetch = window.__realFetch; 1")
     # a click without moving still selects
     xy = await el_xy(b, "null") if False else None
 

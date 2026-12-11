@@ -1,0 +1,108 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "Hinge leaf",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "L": {
+   "expr": "40",
+   "comment": "hinge length (along the axis)"
+  },
+  "n": {
+   "expr": "5",
+   "comment": "knuckles of the whole hinge (odd)"
+  },
+  "side": {
+   "expr": "0",
+   "comment": "0 = knuckles 1, 3, 5... (the leaf the pin is held by), 1 = knuckles 2, 4..."
+  },
+  "od": {
+   "expr": "6",
+   "comment": "knuckle diameter"
+  },
+  "pin": {
+   "expr": "3",
+   "comment": "pin diameter"
+  },
+  "clear": {
+   "expr": "0.2",
+   "comment": "radial clearance of the pin in its hole"
+  },
+  "gap": {
+   "expr": "0.4",
+   "comment": "gap between knuckles (along the axis and round them)"
+  },
+  "standoff": {
+   "expr": "0.3",
+   "comment": "knuckle distance from the mounting face (the other part's edge swings past)"
+  },
+  "t": {
+   "expr": "2",
+   "comment": "leaf thickness"
+  },
+  "wl": {
+   "expr": "14",
+   "comment": "leaf width from the axis"
+  },
+  "screw": {
+   "expr": "3.4",
+   "comment": "screw hole diameter (0 = none)"
+  },
+  "cs": {
+   "expr": "6.5",
+   "comment": "countersink diameter (90 deg)"
+  }
+ },
+ "features": [
+  {
+   "id": "s1",
+   "type": "script",
+   "name": "Hinge leaf",
+   "code": "# hinge leaf: plate on the mounting face (z = 0, plate along +y from the axis), knuckles round the axis (x)\nL = P['L']; n = max(1, int(round(P['n']))); side = int(round(P['side'])) % 2\nR = P['od'] / 2; a = R + P['standoff']; t = P['t']; wl = P['wl']; g = P['gap']; c = P['clear']\nkl = (L - (n - 1) * g) / n\nrc = R + g   # the plate keeps this far from the axis where the other leaf's knuckles turn\nleaf = cq.Workplane('XY').box(L, wl - rc, t, centered=(True, False, False)).translate((0, rc, 0))\nfor k in range(side, n, 2):\n    x0 = -L / 2 + k * (kl + g)\n    knuckle = cq.Workplane('YZ', origin=(x0, 0, a)).circle(R).extrude(kl)\n    web = cq.Workplane('XY').box(kl, rc, a, centered=False).translate((x0, 0, 0))\n    leaf = leaf.union(knuckle).union(web)\n# pin hole: a teardrop (45 deg roof, cut flat 0.8 mm under the knuckle's top) so it prints without support with the\n# leaf lying flat\nr = P['pin'] / 2 + c\ns2 = math.sqrt(2)\nh = min(r * s2, max(R - 0.8, r + 0.05))\nw = r * s2 - h\nhole = cq.Workplane('YZ', origin=(-L / 2 - 1, 0, a)).circle(r).extrude(L + 2)\npts = [(-r / s2, r / s2), (-w, h), (w, h), (r / s2, r / s2), (0, 0)] if w > 1e-3 else [(-r / s2, r / s2), (0, r * s2), (r / s2, r / s2), (0, 0)]\nroof = cq.Workplane('YZ', origin=(-L / 2 - 1, 0, a)).polyline(pts).close().extrude(L + 2)\nleaf = leaf.cut(hole.union(roof))\nif P['screw'] > 0 and wl - rc >= P['cs'] + 1:\n    ys = (rc + wl) / 2\n    xs = [-L / 4, L / 4] if L >= 30 else [0]\n    leaf = leaf.copyWorkplane(cq.Workplane('XY', origin=(0, 0, t))).pushPoints([(x, ys) for x in xs]).cskHole(P['screw'], P['cs'], 90)\nresult = leaf\n",
+   "operation": "new"
+  }
+ ],
+ "bodies": {
+  "s1": {
+   "name": "Hinge leaf"
+  }
+ },
+ "rollback": null,
+ "preset": {
+  "id": "pin_hinge_leaf",
+  "name": "Hinge leaf",
+  "category": "Hinges",
+  "kind": "part",
+  "anchor": "face",
+  "hidden": true,
+  "description": "One leaf of the pin hinge (inserted by the Pin hinge preset, two per hinge). Prints flat on its mounting face.",
+  "joint": "rigid",
+  "origin": {
+   "kind": "point",
+   "p": [
+    0,
+    0,
+    0
+   ],
+   "z": [
+    0,
+    0,
+    -1
+   ]
+  },
+  "params": [
+   {
+    "name": "L",
+    "label": "Length",
+    "default": "40",
+    "unit": "mm"
+   },
+   {
+    "name": "side",
+    "label": "Side",
+    "default": "0"
+   }
+  ]
+ }
+}

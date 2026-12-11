@@ -9,7 +9,7 @@
   "macro": "hinge_pip",
   "anchor": "edge",
   "icon": "hinge",
-  "description": "Knuckle hinge printed already assembled: drop it on the box edge under a closed lid. The box gets knuckles with a 45 degree underside and cone pins, the lid gets knuckles with cone sockets, and a revolute joint (0 to 180 degrees) is added.",
+  "description": "Knuckle hinge printed already assembled: drop it on the box edge under a closed lid. The box gets knuckles with a 45 degree underside and cone pins, the lid gets knuckles with cone sockets, and a revolute joint (0 to 180 degrees) is added. The hinge axis sits at half the closed height, so the PRINT tab lays the lid open and flat beside the box and both print in one job.",
   "knuckles": 5,
   "params": [
    {"name": "L", "label": "Length", "default": "40", "unit": "mm", "min": 5, "hint": "Hinge length along the edge (default: the edge length)"},
@@ -20,6 +20,7 @@
   ],
   "options": [
    {"name": "knuckles", "label": "Knuckles", "default": 5, "choices": [3, 5, 7, 9]},
+   {"name": "flat", "label": "Print open and flat (lid beside the box)", "default": true, "type": "bool"},
    {"name": "swap", "label": "Swap base and lid", "default": false, "type": "bool"}
   ]
  }

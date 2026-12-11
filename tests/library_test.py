@@ -11,9 +11,10 @@ import os
 import sys
 
 import cadquery as cq
+import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from cad import service  # noqa: E402
+from cad import printing, service  # noqa: E402
 from cad.assembly import presets  # noqa: E402
 from cad.core import naming  # noqa: E402
 from cad.model import rebuild  # noqa: E402
@@ -142,6 +143,43 @@ def main():
     ex7 = presets.expand(box, "hinge_pip", drop, None, {"knuckles": 7})
     check("hinge 7 knuckles: features ok", statuses_ok(ex7["project"]) == [], statuses_ok(ex7["project"]))
 
+    # print open and flat (default): axis at half the closed height, joint print pose 180, lid flat at 180
+    check("hinge flat: axis 8.35 below the rim (half of 20 + 0.3 + 3), print pose rot 180",
+          proj["parameters"].get("H1_drop", {}).get("expr") == "8.35" and j.get("printPose") == {"rot": "180"}
+          and abs(rep["axis"]["o"][2] - 11.65) < 1e-6, (proj["parameters"].get("H1_drop"), j.get("printPose"), rep["axis"]))
+    from cad.core import assembly as _asm
+    from cad.assembly import joints as _joints
+
+    def placed_at(q, angle):
+        s_, _st, vals, _e = rebuild(q)
+        mats = _joints.solve(q, vals, s_, {q["joints"][0]["id"]: {"rot": angle}})[0]
+        bm = _asm.body_components(q, s_)
+        return {b["id"]: _asm.placed_shape(b["shape"], mats.get(bm.get(b["id"]), np.eye(4))).BoundingBox() for b in s_.bodies}
+    bb180 = placed_at(proj, 180)
+    check("hinge flat: at 180 deg the lid's outer face is level with the box bottom", abs(bb180["b2"].zmin) < 1e-6 and abs(bb180["b1"].zmin) < 1e-6,
+          (bb180["b1"].zmin, bb180["b2"].zmin))
+    exn = presets.expand(box, "hinge_pip", drop, None, {"flat": False})
+    jn = exn["project"]["joints"][0]
+    repn = presets.hinge_report(exn["project"], exn["group"], angles=(0, 90, 180))
+    check("hinge flat off: axis on the rim, no print pose, clearance 0.3, no overlap", "printPose" not in jn and "H1_drop" not in exn["project"]["parameters"]
+          and abs(repn["axis"]["o"][2] - 20) < 1e-6 and abs(repn["clearance"]["lid"] - 0.3) < 0.02 and all(v < 1e-3 for v in repn["overlap"].values()),
+          repn)
+    shallow = box_project()
+    shallow["parameters"]["H"] = {"expr": "10"}
+    sdrop = None
+    sb1 = body(rebuild(shallow)[0], "b1")
+    for e in presets._edges_of(sb1["shape"]):
+        it = presets.edge_item(sb1, e)
+        if it["t"] == "line" and abs(it["m"][1] - 30) < 1e-6 and abs(it["m"][2] - 10) < 1e-6:
+            sdrop = {"kind": "edge", "body": "b1", "item": it}
+    exs = presets.expand(shallow, "hinge_pip", sdrop)
+    reps = presets.hinge_report(exs["project"], exs["group"], angles=tuple(range(0, 181, 30)))
+    bbs = placed_at(exs["project"], 180)
+    check("hinge flat on a 10 mm box: teardrop cut at the box bottom, lid flat at 180, clearance kept",
+          statuses_ok(exs["project"]) == [] and abs(bbs["b1"].zmin) < 1e-6 and abs(bbs["b2"].zmin) < 1e-6
+          and abs(reps["clearance"]["base"] - 0.3) < 0.02 and all(v < 1e-3 for v in reps["overlap"].values()) and min(reps["gap"].values()) > 0.25,
+          (bbs["b1"].zmin, bbs["b2"].zmin, reps))
+
     # bad values / wrong drop
     try:
         presets.expand(box, "hinge_pip", drop, {"gap": "0"})
@@ -175,6 +213,68 @@ def main():
         check("remove unknown group refused", False)
     except presets.PresetError:
         check("remove unknown group refused", True)
+
+    # ---- pin hinge: two leaves + a pin as linked parts on the back top edge, the lid hangs on leaf B
+    from cad.core import analysis as _an
+    lst = {p["id"] for p in presets.list_presets()}
+    check("pin hinge listed, its leaf / pin part files hidden", "pin_hinge" in lst and not ({"pin_hinge_leaf", "pin_hinge_pin"} & lst))
+    pdef = presets.defaults(box, "pin_hinge", drop)
+    check("pin hinge defaults: L = edge - 4, lid found", pdef["params"]["L"] == "36" and pdef["info"].get("lid") == "b2", pdef)
+    px = presets.expand(box, "pin_hinge", drop)
+    pp, padd = px["project"], px["added"]
+    comps = pp["components"]
+    check("pin hinge: leaves A / B and the pin are linked parts", len(padd["components"]) == 3
+          and [comps[c]["source"]["file"].split("/")[-1] for c in padd["components"]] == ["pin_hinge_leaf.preset.json"] * 2 + ["pin_hinge_pin.preset.json"]
+          and [comps[c]["source"]["parameters"].get("side") for c in padd["leaves"]] == ["0", "1"], padd)
+    js = {j["id"]: j for j in pp["joints"]}
+    jtypes = sorted(js[j]["type"] for j in padd["joints"])
+    hj = next(js[j] for j in padd["joints"] if js[j]["type"] == "revolute")
+    check("pin hinge: revolute 0..180 between the leaves, rigid leaf A / pin / lid", jtypes == ["revolute", "rigid", "rigid", "rigid"]
+          and hj["limits"]["rot"] == {"min": "0", "max": "180", "rest": "0"}, jtypes)
+    check("pin hinge: every joint ok", set(joint_status(pp).values()) == {"ok"}, joint_status(pp))
+    ps, _st, pvals, _e = rebuild(pp)
+    pbm = _asm.body_components(pp, ps)
+
+    def pose(angle):
+        mats = _joints.solve(pp, pvals, ps, {hj["id"]: {"rot": angle}})[0]
+        return mats, {b["id"]: _asm.placed_shape(b["shape"], mats.get(pbm.get(b["id"]), np.eye(4))) for b in ps.bodies}
+    m0, sh0 = pose(0)
+    check("pin hinge: the lid stays closed where it was at 0 deg", np.allclose(m0.get("c2", np.eye(4)), np.eye(4), atol=1e-6),
+          np.round(m0.get("c2", np.eye(4)), 4).tolist())
+    over, ups = {}, {}
+    for ang in (0, 45, 90, 135, 180):
+        mats, sh = pose(ang)
+        over[ang] = [(r["a"], r["b"], round(r["volume"], 4)) for r in _an.component_pairs(pp, ps, mats)]
+        ups[ang] = round(sh["b2"].BoundingBox().zmax, 2)
+    check("pin hinge: no part overlaps another from 0 to 180 deg", all(not v for v in over.values()), over)
+    check("pin hinge: + opens the lid (up at 90, folded behind the box at 180)", ups[90] > 50 and ups[180] < 21, ups)
+    pin_id = next(b for b in sh0 if b.startswith(padd["pin"] + ":"))
+    la, lb_ = (next(b for b in sh0 if b.startswith(c + ":")) for c in padd["leaves"])
+    ia = sh0[pin_id].intersect(sh0[la])
+    check("pin hinge: the pin turns in leaf B's holes with 0.2 mm clearance, its head against leaf A", abs(presets.min_distance(sh0[pin_id], sh0[lb_]) - 0.2) < 0.02
+          and (ia.Volume() if ia.Solids() else 0) < 1e-3, (presets.min_distance(sh0[pin_id], sh0[lb_]), presets.min_distance(sh0[pin_id], sh0[la])))
+    play = service.print_layout(pp)
+    pck = service.print_check(pp)
+    leaf_probs = [i for i in pck["issues"] if i["severity"] != "info" and i["body"] in (la, lb_)]
+    check("pin hinge: leaves print flat (6.3 mm high) with no printability problem", abs(play["bodies"][la]["size"][2] - 6.3) < 0.05
+          and not leaf_probs, ([play["bodies"][k]["size"] for k in (la, lb_)], [i["message"] for i in leaf_probs]))
+    rmh = presets.remove_group(pp, px["group"])["project"]
+    check("pin hinge: remove group takes out its parts and joints", not rmh.get("joints") and rmh.get("components") == box.get("components"),
+          sorted(rmh.get("components") or {}))
+    for bad, why in (({"t": "4"}, "leaf thicker than the knuckle radius"), ({"pin": "4.5"}, "pin too big for the knuckle")):
+        try:
+            presets.expand(box, "pin_hinge", drop, bad)
+            check(f"pin hinge: {why} refused", False)
+        except presets.PresetError as e:
+            check(f"pin hinge: {why} refused", True, str(e))
+    # on a part with no lid (the box's bottom back edge): leaf A on the back face, leaf B free on the hinge
+    for e in presets._edges_of(b1["shape"]):
+        it = presets.edge_item(b1, e)
+        if it["t"] == "line" and abs(it["m"][1] - 30) < 1e-6 and abs(it["m"][2]) < 1e-6:
+            nolid = {"kind": "edge", "body": "b1", "item": it}
+    nx = presets.expand(box, "pin_hinge", nolid)
+    check("pin hinge without a lid: two leaves + pin, three joints ok", len(nx["added"]["joints"]) == 3
+          and set(joint_status(nx["project"]).values()) == {"ok"}, joint_status(nx["project"]))
 
     # ---- heat-set insert boss on the inside floor
     def floor(it):
@@ -231,6 +331,19 @@ def main():
         check(f"clip {name}: lid closed has no overlap, 0.2 mm clearance", ov < 1e-3 and abs(presets.min_distance(base, lid) - 0.2) < 1e-3, ov)
         check(f"clip {name}: arm reaches 8 mm below the rim, centred on the edge", abs(bb.zmin - 12) < 1e-3
               and abs((arm.xmin + arm.xmax) / 2 - float(rebuild(q)[2]["W"]) / 2) < 1e-3, (bb.zmin, arm.xmin, arm.xmax))
+        if name == "as inserted":
+            # lid printed upside down: the only upward model face below the rim on the lid (= a ceiling in print) is the
+            # catch ledge, hc = 0.6 mm wide; the rest of the hook's underside slopes at 45 deg. The latch still holds:
+            # the lid lifted 0.5 mm runs into the box wall
+            ups = [f for f in lid.Faces() if f.geomType() == "PLANE" and f.normalAt().z > 0.99 and f.Center().z < 19.9]
+            widths = [round(f.Area() / 8, 3) for f in ups]
+            lifted = base.intersect(lid.moved(cq.Location(cq.Vector(0, 0, 0.5))))
+            check("clip: catch ledge only 0.6 mm wide (prints upside down without support), latch holds",
+                  widths == [0.6] and lifted.Solids() and lifted.Volume() > 1, (widths, lifted.Volume() if lifted.Solids() else 0))
+            q2 = dict(copy.deepcopy(q), print={"bodies": {"b2": {"rot": [1, 0, 0, 0, -1, 0, 0, 0, -1]}}})
+            s2 = rebuild(q2)[0]
+            iss = [i for i in printing.check(q2, s2, ["b2"])["issues"] if i["kind"] in ("overhang", "bridge")]
+            check("clip: lid upside down has no overhang / bridge issue", iss == [], iss)
     try:
         presets.expand(box, "snap_clip", cdrop, {"hd": "1.8"})
         check("clip: hook deeper than the wall allows refused", False)

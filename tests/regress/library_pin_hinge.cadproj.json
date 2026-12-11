@@ -1,0 +1,936 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "library_pin_hinge",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "W": {
+   "expr": "40"
+  },
+  "D": {
+   "expr": "30"
+  },
+  "H": {
+   "expr": "20"
+  },
+  "A": {
+   "expr": "0",
+   "comment": "hinge angle (regress)"
+  }
+ },
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    "W",
+    "D",
+    "H"
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": false,
+   "operation": "new",
+   "component": "c1"
+  },
+  {
+   "id": "sh1",
+   "type": "shell",
+   "faces": {
+    "items": [
+     {
+      "tag": "b1/top",
+      "p": [
+       20,
+       15,
+       20
+      ],
+      "n": [
+       0,
+       0,
+       1
+      ]
+     }
+    ]
+   },
+   "thickness": 2,
+   "component": "c1"
+  },
+  {
+   "id": "b2",
+   "type": "box",
+   "size": [
+    "W",
+    "D",
+    3
+   ],
+   "position": [
+    0,
+    0,
+    "H + 0.3"
+   ],
+   "centered": false,
+   "operation": "new",
+   "component": "c2"
+  }
+ ],
+ "components": {
+  "c1": {
+   "name": "Box",
+   "bodies": [
+    "b1"
+   ],
+   "grounded": true
+  },
+  "c2": {
+   "name": "Lid",
+   "bodies": [
+    "b2"
+   ],
+   "grounded": false
+  },
+  "c3": {
+   "name": "Hinge PH1 leaf A",
+   "source": {
+    "file": "library/hinges/pin_hinge_leaf.preset.json",
+    "parameters": {
+     "L": "36",
+     "n": "5",
+     "od": "6",
+     "pin": "3",
+     "clear": "0.2",
+     "gap": "0.4",
+     "standoff": "0.3",
+     "t": "2",
+     "wl": "14",
+     "screw": "3.4",
+     "side": "0"
+    }
+   },
+   "grounded": false,
+   "position": {
+    "t": [
+     20,
+     30,
+     20.15
+    ],
+    "r": [
+     -90,
+     0,
+     0
+    ]
+   },
+   "preset": "PH1"
+  },
+  "c4": {
+   "name": "Hinge PH1 leaf B",
+   "source": {
+    "file": "library/hinges/pin_hinge_leaf.preset.json",
+    "parameters": {
+     "L": "36",
+     "n": "5",
+     "od": "6",
+     "pin": "3",
+     "clear": "0.2",
+     "gap": "0.4",
+     "standoff": "0.3",
+     "t": "2",
+     "wl": "14",
+     "screw": "3.4",
+     "side": "1"
+    }
+   },
+   "grounded": false,
+   "position": {
+    "t": [
+     20,
+     30,
+     20.15
+    ],
+    "r": [
+     90,
+     0,
+     180
+    ]
+   },
+   "preset": "PH1"
+  },
+  "c5": {
+   "name": "Hinge PH1 pin",
+   "source": {
+    "file": "library/hinges/pin_hinge_pin.preset.json",
+    "parameters": {
+     "d": "3",
+     "L": "36",
+     "head": "6"
+    }
+   },
+   "grounded": false,
+   "position": {
+    "t": [
+     2,
+     33.3,
+     20.15
+    ],
+    "r": [
+     -180,
+     -90,
+     0
+    ]
+   },
+   "preset": "PH1"
+  }
+ },
+ "bodies": {},
+ "rollback": null,
+ "comment": "Pin hinge preset (presets.py macro pin_hinge) on the back top edge of the shelled box under the closed lid: leaf A (linked library/hinges/pin_hinge_leaf.preset.json, side 0) rigid on the box's back face, leaf B (side 1) on the revolute joint (0..180, value = A) and the lid rigid on leaf B, the pin (pin_hinge_pin.preset.json) held by leaf A. A = 0 keeps the lid where it was, 90 stands it up, 180 folds it behind the box, 200 is clamped (warning).",
+ "source": "stage5/5F",
+ "joints": [
+  {
+   "name": "Hinge PH1 leaf A",
+   "type": "rigid",
+   "a": {
+    "component": "c3",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      0,
+      0
+     ],
+     "z": [
+      0,
+      0,
+      -1
+     ],
+     "x": [
+      -1,
+      0,
+      0
+     ]
+    }
+   },
+   "b": {
+    "component": "c1",
+    "origin": {
+     "kind": "edge_mid",
+     "edge": {
+      "m": [
+       20,
+       30,
+       20
+      ],
+      "t": "line",
+      "len": 40,
+      "body": "b1",
+      "dir": [
+       1,
+       0,
+       0
+      ],
+      "f1": [
+       0,
+       1,
+       0
+      ],
+      "f2": [
+       0,
+       0,
+       1
+      ],
+      "convex": true,
+      "ft": [
+       "b1/back",
+       "b1/top"
+      ]
+     },
+     "face": {
+      "p": [
+       20,
+       30,
+       10
+      ],
+      "n": [
+       0,
+       1,
+       0
+      ],
+      "t": "plane",
+      "a": 800,
+      "body": "b1",
+      "tag": "b1/back"
+     },
+     "xRef": [
+      -1,
+      0,
+      0
+     ]
+    }
+   },
+   "flip": false,
+   "angle": "0",
+   "offset": [
+    0,
+    0.15,
+    0
+   ],
+   "id": "j1",
+   "preset": "PH1"
+  },
+  {
+   "name": "Hinge PH1",
+   "type": "revolute",
+   "axis": "x",
+   "a": {
+    "component": "c4",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      0,
+      3.3
+     ],
+     "z": [
+      0,
+      0,
+      1
+     ],
+     "x": [
+      1,
+      0,
+      0
+     ]
+    }
+   },
+   "b": {
+    "component": "c3",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      0,
+      3.3
+     ],
+     "z": [
+      0,
+      0,
+      1
+     ],
+     "x": [
+      -1,
+      0,
+      0
+     ]
+    }
+   },
+   "flip": true,
+   "angle": "0",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "value": {
+    "rot": "A"
+   },
+   "limits": {
+    "rot": {
+     "min": "0",
+     "max": "180",
+     "rest": "0"
+    }
+   },
+   "id": "j2",
+   "preset": "PH1"
+  },
+  {
+   "name": "Hinge PH1 pin",
+   "type": "rigid",
+   "a": {
+    "component": "c5",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      0,
+      0
+     ],
+     "z": [
+      0,
+      0,
+      -1
+     ],
+     "x": [
+      -1,
+      0,
+      0
+     ]
+    }
+   },
+   "b": {
+    "component": "c3",
+    "origin": {
+     "kind": "point",
+     "p": [
+      -18,
+      0,
+      3.3
+     ],
+     "z": [
+      1,
+      0,
+      0
+     ],
+     "x": [
+      0,
+      1,
+      0
+     ]
+    }
+   },
+   "flip": false,
+   "angle": "0",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "id": "j3",
+   "preset": "PH1"
+  },
+  {
+   "name": "Hinge PH1 lid",
+   "type": "rigid",
+   "a": {
+    "component": "c2",
+    "origin": {
+     "kind": "edge_mid",
+     "edge": {
+      "m": [
+       20,
+       30,
+       20.3
+      ],
+      "t": "line",
+      "len": 40,
+      "body": "b2",
+      "dir": [
+       1,
+       0,
+       0
+      ],
+      "f1": [
+       0,
+       1,
+       0
+      ],
+      "f2": [
+       0,
+       0,
+       -1
+      ],
+      "convex": true,
+      "ft": [
+       "b2/back",
+       "b2/bottom"
+      ]
+     },
+     "face": {
+      "p": [
+       20,
+       30,
+       21.8
+      ],
+      "n": [
+       0,
+       1,
+       0
+      ],
+      "t": "plane",
+      "a": 120,
+      "body": "b2",
+      "tag": "b2/back"
+     },
+     "xRef": [
+      1,
+      0,
+      0
+     ]
+    }
+   },
+   "b": {
+    "component": "c4",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      0,
+      0
+     ],
+     "z": [
+      0,
+      0,
+      -1
+     ],
+     "x": [
+      -1,
+      0,
+      0
+     ]
+    }
+   },
+   "flip": false,
+   "angle": "0",
+   "offset": [
+    0,
+    0.15,
+    0
+   ],
+   "id": "j4",
+   "preset": "PH1"
+  }
+ ],
+ "presets": {
+  "PH1": {
+   "preset": "pin_hinge",
+   "name": "Pin hinge",
+   "params": {
+    "L": "36",
+    "od": "6",
+    "pin": "3",
+    "clear": "0.2",
+    "gap": "0.4",
+    "t": "2",
+    "wl": "14",
+    "screw": "3.4"
+   },
+   "added": {
+    "features": [],
+    "joints": [
+     "j1",
+     "j2",
+     "j3",
+     "j4"
+    ],
+    "components": [
+     "c3",
+     "c4",
+     "c5"
+    ],
+    "bodies": [
+     "b1",
+     "b2"
+    ],
+    "knuckles": 5,
+    "leaves": [
+     "c3",
+     "c4"
+    ],
+    "pin": "c5"
+   }
+  }
+ },
+ "expect": [
+  {
+   "name": "closed",
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 7152.0,
+     "placedMin": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "placedMax": [
+      40.0,
+      30.0,
+      20.0
+     ],
+     "valid": true,
+     "solids": 1
+    },
+    "b2": {
+     "volume": 3600.0,
+     "placedMin": [
+      0.0,
+      0.0,
+      20.3
+     ],
+     "placedMax": [
+      40.0,
+      30.0,
+      23.3
+     ],
+     "valid": true,
+     "solids": 1
+    },
+    "c3:s1": {
+     "volume": 1163.354,
+     "placedMin": [
+      2.0,
+      30.0,
+      6.15
+     ],
+     "placedMax": [
+      38.0,
+      36.3,
+      23.15
+     ],
+     "valid": true,
+     "solids": 1
+    },
+    "c4:s1": {
+     "volume": 1006.71,
+     "placedMin": [
+      2.0,
+      30.0,
+      17.15
+     ],
+     "placedMax": [
+      38.0,
+      36.3,
+      34.15
+     ],
+     "valid": true,
+     "solids": 1
+    },
+    "c5:s1": {
+     "volume": 288.002,
+     "placedMin": [
+      0.8,
+      30.3,
+      17.15
+     ],
+     "placedMax": [
+      38.0,
+      36.3,
+      23.15
+     ],
+     "valid": true,
+     "solids": 1
+    }
+   },
+   "joints": {
+    "j1": {
+     "status": "ok"
+    },
+    "j2": {
+     "status": "ok"
+    },
+    "j3": {
+     "status": "ok"
+    },
+    "j4": {
+     "status": "ok"
+    }
+   }
+  },
+  {
+   "name": "open_90",
+   "params": {
+    "A": "90"
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 7152.0,
+     "placedMin": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "placedMax": [
+      40.0,
+      30.0,
+      20.0
+     ],
+     "valid": true,
+     "solids": 1
+    },
+    "b2": {
+     "volume": 3600.0,
+     "placedMin": [
+      0.0,
+      33.45,
+      23.45
+     ],
+     "placedMax": [
+      40.0,
+      36.45,
+      53.45
+     ],
+     "valid": true,
+     "solids": 1
+    },
+    "c3:s1": {
+     "volume": 1163.354,
+     "placedMin": [
+      2.0,
+      30.0,
+      6.15
+     ],
+     "placedMax": [
+      38.0,
+      36.3,
+      23.15
+     ],
+     "valid": true,
+     "solids": 1
+    },
+    "c4:s1": {
+     "volume": 1006.71,
+     "placedMin": [
+      2.0,
+      30.3,
+      17.15
+     ],
+     "placedMax": [
+      38.0,
+      47.3,
+      23.45
+     ],
+     "valid": true,
+     "solids": 1
+    },
+    "c5:s1": {
+     "volume": 288.002,
+     "placedMin": [
+      0.8,
+      30.3,
+      17.15
+     ],
+     "placedMax": [
+      38.0,
+      36.3,
+      23.15
+     ],
+     "valid": true,
+     "solids": 1
+    }
+   },
+   "joints": {
+    "j1": {
+     "status": "ok"
+    },
+    "j2": {
+     "status": "ok"
+    },
+    "j3": {
+     "status": "ok"
+    },
+    "j4": {
+     "status": "ok"
+    }
+   }
+  },
+  {
+   "name": "open_180",
+   "params": {
+    "A": "180"
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 7152.0,
+     "placedMin": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "placedMax": [
+      40.0,
+      30.0,
+      20.0
+     ],
+     "valid": true,
+     "solids": 1
+    },
+    "b2": {
+     "volume": 3600.0,
+     "placedMin": [
+      0.0,
+      36.6,
+      17.0
+     ],
+     "placedMax": [
+      40.0,
+      66.6,
+      20.0
+     ],
+     "valid": true,
+     "solids": 1
+    },
+    "c3:s1": {
+     "volume": 1163.354,
+     "placedMin": [
+      2.0,
+      30.0,
+      6.15
+     ],
+     "placedMax": [
+      38.0,
+      36.3,
+      23.15
+     ],
+     "valid": true,
+     "solids": 1
+    },
+    "c4:s1": {
+     "volume": 1006.71,
+     "placedMin": [
+      2.0,
+      30.3,
+      6.15
+     ],
+     "placedMax": [
+      38.0,
+      36.6,
+      23.15
+     ],
+     "valid": true,
+     "solids": 1
+    },
+    "c5:s1": {
+     "volume": 288.002,
+     "placedMin": [
+      0.8,
+      30.3,
+      17.15
+     ],
+     "placedMax": [
+      38.0,
+      36.3,
+      23.15
+     ],
+     "valid": true,
+     "solids": 1
+    }
+   },
+   "joints": {
+    "j1": {
+     "status": "ok"
+    },
+    "j2": {
+     "status": "ok"
+    },
+    "j3": {
+     "status": "ok"
+    },
+    "j4": {
+     "status": "ok"
+    }
+   }
+  },
+  {
+   "name": "clamped_200",
+   "params": {
+    "A": "200"
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 7152.0,
+     "placedMin": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "placedMax": [
+      40.0,
+      30.0,
+      20.0
+     ],
+     "valid": true,
+     "solids": 1
+    },
+    "b2": {
+     "volume": 3600.0,
+     "placedMin": [
+      0.0,
+      36.6,
+      17.0
+     ],
+     "placedMax": [
+      40.0,
+      66.6,
+      20.0
+     ],
+     "valid": true,
+     "solids": 1
+    },
+    "c3:s1": {
+     "volume": 1163.354,
+     "placedMin": [
+      2.0,
+      30.0,
+      6.15
+     ],
+     "placedMax": [
+      38.0,
+      36.3,
+      23.15
+     ],
+     "valid": true,
+     "solids": 1
+    },
+    "c4:s1": {
+     "volume": 1006.71,
+     "placedMin": [
+      2.0,
+      30.3,
+      6.15
+     ],
+     "placedMax": [
+      38.0,
+      36.6,
+      23.15
+     ],
+     "valid": true,
+     "solids": 1
+    },
+    "c5:s1": {
+     "volume": 288.002,
+     "placedMin": [
+      0.8,
+      30.3,
+      17.15
+     ],
+     "placedMax": [
+      38.0,
+      36.3,
+      23.15
+     ],
+     "valid": true,
+     "solids": 1
+    }
+   },
+   "joints": {
+    "j1": {
+     "status": "ok"
+    },
+    "j2": {
+     "status": "warning"
+    },
+    "j3": {
+     "status": "ok"
+    },
+    "j4": {
+     "status": "ok"
+    }
+   }
+  }
+ ]
+}

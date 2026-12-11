@@ -681,7 +681,33 @@ def print_orient(project: dict, mode: str, bodies=None, normal=None, axis=None, 
     if not sel:
         raise ValueError("No visible bodies")
     out, info = {}, {}
+    # print in place: a part of a group turns the whole group (its rotation is stored on the group's key body)
+    groups = {m: g for g in printing.inplace_groups(project, state) for m in g["members"]} if printing.inplace_joints(project) else {}
+    done = set()
     for b in sel:
+        g = groups.get(b["id"])
+        if g is not None:
+            if g["id"] in done:
+                continue
+            done.add(g["id"])
+            rk = g["key"]
+            R = printing.rot_of(project, rk)
+            if mode == "auto":
+                R, m = printing.orient_group(project, state, g, pr)
+                info[b["id"]] = m
+            elif mode == "flat":
+                if normal is None:
+                    raise ValueError("Pick a face to lay flat")
+                n = g["rel"][b["id"]][:3, :3] @ np.asarray(normal, float)
+                R = printing.lay_flat_mesh(printing.group_points(project, state, g), n)
+            elif mode == "rotate":
+                R = printing.rot_axis(str(axis or "Z").upper(), float(angle)) @ R
+            elif mode == "reset":
+                R = np.eye(3)
+            else:
+                raise ValueError(f"Unknown orient mode {mode}")
+            out[rk] = printing.clean_rot(R)
+            continue
         rk = b.get("origId") or b["id"]   # 5C: an instance is oriented through its original
         R = printing.rot_of(project, rk)
         if mode == "auto":
