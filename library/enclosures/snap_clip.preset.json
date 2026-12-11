@@ -1,0 +1,26 @@
+{
+ "format": "cadpreset",
+ "version": 1,
+ "preset": {
+  "id": "snap_clip",
+  "name": "Snap-fit clip",
+  "category": "Enclosures",
+  "kind": "macro",
+  "macro": "snap_clip",
+  "anchor": "edge",
+  "icon": "clip",
+  "description": "Cantilever clip on the lid that snaps into a window in the box wall: drop it on the top outside edge of the box with the lid closed on it. The hook has a 45 degree lead-in, so the lid pushes shut; press the arm in to open.",
+  "params": [
+   {"name": "b", "label": "Width", "default": "8", "unit": "mm", "min": 2},
+   {"name": "a", "label": "Arm thickness", "default": "1.6", "unit": "mm", "min": 0.8, "hint": "Thinner = softer snap (PLA: 1.2 to 2 mm)"},
+   {"name": "arm", "label": "Arm length", "default": "8", "unit": "mm", "min": 4, "hint": "Length below the rim; longer = less strain"},
+   {"name": "hd", "label": "Hook depth", "default": "1", "unit": "mm", "min": 0.3, "hint": "How far the hook reaches into the wall"},
+   {"name": "hf", "label": "Hook flat", "default": "0.8", "unit": "mm", "min": 0.2},
+   {"name": "c", "label": "Clearance", "default": "0.2", "unit": "mm", "min": 0.05},
+   {"name": "wall", "label": "Box wall", "default": "2", "unit": "mm", "min": 0.8, "hint": "Measured at the drop"}
+  ],
+  "options": [
+   {"name": "swap", "label": "Swap box and lid", "default": false, "type": "bool"}
+  ]
+ }
+}

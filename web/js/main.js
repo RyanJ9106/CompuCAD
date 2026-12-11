@@ -13,6 +13,7 @@ import { ComponentsPart } from './components.js';
 import { JointsPart } from './joints.js';
 import { MotionPart } from './assembly/motion.js';
 import { LinkedPart } from './assembly/linked.js';
+import { LibraryPart } from './assembly/library.js';
 import { PrintMode } from './print.js';
 import { IS_MAC, isDeleteKey, isMultiSelect, keyLabel, localizeTitles, navMode } from './platform.js';
 import { fillIcons, ui } from './ui-icons.js';
@@ -558,6 +559,8 @@ class App {
     if (name === 'overhang') { this.toggleOverhang(); return; }
     if (name === 'interference') { if (this.hasComponents()) this.runComponentInterference(); else this.runInterference(); return; }
     if (name === 'bom') { this.openBom(); return; }
+    if (name === 'library') { this.openLibrary(); return; }   // 5E parts library (assembly/library.js)
+    if (name === 'library_save') { this.openSaveToLibrary(); return; }
     if (name === 'com') { this.toggleCOM(); return; }
     if (name === 'palette') { this.openPalette(); return; }
     if (this.isAssembleTool(name)) { this.runAssembleTool(name); return; }   // 5A joints (joints.js)
@@ -753,7 +756,7 @@ class App {
   refreshToolbar() {
     let active = this.print.active && this.print.picking ? 'print_flat' : this.sketcher.active ? this.sketcher.tool : this.dialog ? this.dialog.type : this.measure ? 'measure' : this.section ? 'section' : this.viewer.overhang ? 'overhang' : null;
     if (this.dialog && CONSTRUCT_MODE_TOOLS[active]) active = CONSTRUCT_MODE_TOOLS[active][this.dialog.f.mode] || active;
-    document.querySelectorAll('.tbtn').forEach((b) => b.classList.toggle('active', b.dataset.tool === active || (!!b.dataset.more && b.dataset.more.split(' ').includes(active)) || (b.dataset.tool === 'com' && !!this.showCOM) || (b.dataset.tool === 'interference' && !!this._interf)));
+    document.querySelectorAll('.tbtn').forEach((b) => b.classList.toggle('active', b.dataset.tool === active || (!!b.dataset.more && b.dataset.more.split(' ').includes(active)) || (b.dataset.tool === 'com' && !!this.showCOM) || (b.dataset.tool === 'interference' && !!this._interf) || (b.dataset.tool === 'library' && !!document.querySelector('#lib-panel'))));
   }
 
   setHint(t) { const h = $('#hint'); h.textContent = t || ''; h.classList.toggle('hidden', !t); }
@@ -781,6 +784,7 @@ class App {
       it.className = 'tl-item' + (s.status === 'error' ? ' error' : '') + (s.status === 'warning' ? ' warning' : '') + (f.suppressed ? ' suppressed' : '') + (rb != null && i >= rb ? ' rolled' : '') +
         ((this.dialog && this.dialog.f === f) || this.sketchFeature === f ? ' sel' : '');
       it.innerHTML = icon(f.type === 'sketch' ? 'sketch' : f.type);
+      it.dataset.fid = f.id;
       it.title = `${f.name || f.id} (${f.type})` + (s.message ? `\n⚠ ${s.message}` : '') + (s.info ? `\nℹ ${s.info}` : '') + '\nDouble-click to edit · right-click for options';
       it.draggable = true;
       it.ondragstart = (e) => e.dataTransfer.setData('text/feature', String(i));
@@ -838,6 +842,7 @@ class App {
       ['Roll to end', () => this.setRollback(null)],
       null,
       ['Delete', () => this.deleteFeature(f)],
+      ...this.presetMenuItems(f),   // 5E: features a library preset inserted
     ];
     if (f.type === 'sketch') items.splice(2, 0, [f.visible === false ? 'Show sketch' : 'Hide sketch', () => { f.visible = f.visible === false; this.refreshSketchDisplay(); this.renderBrowser(); this.scheduleSave(); }]);
     this.popMenu(items, e.clientX, e.clientY);
@@ -1465,6 +1470,7 @@ class App {
     if (this.print.active && !this.dialog && this.print.onKey(e)) { e.preventDefault(); return; }
     if (this.sketcher.active && this.sketcher.onKey(e)) { this.refreshToolbar(); return; }
     if (e.key === 'Escape') {
+      if (this.libDialog) { this.closePresetDialog(false); return; }   // 5E preset dialog
       if (this.driveOpen) { if (this.driveOpen.anim) this.stopDriveAnimation(); else this.closeDriveJoints(false); }
       else if (this.compMove) this.endComponentMove(true);
       else if (this.dialog) this.closeDialog(false);
@@ -1485,6 +1491,7 @@ class App {
   }
 }
 
+Object.assign(App.prototype, LibraryPart);   // Stage 5E parts library (assembly/library.js)
 Object.assign(App.prototype, LinkedPart);   // Stage 5C linked components, instances, BOM (assembly/linked.js)
 Object.assign(App.prototype, ComponentsPart);   // Stage 5.0 components (components.js)
 Object.assign(App.prototype, MotionPart);   // Stage 5B motion: limits, drag, drive, links, interference (assembly/motion.js)

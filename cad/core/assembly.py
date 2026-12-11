@@ -217,7 +217,7 @@ def _refs_to_features(f):
     def walk(v, parent_key=None):
         if isinstance(v, dict):
             kind = v.get("ref") or v.get("kind")
-            if kind in ("plane", "cpoint") and isinstance(v.get("id"), str):
+            if kind in ("plane", "cpoint", "joint_origin") and isinstance(v.get("id"), str):
                 out.append(v["id"])
             for k, x in v.items():
                 if k in ("sketch", "axis") and isinstance(x, str):

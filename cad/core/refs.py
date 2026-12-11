@@ -613,6 +613,8 @@ def resolve_plane(state, ctx, spec) -> Plane:
         pl = state.planes[spec["id"]]
     elif ref == "face":
         pl = _reattach_face_plane(state, spec)
+    elif ref == "joint_origin":
+        pl = _joint_origin_plane(state, spec)
     elif "origin" in spec and "normal" in spec:
         pl = Plane(spec["origin"], spec.get("xDir", [1, 0, 0]), spec["normal"])
     else:
@@ -622,6 +624,18 @@ def resolve_plane(state, ctx, spec) -> Plane:
     if offset:
         pl = pl.offset(offset)
     return pl
+
+
+def _joint_origin_plane(state, spec) -> Plane:
+    """Stage 5E: {"ref": "joint_origin", "id": fid, "normal": "x" | "y" | "z"} = the plane through a `joint_origin`
+    feature's frame, normal to that frame axis (sketch x / y = the next two axes in turn: x -> (Y, Z), y -> (Z, X),
+    z -> (X, Y)). Used by library presets: a sketch square to an edge that follows the edge by its names."""
+    jo = (getattr(state, "joint_origins", None) or {}).get(spec.get("id"))
+    if jo is None:
+        raise FeatureError(f"Joint origin '{spec.get('id')}' not found")
+    M = np.asarray(jo["frame"], float).reshape(4, 4)
+    k = {"x": 0, "y": 1, "z": 2}.get(str(spec.get("normal") or "z").lower(), 2)
+    return Plane(M[:3, 3], M[:3, (k + 1) % 3], M[:3, k])
 
 
 def _default_xdir(n):

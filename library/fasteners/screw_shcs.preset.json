@@ -1,0 +1,124 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "Socket head screw",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "D": {
+   "expr": "3",
+   "comment": "thread diameter"
+  },
+  "L": {
+   "expr": "10",
+   "comment": "length under the head"
+  },
+  "headD": {
+   "expr": "5.5",
+   "comment": "head diameter"
+  },
+  "headH": {
+   "expr": "3",
+   "comment": "head height"
+  },
+  "socket": {
+   "expr": "2.5",
+   "comment": "hex socket size"
+  }
+ },
+ "features": [
+  {
+   "id": "s1",
+   "type": "script",
+   "name": "Socket head screw",
+   "code": "head = cq.Workplane('XY').circle(P['headD'] / 2).extrude(P['headH'])\nhead = head.faces('>Z').workplane().polygon(6, P['socket'] / math.cos(math.pi / 6)).cutBlind(-P['headH'] * 0.6)\nshank = cq.Workplane('XY').circle(P['D'] / 2).extrude(-P['L'])\nresult = head.union(shank)\n",
+   "operation": "new"
+  }
+ ],
+ "bodies": {
+  "s1": {
+   "name": "Socket head screw"
+  }
+ },
+ "rollback": null,
+ "preset": {
+  "id": "screw_shcs",
+  "name": "Socket head screw",
+  "category": "Fasteners",
+  "kind": "part",
+  "anchor": "hole",
+  "description": "ISO 4762 socket head cap screw (simplified, no thread), sized from the hole it is dropped on: drop it on the rim where the head goes.",
+  "sizeFrom": "hole",
+  "sizeParams": {
+   "D": "D",
+   "L": "length",
+   "headD": "headD",
+   "headH": "headH",
+   "socket": "socket"
+  },
+  "joint": "rigid",
+  "origin": {
+   "kind": "point",
+   "p": [
+    0,
+    0,
+    0
+   ],
+   "z": [
+    0,
+    0,
+    -1
+   ]
+  },
+  "params": [
+   {
+    "name": "size",
+    "label": "Size",
+    "type": "choice",
+    "choices": [
+     "M2",
+     "M2.5",
+     "M3",
+     "M4",
+     "M5",
+     "M6",
+     "M8",
+     "M10",
+     "M12"
+    ],
+    "default": "M3"
+   },
+   {
+    "name": "D",
+    "label": "Thread diameter",
+    "default": "3",
+    "unit": "mm"
+   },
+   {
+    "name": "L",
+    "label": "Length under the head",
+    "default": "10",
+    "unit": "mm"
+   },
+   {
+    "name": "headD",
+    "label": "Head diameter",
+    "default": "5.5",
+    "unit": "mm"
+   },
+   {
+    "name": "headH",
+    "label": "Head height",
+    "default": "3",
+    "unit": "mm"
+   },
+   {
+    "name": "socket",
+    "label": "Hex socket size",
+    "default": "2.5",
+    "unit": "mm"
+   }
+  ],
+  "lengthInName": true
+ }
+}

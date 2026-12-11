@@ -15,6 +15,7 @@ async function req(method, url, body) {
 
 export const api = {
   async post(url, body) { return (await req('POST', url, body)).json(); },
+  async get(url) { return (await req('GET', url)).json(); },
   async projects() { return (await req('GET', '/api/projects')).json(); },
   async load(path) { return (await req('GET', '/api/project' + (path ? '?path=' + encodeURIComponent(path) : ''))).json(); },
   async save(path, project) { return (await req('PUT', '/api/project', { path, project })).json(); },

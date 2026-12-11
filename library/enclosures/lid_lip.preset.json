@@ -1,0 +1,21 @@
+{
+ "format": "cadpreset",
+ "version": 1,
+ "preset": {
+  "id": "lid_lip",
+  "name": "Lid lip and groove",
+  "category": "Enclosures",
+  "kind": "macro",
+  "macro": "lid_lip",
+  "anchor": "face",
+  "icon": "lip",
+  "description": "Locates a lid on a box: a lip under the lid that fits inside the box opening, or (walls from 2.8 mm) a lip on the middle of the wall that drops into a groove in the rim. Drop it on the box rim with the lid closed on top.",
+  "params": [
+   {"name": "groove", "label": "Groove in the rim", "type": "choice", "choices": ["no", "yes"], "default": "no"},
+   {"name": "t", "label": "Lip width", "default": "1.2", "unit": "mm", "min": 0.4},
+   {"name": "h", "label": "Lip height", "default": "2", "unit": "mm", "min": 0.4},
+   {"name": "c", "label": "Clearance", "default": "0.2", "unit": "mm", "min": 0, "hint": "Gap between the lip and the box on each side"},
+   {"name": "wall", "label": "Box wall", "default": "2", "unit": "mm", "min": 0.4, "hint": "Measured from the rim"}
+  ]
+ }
+}

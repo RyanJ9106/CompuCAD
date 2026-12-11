@@ -222,6 +222,77 @@ def api_break_link(req: BreakReq):
     return _guard(lambda: service.break_link_payload(req.project, req.component))
 
 
+# ------------------------------------------------------------------ parts library (5E, cad/assembly/presets.py)
+
+class LibReq(BaseModel):
+    project: dict | None = None
+    preset: str | None = None
+    drop: dict | None = None
+    params: dict | None = None
+    opts: dict | None = None
+    have: list | None = None
+    group: str | None = None
+    name: str | None = None
+    anchor: str | None = None
+    exposed: list | None = None
+    category: str | None = None
+    description: str | None = None
+    size: str | None = None
+    hole: dict | None = None
+
+
+def _lib(fn):
+    """Preset errors (can't go there, bad value) are answered with 400 + the message."""
+    def run():
+        out = fn()
+        if isinstance(out, dict) and out.get("presetError"):
+            return JSONResponse({"error": out["error"]}, status_code=400)
+        return out
+    return _guard(run)
+
+
+@app.get("/api/library")
+def api_library():
+    """Every preset of library/**/*.preset.json: [{id, name, category, kind, anchor, description, params, file, user}]."""
+    return _guard(service.library_list)
+
+
+@app.post("/api/library/defaults")
+def api_library_defaults(req: LibReq):
+    """Dialog values for a preset dropped at `drop`: {params, info, preset}."""
+    return _lib(lambda: service.library_defaults(req.project, req.preset, req.drop, req.params))
+
+
+@app.post("/api/library/preview")
+def api_library_preview(req: LibReq):
+    """Drop preview: meshes of the bodies the insert changes / adds (setPreviewBodies format) + status."""
+    return _lib(lambda: service.library_preview(req.project, req.preset, req.drop, req.params, req.opts, req.have))
+
+
+@app.post("/api/library/insert")
+def api_library_insert(req: LibReq):
+    """The project with the preset inserted: {project, group, added} (the client saves it as one undo step)."""
+    return _lib(lambda: service.library_expand(req.project, req.preset, req.drop, req.params, req.opts))
+
+
+@app.post("/api/library/remove")
+def api_library_remove(req: LibReq):
+    """The project without preset group `group` (features, joints, parameters, components it added)."""
+    return _lib(lambda: service.library_remove(req.project, req.group))
+
+
+@app.post("/api/library/save")
+def api_library_save(req: LibReq):
+    """Save the project as a user part preset (library/user/<name>.preset.json)."""
+    return _lib(lambda: service.library_save(req.project, req.name, req.anchor, req.exposed, req.category, req.description))
+
+
+@app.post("/api/library/size")
+def api_library_size(req: LibReq):
+    """Parameters of a part preset for an ISO size chosen in the dialog."""
+    return _lib(lambda: service.library_size(req.preset, req.size, req.hole))
+
+
 @app.get("/api/source/params")
 def api_source_params(file: str):
     """Parameters of a project file (Linked Parameters dialog)."""

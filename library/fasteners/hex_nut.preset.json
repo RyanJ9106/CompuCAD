@@ -1,0 +1,101 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "Hex nut",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "D": {
+   "expr": "3",
+   "comment": "thread diameter"
+  },
+  "s": {
+   "expr": "5.5",
+   "comment": "width across flats"
+  },
+  "m": {
+   "expr": "2.4",
+   "comment": "height"
+  }
+ },
+ "features": [
+  {
+   "id": "s1",
+   "type": "script",
+   "name": "Hex nut",
+   "code": "nut = cq.Workplane('XY').polygon(6, P['s'] / math.cos(math.pi / 6)).extrude(P['m'])\nresult = nut.faces('>Z').workplane().hole(P['D'])\n",
+   "operation": "new"
+  }
+ ],
+ "bodies": {
+  "s1": {
+   "name": "Hex nut"
+  }
+ },
+ "rollback": null,
+ "preset": {
+  "id": "hex_nut",
+  "name": "Hex nut",
+  "category": "Fasteners",
+  "kind": "part",
+  "anchor": "hole",
+  "description": "ISO 4032 hex nut (simplified, no thread), sized from the hole: drop it on the rim where it sits.",
+  "sizeFrom": "hole",
+  "sizeParams": {
+   "D": "D",
+   "s": "nutS",
+   "m": "nutM"
+  },
+  "joint": "rigid",
+  "origin": {
+   "kind": "point",
+   "p": [
+    0,
+    0,
+    0
+   ],
+   "z": [
+    0,
+    0,
+    -1
+   ]
+  },
+  "params": [
+   {
+    "name": "size",
+    "label": "Size",
+    "type": "choice",
+    "choices": [
+     "M2",
+     "M2.5",
+     "M3",
+     "M4",
+     "M5",
+     "M6",
+     "M8",
+     "M10",
+     "M12"
+    ],
+    "default": "M3"
+   },
+   {
+    "name": "D",
+    "label": "Thread diameter",
+    "default": "3",
+    "unit": "mm"
+   },
+   {
+    "name": "s",
+    "label": "Width across flats",
+    "default": "5.5",
+    "unit": "mm"
+   },
+   {
+    "name": "m",
+    "label": "Height",
+    "default": "2.4",
+    "unit": "mm"
+   }
+  ]
+ }
+}

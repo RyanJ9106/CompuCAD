@@ -1,0 +1,26 @@
+{
+ "format": "cadpreset",
+ "version": 1,
+ "preset": {
+  "id": "hinge_pip",
+  "name": "Print-in-place hinge",
+  "category": "Hinges",
+  "kind": "macro",
+  "macro": "hinge_pip",
+  "anchor": "edge",
+  "icon": "hinge",
+  "description": "Knuckle hinge printed already assembled: drop it on the box edge under a closed lid. The box gets knuckles with a 45 degree underside and cone pins, the lid gets knuckles with cone sockets, and a revolute joint (0 to 180 degrees) is added.",
+  "knuckles": 5,
+  "params": [
+   {"name": "L", "label": "Length", "default": "40", "unit": "mm", "min": 5, "hint": "Hinge length along the edge (default: the edge length)"},
+   {"name": "od", "label": "Knuckle diameter", "default": "6", "unit": "mm", "min": 3},
+   {"name": "pin", "label": "Pin diameter", "default": "3", "unit": "mm", "min": 1, "hint": "Cone pins at 45 degrees print without support"},
+   {"name": "gap", "label": "Clearance", "default": "0.3", "unit": "mm", "min": 0.1, "hint": "Gap between moving parts (0.3 mm suits most FDM printers)"},
+   {"name": "standoff", "label": "Standoff", "default": "0.5", "unit": "mm", "min": 0.2, "hint": "Extra distance of the hinge axis from the wall"}
+  ],
+  "options": [
+   {"name": "knuckles", "label": "Knuckles", "default": 5, "choices": [3, 5, 7, 9]},
+   {"name": "swap", "label": "Swap base and lid", "default": false, "type": "bool"}
+  ]
+ }
+}

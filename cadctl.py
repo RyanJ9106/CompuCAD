@@ -108,10 +108,15 @@ def cmd_render(a):
     import vtk
 
     _, proj = _load(a.project)
-    state, statuses, *_ = rebuild(proj)
+    state, statuses, values, _e = rebuild(proj)
     appearance = proj.get("bodies", {})
     colors = ["#8fa9c4", "#c49a6c", "#7fb38f", "#b884b8", "#c4c06c", "#6cbcc4"]
     actors = []
+    from cad.core import assembly   # components are drawn at their placement (joints solved)
+    mats, bmap = {}, {}
+    if assembly.components_of(proj):
+        mats = assembly.placements(proj, values, state)
+        bmap = assembly.body_components(proj, state)
     for i, b in enumerate(state.bodies):
         ap = appearance.get(b["id"], {})
         if ap.get("visible") is False:
@@ -119,6 +124,11 @@ def cmd_render(a):
         m = mesh_shape(b["shape"])
         pos = np.frombuffer(base64.b64decode(m["pos"]), np.float32).reshape(-1, 3)
         nrm = np.frombuffer(base64.b64decode(m["nrm"]), np.float32).reshape(-1, 3)
+        M = mats.get(bmap.get(b["id"]))
+        if M is not None:
+            M = np.asarray(M, float)
+            pos = pos @ M[:3, :3].T + M[:3, 3]
+            nrm = nrm @ M[:3, :3].T
         idx = np.frombuffer(base64.b64decode(m["idx"]), np.uint32).reshape(-1, 3)
         pts = vtk.vtkPoints()
         for p in pos:
@@ -149,6 +159,8 @@ def cmd_render(a):
         actors.append(act)
         # edges
         ep = np.frombuffer(base64.b64decode(m["edgePos"]), np.float32).reshape(-1, 3)
+        if M is not None:
+            ep = ep @ M[:3, :3].T + M[:3, 3]
         lp = vtk.vtkPoints()
         for p in ep:
             lp.InsertNextPoint(*map(float, p))

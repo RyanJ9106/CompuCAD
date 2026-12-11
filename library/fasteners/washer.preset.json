@@ -1,0 +1,101 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "Washer",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "d1": {
+   "expr": "3.2",
+   "comment": "inner diameter"
+  },
+  "d2": {
+   "expr": "7",
+   "comment": "outer diameter"
+  },
+  "h": {
+   "expr": "0.5",
+   "comment": "thickness"
+  }
+ },
+ "features": [
+  {
+   "id": "s1",
+   "type": "script",
+   "name": "Washer",
+   "code": "result = cq.Workplane('XY').circle(P['d2'] / 2).circle(P['d1'] / 2).extrude(P['h'])\n",
+   "operation": "new"
+  }
+ ],
+ "bodies": {
+  "s1": {
+   "name": "Washer"
+  }
+ },
+ "rollback": null,
+ "preset": {
+  "id": "washer",
+  "name": "Washer",
+  "category": "Fasteners",
+  "kind": "part",
+  "anchor": "hole",
+  "description": "ISO 7089 plain washer, sized from the hole: drop it on the rim where it sits.",
+  "sizeFrom": "hole",
+  "sizeParams": {
+   "d1": "washD1",
+   "d2": "washD2",
+   "h": "washH"
+  },
+  "joint": "rigid",
+  "origin": {
+   "kind": "point",
+   "p": [
+    0,
+    0,
+    0
+   ],
+   "z": [
+    0,
+    0,
+    -1
+   ]
+  },
+  "params": [
+   {
+    "name": "size",
+    "label": "Size",
+    "type": "choice",
+    "choices": [
+     "M2",
+     "M2.5",
+     "M3",
+     "M4",
+     "M5",
+     "M6",
+     "M8",
+     "M10",
+     "M12"
+    ],
+    "default": "M3"
+   },
+   {
+    "name": "d1",
+    "label": "Inner diameter",
+    "default": "3.2",
+    "unit": "mm"
+   },
+   {
+    "name": "d2",
+    "label": "Outer diameter",
+    "default": "7",
+    "unit": "mm"
+   },
+   {
+    "name": "h",
+    "label": "Thickness",
+    "default": "0.5",
+    "unit": "mm"
+   }
+  ]
+ }
+}

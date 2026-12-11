@@ -51,6 +51,7 @@ STEPS = [
     ("tests/motion_test.py", [PY, "tests/motion_test.py"], None),  # 5B: joint limits, motion links, collision stop, interference
     ("tests/linked_test.py", [PY, "tests/linked_test.py"], None),  # 5C: linked components, instances, BOM
     ("tests/export_assembly_test.py", [PY, "tests/export_assembly_test.py"], None),  # 5D: STEP assembly, per-component export, print grouping
+    ("tests/library_test.py", [PY, "tests/library_test.py"], None),  # 5E: parts library presets (hinge clearance, boss, lip, fasteners)
 ]
 
 

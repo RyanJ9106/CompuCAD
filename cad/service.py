@@ -749,3 +749,56 @@ def source_params(file: str) -> dict:
     for k, v in (data.get("parameters") or {}).items():
         out[k] = v.get("expr") if isinstance(v, dict) else str(v)
     return {"parameters": out, "name": data.get("name")}
+
+
+# --------------------------------------------------------------------------- parts library (Stage 5E)
+def library_list() -> dict:
+    from .assembly import presets
+    return {"presets": presets.list_presets()}
+
+
+def _preset_call(fn, *a, **k):
+    from .assembly import presets
+    try:
+        return fn(*a, **k)
+    except presets.PresetError as exc:
+        return {"error": str(exc), "presetError": True}
+
+
+@locked
+def library_defaults(project: dict, preset: str, drop: dict, params=None) -> dict:
+    from .assembly import presets
+    return _preset_call(presets.defaults, project, preset, dict(drop or {}, params=params or {}))
+
+
+@locked
+def library_expand(project: dict, preset: str, drop: dict, params=None, opts=None) -> dict:
+    from .assembly import presets
+    return _preset_call(presets.expand, project, preset, drop, params, opts)
+
+
+@locked
+def library_preview(project: dict, preset: str, drop: dict, params=None, opts=None, have=None) -> dict:
+    from .assembly import presets
+    out = _preset_call(presets.preview, project, preset, drop, params, opts)
+    for b in out.get("bodies") or []:   # the client already has this preview mesh
+        if have and b.get("key") in set(have):
+            b["mesh"] = None
+    return out
+
+
+@locked
+def library_remove(project: dict, group: str) -> dict:
+    from .assembly import presets
+    return _preset_call(presets.remove_group, project, group)
+
+
+@locked
+def library_save(project: dict, name=None, anchor=None, exposed=None, category=None, description=None) -> dict:
+    from .assembly import presets
+    return _preset_call(presets.save_to_library, project, name, anchor, exposed, category, description)
+
+
+def library_size(preset: str, size: str, hole=None) -> dict:
+    from .assembly import presets
+    return _preset_call(presets.size_values, preset, size, hole)

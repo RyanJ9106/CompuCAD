@@ -44,6 +44,8 @@ export const COMMANDS = [
   { name: 'drive_joints', group: 'ASSEMBLE', title: 'Drive Joints: move joints with sliders or animate them, optionally stopping at the first contact', label: 'Drive Joints' },
   { name: 'motion_link', group: 'ASSEMBLE', title: 'Motion Link: one joint motion follows another by a ratio', label: 'Motion Link', more: true },
   { name: 'rigid_group', group: 'ASSEMBLE', title: 'Rigid Group: lock components together', label: 'Rigid Group', more: true },
+  { name: 'library', group: 'ASSEMBLE', title: 'Parts Library: drag a preset (print-in-place hinge, insert boss, lid lip, screws ...) onto the model', label: 'Parts Library' },
+  { name: 'library_save', group: 'ASSEMBLE', title: 'Save to Library: this project as a part preset', label: 'Save to Library', more: true },
   { name: 'joint_origin', group: 'ASSEMBLE', title: 'Joint Origin: a named frame on a component for joints', label: 'Joint Origin', more: true },
   { name: 'pattern_rect', group: 'PATTERN', title: 'Rectangular Pattern', label: 'Rectangular Pattern' },
   { name: 'pattern_circ', group: 'PATTERN', title: 'Circular Pattern', label: 'Circular Pattern' },

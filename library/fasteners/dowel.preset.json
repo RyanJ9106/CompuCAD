@@ -1,0 +1,83 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "Dowel pin",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "D": {
+   "expr": "3",
+   "comment": "diameter"
+  },
+  "L": {
+   "expr": "10",
+   "comment": "length"
+  },
+  "ch": {
+   "expr": "0.3",
+   "comment": "end chamfer"
+  }
+ },
+ "features": [
+  {
+   "id": "s1",
+   "type": "script",
+   "name": "Dowel pin",
+   "code": "pin = cq.Workplane('XY').workplane(offset=-P['L'] / 2).circle(P['D'] / 2).extrude(P['L'])\nresult = pin.edges('%CIRCLE').chamfer(P['ch']) if P['ch'] > 0 else pin\n",
+   "operation": "new"
+  }
+ ],
+ "bodies": {
+  "s1": {
+   "name": "Dowel pin"
+  }
+ },
+ "rollback": null,
+ "preset": {
+  "id": "dowel",
+  "name": "Dowel pin",
+  "category": "Fasteners",
+  "kind": "part",
+  "anchor": "hole",
+  "description": "Cylindrical dowel pin with chamfered ends, sized from the hole (half of it goes into the hole).",
+  "sizeFrom": "hole",
+  "sizeParams": {
+   "D": "holeD",
+   "L": "2depth"
+  },
+  "joint": "rigid",
+  "origin": {
+   "kind": "point",
+   "p": [
+    0,
+    0,
+    0
+   ],
+   "z": [
+    0,
+    0,
+    -1
+   ]
+  },
+  "params": [
+   {
+    "name": "D",
+    "label": "Diameter",
+    "default": "3",
+    "unit": "mm"
+   },
+   {
+    "name": "L",
+    "label": "Length",
+    "default": "10",
+    "unit": "mm"
+   },
+   {
+    "name": "ch",
+    "label": "End chamfer",
+    "default": "0.3",
+    "unit": "mm"
+   }
+  ]
+ }
+}

@@ -1,0 +1,21 @@
+{
+ "format": "cadpreset",
+ "version": 1,
+ "preset": {
+  "id": "insert_boss",
+  "name": "Heat-set insert boss",
+  "category": "Fastening",
+  "kind": "macro",
+  "macro": "insert_boss",
+  "anchor": "face",
+  "icon": "boss",
+  "description": "A round boss with a hole for a brass heat-set insert (M2 to M5, typical insert hole sizes). Drop it on a flat face where the screw goes.",
+  "params": [
+   {"name": "size", "label": "Insert", "type": "choice", "choices": ["M2", "M2.5", "M3", "M4", "M5"], "default": "M3"},
+   {"name": "d", "label": "Hole diameter", "default": "4", "unit": "mm", "min": 1, "hint": "Check the insert's datasheet"},
+   {"name": "wall", "label": "Wall", "default": "2", "unit": "mm", "min": 0.8, "hint": "Material around the insert (about the insert diameter / 2)"},
+   {"name": "h", "label": "Boss height", "default": "7.2", "unit": "mm", "min": 0.5},
+   {"name": "depth", "label": "Hole depth", "default": "6.7", "unit": "mm", "min": 0.5, "hint": "Insert length + 1 mm for the displaced plastic"}
+  ]
+ }
+}

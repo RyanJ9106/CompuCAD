@@ -1,0 +1,727 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "library_screw_plate",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "T": {
+   "expr": "5"
+  }
+ },
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "size": [
+    40,
+    20,
+    "T"
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": false,
+   "operation": "new"
+  },
+  {
+   "id": "h1",
+   "type": "hole",
+   "placement": "face",
+   "face": {
+    "ref": "face",
+    "tag": "b1/top",
+    "point": [
+     20,
+     10,
+     5
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "points3d": [
+    [
+     10,
+     10,
+     5
+    ],
+    [
+     30,
+     10,
+     5
+    ]
+   ],
+   "holeType": "simple",
+   "standard": {
+    "size": "M3",
+    "fit": "clearance"
+   },
+   "extent": "all"
+  }
+ ],
+ "bodies": {},
+ "rollback": null,
+ "components": {
+  "c1": {
+   "name": "Socket head screw M3x6",
+   "source": {
+    "file": "library/fasteners/screw_shcs.preset.json",
+    "parameters": {
+     "D": "3",
+     "L": "6",
+     "headD": "5.5",
+     "headH": "3",
+     "socket": "2.5"
+    }
+   },
+   "grounded": false,
+   "position": {
+    "t": [
+     10,
+     10,
+     5
+    ],
+    "r": [
+     0,
+     0,
+     0
+    ]
+   },
+   "preset": "P1"
+  },
+  "c2": {
+   "name": "Hex nut M3",
+   "source": {
+    "file": "library/fasteners/hex_nut.preset.json",
+    "parameters": {
+     "D": "3",
+     "s": "5.5",
+     "m": "2.4"
+    }
+   },
+   "grounded": false,
+   "position": {
+    "t": [
+     10,
+     10,
+     0
+    ],
+    "r": [
+     180,
+     0,
+     0
+    ]
+   },
+   "preset": "P2"
+  },
+  "c3": {
+   "name": "Washer M3",
+   "source": {
+    "file": "library/fasteners/washer.preset.json",
+    "parameters": {
+     "d1": "3.2",
+     "d2": "7",
+     "h": "0.5"
+    }
+   },
+   "grounded": false,
+   "position": {
+    "t": [
+     30,
+     10,
+     5
+    ],
+    "r": [
+     0,
+     0,
+     0
+    ]
+   },
+   "preset": "P3"
+  },
+  "c4": {
+   "name": "Dowel pin",
+   "source": {
+    "file": "library/fasteners/dowel.preset.json",
+    "parameters": {
+     "D": "3.4",
+     "L": "10",
+     "ch": "0.3"
+    }
+   },
+   "grounded": false,
+   "position": {
+    "t": [
+     30,
+     10,
+     0
+    ],
+    "r": [
+     180,
+     0,
+     0
+    ]
+   },
+   "preset": "P4"
+  }
+ },
+ "joints": [
+  {
+   "id": "j1",
+   "name": "Socket head screw M3x6",
+   "type": "rigid",
+   "a": {
+    "component": "c1",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      0,
+      0
+     ],
+     "z": [
+      0,
+      0,
+      -1
+     ]
+    }
+   },
+   "b": {
+    "component": "",
+    "origin": {
+     "kind": "circle_center",
+     "edge": {
+      "m": [
+       11.7,
+       10,
+       5
+      ],
+      "t": "circle",
+      "len": 10.681415,
+      "body": "b1",
+      "f1": [
+       0,
+       0,
+       1
+      ],
+      "f2": [
+       -1,
+       0,
+       0
+      ],
+      "r": 1.7,
+      "convex": true,
+      "ft": [
+       "b1/top",
+       "h1/1/wall"
+      ]
+     },
+     "face": {
+      "p": [
+       20,
+       10,
+       5
+      ],
+      "n": [
+       0,
+       0,
+       1
+      ],
+      "t": "plane",
+      "a": 781.841594,
+      "body": "b1",
+      "tag": "b1/top"
+     }
+    }
+   },
+   "flip": false,
+   "angle": "0",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "preset": "P1"
+  },
+  {
+   "id": "j2",
+   "name": "Hex nut M3",
+   "type": "rigid",
+   "a": {
+    "component": "c2",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      0,
+      0
+     ],
+     "z": [
+      0,
+      0,
+      -1
+     ]
+    }
+   },
+   "b": {
+    "component": "",
+    "origin": {
+     "kind": "circle_center",
+     "edge": {
+      "m": [
+       11.7,
+       10,
+       0
+      ],
+      "t": "circle",
+      "len": 10.681415,
+      "body": "b1",
+      "f1": [
+       0,
+       0,
+       -1
+      ],
+      "f2": [
+       -1,
+       0,
+       0
+      ],
+      "r": 1.7,
+      "convex": true,
+      "ft": [
+       "b1/bottom",
+       "h1/1/wall"
+      ]
+     },
+     "face": {
+      "p": [
+       20,
+       10,
+       0
+      ],
+      "n": [
+       0,
+       0,
+       -1
+      ],
+      "t": "plane",
+      "a": 781.841594,
+      "body": "b1",
+      "tag": "b1/bottom"
+     }
+    }
+   },
+   "flip": false,
+   "angle": "0",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "preset": "P2"
+  },
+  {
+   "id": "j3",
+   "name": "Washer M3",
+   "type": "rigid",
+   "a": {
+    "component": "c3",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      0,
+      0
+     ],
+     "z": [
+      0,
+      0,
+      -1
+     ]
+    }
+   },
+   "b": {
+    "component": "",
+    "origin": {
+     "kind": "circle_center",
+     "edge": {
+      "m": [
+       31.7,
+       10,
+       5
+      ],
+      "t": "circle",
+      "len": 10.681415,
+      "body": "b1",
+      "f1": [
+       0,
+       0,
+       1
+      ],
+      "f2": [
+       -1,
+       0,
+       0
+      ],
+      "r": 1.7,
+      "convex": true,
+      "ft": [
+       "b1/top",
+       "h1/2/wall"
+      ]
+     },
+     "face": {
+      "p": [
+       20,
+       10,
+       5
+      ],
+      "n": [
+       0,
+       0,
+       1
+      ],
+      "t": "plane",
+      "a": 781.841594,
+      "body": "b1",
+      "tag": "b1/top"
+     }
+    }
+   },
+   "flip": false,
+   "angle": "0",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "preset": "P3"
+  },
+  {
+   "id": "j4",
+   "name": "Dowel pin",
+   "type": "rigid",
+   "a": {
+    "component": "c4",
+    "origin": {
+     "kind": "point",
+     "p": [
+      0,
+      0,
+      0
+     ],
+     "z": [
+      0,
+      0,
+      -1
+     ]
+    }
+   },
+   "b": {
+    "component": "",
+    "origin": {
+     "kind": "circle_center",
+     "edge": {
+      "m": [
+       31.7,
+       10,
+       0
+      ],
+      "t": "circle",
+      "len": 10.681415,
+      "body": "b1",
+      "f1": [
+       0,
+       0,
+       -1
+      ],
+      "f2": [
+       -1,
+       0,
+       0
+      ],
+      "r": 1.7,
+      "convex": true,
+      "ft": [
+       "b1/bottom",
+       "h1/2/wall"
+      ]
+     },
+     "face": {
+      "p": [
+       20,
+       10,
+       0
+      ],
+      "n": [
+       0,
+       0,
+       -1
+      ],
+      "t": "plane",
+      "a": 781.841594,
+      "body": "b1",
+      "tag": "b1/bottom"
+     }
+    }
+   },
+   "flip": false,
+   "angle": "0",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "preset": "P4"
+  }
+ ],
+ "presets": {
+  "P1": {
+   "preset": "screw_shcs",
+   "name": "Socket head screw",
+   "params": {
+    "size": "M3",
+    "D": "3",
+    "L": "6",
+    "headD": "5.5",
+    "headH": "3",
+    "socket": "2.5"
+   },
+   "added": {
+    "features": [],
+    "joints": [
+     "j1"
+    ],
+    "components": [
+     "c1"
+    ]
+   }
+  },
+  "P2": {
+   "preset": "hex_nut",
+   "name": "Hex nut",
+   "params": {
+    "size": "M3",
+    "D": "3",
+    "s": "5.5",
+    "m": "2.4"
+   },
+   "added": {
+    "features": [],
+    "joints": [
+     "j2"
+    ],
+    "components": [
+     "c2"
+    ]
+   }
+  },
+  "P3": {
+   "preset": "washer",
+   "name": "Washer",
+   "params": {
+    "size": "M3",
+    "d1": "3.2",
+    "d2": "7",
+    "h": "0.5"
+   },
+   "added": {
+    "features": [],
+    "joints": [
+     "j3"
+    ],
+    "components": [
+     "c3"
+    ]
+   }
+  },
+  "P4": {
+   "preset": "dowel",
+   "name": "Dowel pin",
+   "params": {
+    "D": "3.4",
+    "L": "10",
+    "ch": "0.3"
+   },
+   "added": {
+    "features": [],
+    "joints": [
+     "j4"
+    ],
+    "components": [
+     "c4"
+    ]
+   }
+  }
+ },
+ "comment": "Stage 5E part presets: an M3 socket head screw, hex nut, washer and dowel pin from library/fasteners/*.preset.json, each a linked component sized from the hole it was dropped on (sizeParams) and held by a rigid joint on the hole's rim (circle_center + face). T = 8 makes the plate thicker: the parts on the top rim follow the top face, those on the bottom stay at z = 0.",
+ "source": "stage5/5E",
+ "expect": [
+  {
+   "name": "inserted",
+   "features": {
+    "*": "ok"
+   },
+   "joints": {
+    "j1": "ok",
+    "j2": "ok",
+    "j3": "ok",
+    "j4": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 3909.21,
+     "placedMin": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "placedMax": [
+      40.0,
+      20.0,
+      5.0
+     ],
+     "valid": true
+    },
+    "c1:s1": {
+     "volume": 103.94,
+     "placedMin": [
+      7.25,
+      7.25,
+      -1.0
+     ],
+     "placedMax": [
+      12.75,
+      12.75,
+      8.0
+     ],
+     "valid": true
+    },
+    "c2:s1": {
+     "volume": 45.91,
+     "placedMin": [
+      6.825,
+      7.25,
+      -2.4
+     ],
+     "placedMax": [
+      13.175,
+      12.75,
+      0.0
+     ],
+     "valid": true
+    },
+    "c3:s1": {
+     "volume": 15.22,
+     "placedMin": [
+      26.5,
+      6.5,
+      5.0
+     ],
+     "placedMax": [
+      33.5,
+      13.5,
+      5.5
+     ],
+     "valid": true
+    },
+    "c4:s1": {
+     "volume": 89.89,
+     "placedMin": [
+      28.3,
+      8.3,
+      -5.0
+     ],
+     "placedMax": [
+      31.7,
+      11.7,
+      5.0
+     ],
+     "valid": true
+    }
+   }
+  },
+  {
+   "name": "thicker_plate_parts_follow",
+   "params": {
+    "T": "8"
+   },
+   "features": {
+    "*": "ok"
+   },
+   "joints": {
+    "j1": "ok",
+    "j2": "ok",
+    "j3": "ok",
+    "j4": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "placedMin": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "placedMax": [
+      40.0,
+      20.0,
+      8.0
+     ]
+    },
+    "c1:s1": {
+     "placedMin": [
+      7.25,
+      7.25,
+      2.0
+     ],
+     "placedMax": [
+      12.75,
+      12.75,
+      11.0
+     ]
+    },
+    "c2:s1": {
+     "placedMin": [
+      6.825,
+      7.25,
+      -2.4
+     ],
+     "placedMax": [
+      13.175,
+      12.75,
+      0.0
+     ]
+    },
+    "c3:s1": {
+     "placedMin": [
+      26.5,
+      6.5,
+      8.0
+     ],
+     "placedMax": [
+      33.5,
+      13.5,
+      8.5
+     ]
+    },
+    "c4:s1": {
+     "placedMin": [
+      28.3,
+      8.3,
+      -5.0
+     ],
+     "placedMax": [
+      31.7,
+      11.7,
+      5.0
+     ]
+    }
+   }
+  }
+ ]
+}

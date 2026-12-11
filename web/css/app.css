@@ -481,3 +481,32 @@ body.sketching .tbtn.more { width: 14px; }
 .sk-btn:hover { background: var(--bg5); }
 .sk-btn.primary { background: var(--accent2); color: #fff; }
 #labels.pal-hide-dims .dim, #labels.pal-hide-glyphs .glyph { display: none !important; }
+/* Stage 5E parts library (assembly/library.js) */
+#lib-panel { position: fixed; top: 118px; right: 16px; width: 250px; max-height: calc(100vh - 160px); overflow: auto; z-index: 40;
+  background: rgba(24, 29, 36, .96); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; box-shadow: var(--shadow); font-size: 12px; }
+#lib-panel .lp-head { display: flex; align-items: center; margin-bottom: 6px; }
+#lib-panel .lp-head b { flex: 1; font-size: 13px; }
+#lib-panel .lp-cat { margin: 8px 0 4px; text-transform: uppercase; letter-spacing: .5px; font-size: 10px; color: #8b97a6; }
+#lib-panel .lp-card { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; margin: 4px 0; cursor: grab; user-select: none; touch-action: none; }
+#lib-panel .lp-card:hover { border-color: var(--accent, #3d9df3); background: rgba(61, 157, 243, .08); }
+#lib-panel .lp-name { font-weight: 600; }
+#lib-panel .lp-sub { font-size: 11px; }
+#lib-panel .lp-foot { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
+#lib-panel .btn.mini { height: 22px; padding: 0 8px; }
+#lib-ghost { position: fixed; z-index: 60; pointer-events: none; padding: 3px 8px; border-radius: 4px; background: rgba(61, 157, 243, .9); color: #fff; font-size: 12px; }
+#lib-glyph { position: fixed; z-index: 59; pointer-events: none; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; border: 2px solid #3d9df3; box-shadow: 0 0 0 3px rgba(61, 157, 243, .25); }
+#lib-glyph.bad { border-color: #e5534b; box-shadow: 0 0 0 3px rgba(229, 83, 75, .25); }
+#lib-glyph span { position: absolute; left: 22px; top: -2px; white-space: nowrap; background: rgba(24, 29, 36, .95); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; font-size: 11px; color: #f0b0ab; }
+#lib-dialog { position: fixed; top: 118px; left: 270px; width: 320px; z-index: 45; background: rgba(24, 29, 36, .97); border: 1px solid var(--line);
+  border-radius: 8px; padding: 8px 10px; box-shadow: var(--shadow); font-size: 12px; }
+#lib-dialog .ld-head b { font-size: 13px; }
+#lib-dialog .ld-desc { margin: 4px 0 6px; font-size: 11px; }
+#lib-dialog .ld-info { margin-bottom: 6px; color: #9fd0ff; }
+.ld-row { display: flex; gap: 6px; align-items: center; margin: 3px 0; }
+.ld-row > span:first-child { min-width: 110px; }
+.ld-row input[type=text], .ld-row select { flex: 1; min-width: 0; }
+.ld-row > span:last-child { min-width: 22px; }
+.ld-chk { display: block; margin: 2px 0; }
+#lib-dialog .ld-status { min-height: 16px; margin: 6px 0; }
+#lib-dialog .ld-status.err { color: #f0b0ab; }
+#lib-dialog .ld-foot { display: flex; gap: 6px; justify-content: flex-end; }
