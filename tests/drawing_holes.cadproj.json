@@ -1,0 +1,28 @@
+{
+  "format": "cadproj", "version": 1, "name": "Drawing Hole Plate", "units": "mm", "material": "PLA",
+  "parameters": {"L": {"expr": "100"}, "W": {"expr": "50"}, "T": {"expr": "10"}},
+  "features": [
+    {"id": "b1", "type": "box", "name": "Plate", "size": ["L", "W", "T"]},
+    {"id": "hs", "type": "sketch", "name": "Hole points", "plane": {"ref": "XY", "offset": "T"},
+     "points": {"a1": [-40, -17], "a2": [-40, 17], "a3": [40, -17], "a4": [40, 17], "m5": [-15, 0], "cb": [15, 8], "cs": [15, -10]},
+     "entities": [{"id": "e1", "type": "point", "p": "a1"}, {"id": "e2", "type": "point", "p": "a2"},
+                  {"id": "e3", "type": "point", "p": "a3"}, {"id": "e4", "type": "point", "p": "a4"},
+                  {"id": "e5", "type": "point", "p": "m5"}, {"id": "e6", "type": "point", "p": "cb"},
+                  {"id": "e7", "type": "point", "p": "cs"}],
+     "constraints": [{"type": "fix", "p": "a1"}, {"type": "fix", "p": "a2"}, {"type": "fix", "p": "a3"}, {"type": "fix", "p": "a4"},
+                     {"type": "fix", "p": "m5"}, {"type": "fix", "p": "cb"}, {"type": "fix", "p": "cs"}]},
+    {"id": "h1", "type": "hole", "name": "Corner holes", "placement": "sketch", "sketch": "hs", "points": ["e1", "e2", "e3", "e4"],
+     "holeType": "simple", "tapType": "clearance", "standard": {"size": "M3", "fit": "clearance"}, "extent": "all", "drillPoint": "flat"},
+    {"id": "h2", "type": "hole", "name": "M5 tapped", "placement": "sketch", "sketch": "hs", "points": ["e5"],
+     "holeType": "simple", "tapType": "tapped", "threadSize": "M5", "threadModeled": false, "fullTapDepth": false, "tapDepth": "6",
+     "extent": "distance", "depth": "8", "drillPoint": "flat"},
+    {"id": "h3", "type": "hole", "name": "Counterbore", "placement": "sketch", "sketch": "hs", "points": ["e6"],
+     "holeType": "counterbore", "tapType": "clearance", "standard": {"size": "M4", "fit": "clearance"}, "cbDiameter": "8", "cbDepth": "4",
+     "extent": "all", "drillPoint": "flat"},
+    {"id": "h4", "type": "hole", "name": "Countersink", "placement": "sketch", "sketch": "hs", "points": ["e7"],
+     "holeType": "countersink", "tapType": "simple", "diameter": "5", "csDiameter": "10", "csAngle": "90",
+     "extent": "all", "drillPoint": "flat"}
+  ],
+  "bodies": {"b1": {"name": "Plate", "color": "#9fb6cc"}},
+  "rollback": null
+}

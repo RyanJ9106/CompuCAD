@@ -6,6 +6,7 @@
 // step each, and only the touched views are asked for again (a moved view is a cache hit on the server).
 import { api } from '../api.js';
 import { navMode, isDeleteKey } from '../platform.js';
+import { installDims } from './dims.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -18,6 +19,10 @@ const SIDE_ANGLES = [['right', 0], ['top-right', 45], ['top', 90], ['top-left', 
 const ALIGNED = new Set(['right', 'left', 'top', 'bottom']);
 
 const isAligned = (v) => v && v.kind === 'projected' && ALIGNED.has(v.side);
+// a view a section line can be drawn on: base / orthographic projected views (not isometric, not a section or detail)
+const isOrtho = (v) => v && ((v.kind === 'base' && !(typeof v.dir === 'string' && v.dir.startsWith('iso'))) || isAligned(v));
+const parseScale = (t) => { const m = String(t || '').split(':'); const v = m.length === 2 ? parseFloat(m[0]) / parseFloat(m[1]) : parseFloat(t); return v > 0 ? v : 1; };
+const LETTERS = 'ABCDEFGHJKLMNPRSTUVWYZ';
 
 export class DrawingMode {
   constructor(app) {
@@ -71,7 +76,7 @@ export class DrawingMode {
     if (!d) return;
     const changed = !this.cur || this.cur.did !== did;
     this.cur = { did, sid: sid || ((d.sheets || [])[0] || {}).id };
-    if (changed) { this.res = {}; this.sel = null; this.vb = null; }
+    if (changed) { this.res = {}; this.sel = null; this.vb = null; this.ann = null; this.annSel = null; }
     this.app.renderBrowser();
     this.refresh();
   }
@@ -86,7 +91,7 @@ export class DrawingMode {
     if (!s) { this.render(); return; }
     this.refreshFrame();
     const ids = viewIds || s.views.map((v) => v.id);
-    if (ids.length) await this.requestViews(ids);
+    if (ids.length) await this.requestViews(ids); else this.requestAnnots();
   }
 
   async refreshFrame() {
@@ -118,6 +123,7 @@ export class DrawingMode {
     }
     this.render();
     this._status();
+    if (!this.busy.size) this.requestAnnots();   // 6B: annotations follow the views
   }
 
   _status() {
@@ -135,6 +141,7 @@ export class DrawingMode {
     this.app.scheduleSave();
     this.app.renderBrowser();
     if (viewIds === 'frame') this.refreshFrame();
+    else if (viewIds === 'annots') { this.render(); this.requestAnnots(); }
     else if (viewIds) { this.refreshFrame(); this.requestViews(viewIds); }
     else this.render();
   }
@@ -159,7 +166,8 @@ export class DrawingMode {
   deleteView(id) {
     const v = this.view(id); if (!v) return;
     const gone = [id, ...this.descendants(id)];
-    this.edit(() => { const s = this.sheet(); s.views = s.views.filter((x) => !gone.includes(x.id)); for (const g of gone) delete this.res[g]; this.sel = null; }, 'frame');
+    this.edit(() => { const s = this.sheet(); s.views = s.views.filter((x) => !gone.includes(x.id)); for (const g of gone) delete this.res[g]; this.sel = null; if (s.annotations) s.annotations = s.annotations.filter((a) => !gone.includes(a.view)); }, 'frame');
+    this.requestAnnots();
     if (gone.length > 1) this.app.toast(`Deleted ${gone.length} views (with the views projected from it)`);
   }
 
@@ -180,14 +188,18 @@ export class DrawingMode {
     if (name === 'drawing_props') this.openSheetSetup();
     else if (name === 'drawing_base') this.openBaseView();
     else if (name === 'drawing_projected') this.startProjected();
+    else if (name === 'drawing_section') this.startSection();
+    else if (name === 'drawing_detail') this.startDetail();
     else if (name === 'drawing_fit') this.fit();
+    else if (this.runAnnot(name)) { /* 6B annotation tools (dims.js) */ }
     else if (name.startsWith('drawing_') && ['pdf', 'dxf', 'svg', 'png'].includes(name.slice(8))) this.exportAs(name.slice(8));
     app.refreshToolbar();
   }
 
   setTool(t, state) {
     this.tool = t; this.toolState = state || null;
-    this.app.setHint(t === 'projected' ? (state && state.parent ? 'Move the mouse to a side of the view and click to place a projected view (Esc: done)' : 'Click the view to project from') : t === 'base' ? 'Click on the sheet to place the base view (Esc: cancel)' : '');
+    this.app.setHint(t === 'projected' ? (state && state.parent ? 'Move the mouse to a side of the view and click to place a projected view (Esc: done)' : 'Click the view to project from') : t === 'base' ? 'Click on the sheet to place the base view (Esc: cancel)' : (this._hint6a(t, state) || this.annotHint(t)));
+    if (!this.isAnnTool()) { this.annPv = null; this._hover = null; }
     this.app.refreshToolbar();
     this.render();
   }
@@ -195,6 +207,173 @@ export class DrawingMode {
   startProjected() {
     const base = this.sel && this.view(this.sel) ? this.sel : null;
     this.setTool('projected', { parent: base });
+  }
+
+  // ---------------------------------------------------------------- section / detail tools (6A)
+  _hint6a(t, st) {
+    if (t === 'section') {
+      if (!st || !st.parent) return 'Section View: click the view to cut (front, top or side view)';
+      if (st.phase === 'line') return st.pts.length ? 'Click the end of the cutting line (Shift+click adds a bend, Enter finishes; Esc cancels)' : 'Click the start of the cutting line (snaps to hole centres, centre lines, corners)';
+      return 'Move the mouse along the viewing direction and click to place the section (Esc cancels)';
+    }
+    if (t === 'detail') {
+      if (!st || st.phase === 'centre') return 'Detail View: click the centre of the area on a view';
+      if (st.phase === 'radius') return 'Drag or click to set the radius of the detail circle (Esc cancels)';
+      return 'Move the mouse and click to place the enlarged detail view (Esc cancels)';
+    }
+    return '';
+  }
+
+  _okParent(id, kind) {
+    const v = this.view(id); if (!v) return false;
+    if (kind === 'section') return isOrtho(v);
+    return v.kind !== 'detail';
+  }
+
+  startSection() {
+    const id = this.sel && this._okParent(this.sel, 'section') ? this.sel : null;
+    this.setTool('section', { parent: id, pts: [], sheet: [], phase: 'line' });
+  }
+
+  startDetail() {
+    const id = this.sel && this._okParent(this.sel, 'detail') ? this.sel : null;
+    this.setTool('detail', { parent: id, phase: 'centre' });
+  }
+
+  // model plane (u, v of the parent's view) <-> sheet mm, from the parent's last result
+  _frame(id) { const r = this.res[id]; return r && r.c2 && r.at ? { at: r.at, s: r.scale, c2: r.c2 } : null; }
+  toModel(id, p) { const f = this._frame(id); return [f.c2[0] + (p[0] - f.at[0]) / f.s, f.c2[1] + (p[1] - f.at[1]) / f.s]; }
+
+  nextLabel() {
+    const used = new Set(this.views().filter((v) => (v.kind === 'section' || v.kind === 'detail') && v.label).map((v) => v.label));
+    return LETTERS.split('').find((c) => !used.has(c)) || 'Z';
+  }
+
+  // snap a sheet point on view `id`: hole / arc centres, line ends and mid points, centre lines (x / y of a centre or of the
+  // view's reference point), horizontal / vertical to `ref`
+  snapIn(id, p, ref) {
+    const r = this.res[id]; const tol = 8 / this.pxPerMm();
+    let best = null, bd = tol; const xs = [], ys = [];
+    const f = this._frame(id);
+    if (f) { xs.push(f.at[0]); ys.push(f.at[1]); }
+    for (const k of ['visible', 'hidden']) for (const ln of (r && r[k]) || []) {
+      const g = ln.g;
+      if (g && (g.t === 'circle' || g.t === 'arc')) {
+        const d = Math.hypot(g.c[0] - p[0], g.c[1] - p[1]); if (d < bd) { bd = d; best = { p: g.c.slice(), kind: 'centre' }; }
+        xs.push(g.c[0]); ys.push(g.c[1]);
+      } else {
+        const a = ln.p[0], b = ln.p[ln.p.length - 1];
+        for (const q of [a, b, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]]) { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < bd * 0.8) { bd = d * 1.25; best = { p: q.slice(), kind: q === a || q === b ? 'end' : 'mid' }; } }
+      }
+    }
+    if (best) return best;
+    const q = p.slice(); let kind = '';
+    const near = (arr, v) => { let m = null, d = tol * 0.7; for (const a of arr) if (Math.abs(a - v) < d) { d = Math.abs(a - v); m = a; } return m; };
+    const nx = near(xs, p[0]), ny = near(ys, p[1]);
+    if (nx !== null) { q[0] = nx; kind = 'axis'; }
+    if (ny !== null) { q[1] = ny; kind = 'axis'; }
+    if (ref) {
+      if (nx === null && Math.abs(p[0] - ref[0]) < tol * 0.7) { q[0] = ref[0]; kind = 'align'; }
+      if (ny === null && Math.abs(p[1] - ref[1]) < tol * 0.7) { q[1] = ref[1]; kind = 'align'; }
+    }
+    return { p: q, kind };
+  }
+
+  sectionClick(p, e) {
+    const st = this.toolState;
+    if (!st.parent) {
+      const id = this.hitView(p);
+      if (id && this._okParent(id, 'section')) { this.sel = id; this.setTool('section', { parent: id, pts: [], sheet: [], phase: 'line' }); }
+      else if (id) this.app.toast('A section line needs a front, top or side view (not an isometric, section or detail view)');
+      return;
+    }
+    if (st.phase === 'line') {
+      const last = st.sheet[st.sheet.length - 1];
+      const q = this.snapIn(st.parent, p, last).p;
+      if (last && Math.hypot(q[0] - last[0], q[1] - last[1]) < 0.5) return;
+      if (!this._frame(st.parent)) { this.app.toast('The view is still being computed'); return; }
+      st.sheet.push(q); st.pts.push(this.toModel(st.parent, q));
+      if (st.pts.length >= 2 && !e.shiftKey) st.phase = 'place';
+      this.setTool('section', st);
+      return;
+    }
+    this.placeSection(p);
+  }
+
+  _sectionAxis(st) {
+    const a = st.sheet[0], b = st.sheet[1]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const d = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+    return { A: a, w: [-d[1], d[0]] };
+  }
+
+  placeSection(p) {
+    const st = this.toolState; const { A, w } = this._sectionAxis(st);
+    const t = (p[0] - A[0]) * w[0] + (p[1] - A[1]) * w[1];
+    const third = (this.drawing() || {}).projection === 'third';
+    const flip = third ? t >= 0 : t < 0;   // the section sits on the side of the arrows (first angle) / opposite (third angle)
+    const at = [A[0] + t * w[0], A[1] + t * w[1]];
+    const id = this.nextViewId();
+    const v = { id, kind: 'section', parent: st.parent, line: st.pts.map((q) => [+q[0].toFixed(3), +q[1].toFixed(3)]), label: this.nextLabel(), at: [+at[0].toFixed(2), +at[1].toFixed(2)] };
+    if (flip) v.flip = true;
+    this.edit(() => { this.sheet().views.push(v); this.sel = id; }, [id]);
+    this.setTool(null);
+  }
+
+  detailDown(p, e) {
+    const st = this.toolState;
+    if (st.phase === 'centre') {
+      const id = this.hitView(p);
+      if (!id) return;
+      if (!this._okParent(id, 'detail')) { this.app.toast('A detail view cannot be taken from a detail view'); return; }
+      if (!this._frame(id)) { this.app.toast('The view is still being computed'); return; }
+      this.sel = id;
+      this.setTool('detail', { parent: id, phase: 'radius', c: this.snapIn(id, p, null).p, down: { x: e.clientX, y: e.clientY } });
+      return;
+    }
+    if (st.phase === 'radius') { this.setDetailRadius(p); return; }
+    this.placeDetail(p);
+  }
+
+  setDetailRadius(p) {
+    const st = this.toolState; const r = Math.hypot(p[0] - st.c[0], p[1] - st.c[1]);
+    if (r < 1) return;
+    this.setTool('detail', { ...st, phase: 'place', r, down: null, cursor: p });
+  }
+
+  placeDetail(p) {
+    const st = this.toolState; const f = this._frame(st.parent);
+    const parent = this.view(st.parent);
+    const target = f.s * 2;
+    const std = SCALES.map(parseScale).filter((x) => x >= target - 1e-9).sort((a, b) => a - b)[0] || target;
+    const scale = SCALES.find((x) => Math.abs(parseScale(x) - std) < 1e-9) || '2:1';
+    const c = this.toModel(st.parent, st.c);
+    const id = this.nextViewId();
+    const v = { id, kind: 'detail', parent: st.parent, circle: { c: [+c[0].toFixed(3), +c[1].toFixed(3)], r: +(st.r / f.s).toFixed(3) }, label: this.nextLabel(), scale, at: [+p[0].toFixed(2), +p[1].toFixed(2)] };
+    void parent;
+    this.edit(() => { this.sheet().views.push(v); this.sel = id; }, [id]);
+    this.setTool(null);
+  }
+
+  flipSection(id) {
+    const v = this.view(id), r = this.res[id];
+    this.edit(() => {
+      v.flip = !v.flip;
+      if (r && r.plan && r.at) v.at = [+(2 * r.plan.origin[0] - r.at[0]).toFixed(2), +(2 * r.plan.origin[1] - r.at[1]).toFixed(2)];   // to the other side of the line
+    }, [id]);
+  }
+
+  setLabel(id) {
+    const v = this.view(id); const cur = (this.res[id] && this.res[id].label) || v.label || '';
+    const val = prompt('View label (letter)', cur);
+    if (val === null || !val.trim()) return;
+    this.edit(() => { v.label = val.trim().toUpperCase(); }, [id]);
+  }
+
+  setHatch(id) {
+    const v = this.view(id); const h = (this.res[id] && this.res[id].hatch && this.res[id].hatch[0]) || {};
+    const val = prompt('Hatch angle in degrees (empty = automatic)', (v.hatch && v.hatch.angle) ?? h.angle ?? 45);
+    if (val === null) return;
+    this.edit(() => { if (val.trim() === '') delete v.hatch; else v.hatch = { ...(v.hatch || {}), angle: parseFloat(val) }; }, [id]);
   }
 
   openNew() {
@@ -294,10 +473,14 @@ export class DrawingMode {
     const v = this.view(id); if (!v) return;
     const st = { hidden: !(v.kind === 'iso' || (v.kind === 'projected' && !ALIGNED.has(v.side))), tangent: false, ...this.inheritedStyle(v) };
     const items = [];
+    if (v.kind === 'section') items.push(['Flip viewing direction', () => this.flipSection(id)], ['Hatch angle…', () => this.setHatch(id)]);
+    if (v.kind === 'section' || v.kind === 'detail') items.push(['Label…', () => this.setLabel(id)]);
     if (!isAligned(v)) items.push(['Scale…', () => this.scaleDialog(id)]);
     items.push([`Hidden lines: ${st.hidden ? 'on' : 'off'}`, () => this.setStyle(id, 'hidden', !st.hidden)]);
     items.push([`Tangent edges: ${st.tangent ? 'on' : 'off'}`, () => this.setStyle(id, 'tangent', !st.tangent)]);
-    items.push(['Projected view from here', () => { this.sel = id; this.setTool('projected', { parent: id }); }]);
+    if (isOrtho(v)) items.push(['Projected view from here', () => { this.sel = id; this.setTool('projected', { parent: id }); }], ['Section view from here', () => { this.sel = id; this.setTool('section', { parent: id, pts: [], sheet: [], phase: 'line' }); }]);
+    if (v.kind !== 'detail') items.push(['Detail view from here', () => { this.sel = id; this.setTool('detail', { parent: id, phase: 'centre' }); }]);
+    items.push(...this.annotViewItems(id));
     items.push(null, ['Delete view', () => this.deleteView(id), 'Delete']);
     this.app.popMenu(items, x, y);
   }
@@ -378,6 +561,7 @@ export class DrawingMode {
     svg.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       if (this.tool) { this.setTool(null); return; }
+      if (this.annotContext(e, this.toSheet(e))) return;
       const id = this.hitView(this.toSheet(e));
       if (id) { this.sel = id; this.render(); this.viewMenu(id, e.clientX, e.clientY); }
     });
@@ -393,13 +577,17 @@ export class DrawingMode {
     if (e.button !== 0) return;
     const p = this.toSheet(e);
     if (this.tool === 'base') { this.placeBase(p); return; }
+    if (this.tool === 'section') { this.sectionClick(p, e); return; }
+    if (this.tool === 'detail') { this.detailDown(p, e); return; }
     if (this.tool === 'projected') {
       const st = this.toolState || {};
       if (!st.parent) { const id = this.hitView(p); if (id) { this.sel = id; this.setTool('projected', { parent: id }); } return; }
       this.placeProjected(st.parent, p); return;
     }
+    if (this.isAnnTool()) { this.annotDown(e, p); return; }
     const fld = e.target.closest && e.target.closest('[data-field]');
     if (fld) { this.editField(fld.dataset.field); return; }
+    if (this.annotDown(e, p)) return;
     const id = this.hitView(p);
     this.sel = id; this.render();
     if (id) { this._drag = { id, p0: p, d: [0, 0], moved: false }; this.svg.setPointerCapture(e.pointerId); }
@@ -409,10 +597,12 @@ export class DrawingMode {
   _move(e) {
     if (this._pan) { this.pan(e.clientX - this._pan.x, e.clientY - this._pan.y); this._pan = { x: e.clientX, y: e.clientY }; return; }
     const p = this.vb ? this.toSheet(e) : null;
+    if (this.annotMove(e, p)) return;
     if (this._drag && p) {
       const g = this._drag, v = this.view(g.id);
       let d = [p[0] - g.p0[0], p[1] - g.p0[1]];
       if (isAligned(v)) d = (v.side === 'left' || v.side === 'right') ? [d[0], 0] : [0, d[1]];
+      else if (v.kind === 'section' && this.res[v.id] && this.res[v.id].plan) { const w = this.res[v.id].plan.w; const k = d[0] * w[0] + d[1] * w[1]; d = [k * w[0], k * w[1]]; }   // stays in line with its cutting line
       if (!g.moved && Math.hypot(d[0], d[1]) * this.pxPerMm() < 3) return;
       g.moved = true; g.d = d;
       this._dragShow();
@@ -420,20 +610,30 @@ export class DrawingMode {
     }
     if (this.tool === 'projected' && this.toolState && this.toolState.parent && p) { this.toolState.cursor = p; this._ghost(); }
     else if (this.tool === 'base' && p) { this.toolState.cursor = p; this._ghost(); }
+    else if ((this.tool === 'section' || this.tool === 'detail') && p && this.toolState) { this.toolState.cursor = p; this._ghost(); }
   }
 
   _up(e) {
     if (this._pan) { this._pan = null; return; }
+    if (this.annotUp(e)) return;
+    const ts = this.toolState;
+    if (this.tool === 'detail' && ts && ts.phase === 'radius' && ts.down) {   // press at the centre, drag, release = radius
+      const moved = Math.hypot(e.clientX - ts.down.x, e.clientY - ts.down.y); ts.down = null;
+      if (moved > 4) this.setDetailRadius(this.toSheet(e));
+      return;
+    }
     const g = this._drag; this._drag = null;
     if (!g || !g.moved) return;
     const v = this.view(g.id);
     const moving = [g.id, ...this.descendants(g.id).filter((c) => this._followsParentMove(c, g.id))];
+    // sections / details projected from a moved view are asked for again (cutting line, circle and alignment follow): cache hits
+    const again = this.descendants(g.id).filter((c) => !moving.includes(c) && ['section', 'detail'].includes((this.view(c) || {}).kind));
     this.edit(() => {
-      const a = this.atOf(v);
+      const a = v.kind === 'section' && this.res[g.id] ? this.res[g.id].at : this.atOf(v);
       v.at = [+(a[0] + g.d[0]).toFixed(2), +(a[1] + g.d[1]).toFixed(2)];
       // shift the local results too, so nothing jumps while the server answers
       for (const id of moving) this._shiftRes(id, id === g.id || !isAligned(this.view(id)) ? g.d : this._alignedShift(this.view(id), g.d));
-    }, moving);
+    }, [...moving, ...again]);
   }
 
   // does view c move when its ancestor `root` is dragged? aligned projected views follow in their aligned coordinate
@@ -450,6 +650,9 @@ export class DrawingMode {
     for (const k of ['visible', 'hidden', 'tangent', 'thread']) for (const ln of r[k] || []) { ln.p = ln.p.map(mv); if (ln.g && ln.g.c) ln.g.c = mv(ln.g.c); }
     r.bbox = [r.bbox[0] + d[0], r.bbox[1] + d[1], r.bbox[2] + d[0], r.bbox[3] + d[1]];
     r.at = mv(r.at);
+    for (const h of r.hatch || []) h.lines = h.lines.map((l) => l.map(mv));
+    for (const it of r.extra || []) { if (it.p) it.p = Array.isArray(it.p[0]) ? it.p.map(mv) : mv(it.p); if (it.c) it.c = mv(it.c); }
+    if (r.plan) { if (r.plan.origin) r.plan.origin = mv(r.plan.origin); }
     if (r.caption) r.caption.p = mv(r.caption.p);
   }
 
@@ -460,6 +663,7 @@ export class DrawingMode {
       const el = this.svg.querySelector(`g.dview[data-vid="${id}"]`); if (!el) continue;
       const d = id === g.id ? g.d : this._alignedShift(this.view(id), g.d);
       el.setAttribute('transform', `translate(${d[0]} ${-d[1]})`);
+      this.svg.querySelectorAll(`g.dann[data-vid="${id}"]`).forEach((a) => a.setAttribute('transform', `translate(${d[0]} ${-d[1]})`));
     }
   }
 
@@ -487,6 +691,7 @@ export class DrawingMode {
   }
 
   onKey(e) {
+    if (this.annotKey(e)) return true;
     if (e.key === 'Escape') {
       if (this.tool) { this.setTool(null); return true; }
       if (this.sel) { this.sel = null; this.render(); return true; }
@@ -496,6 +701,9 @@ export class DrawingMode {
     const k = e.key.toLowerCase();
     if (k === 'f' && !e.altKey) { this.fit(); return true; }
     if (k === 'p' && !e.altKey) { this.run('drawing_projected'); return true; }
+    if (k === 's' && !e.altKey && !e.ctrlKey && !e.metaKey) { this.run('drawing_section'); return true; }
+    if (k === 'd' && !e.altKey && !e.ctrlKey && !e.metaKey) { this.run('drawing_detail'); return true; }
+    if (e.key === 'Enter' && this.tool === 'section' && this.toolState && this.toolState.phase === 'line' && this.toolState.pts.length >= 2) { this.toolState.phase = 'place'; this.setTool('section', this.toolState); return true; }
     if (k.length === 1 && !e.altKey) return true;   // the solid shortcuts (E, H, F ...) don't apply on a sheet
     return false;
   }
@@ -543,12 +751,18 @@ export class DrawingMode {
       const r = this.res[v.id];
       const busy = this.busy.has(v.id);
       const cls = ['dview', v.id === this.sel ? 'sel' : '', busy ? 'busy' : '', r && r.approx ? 'approx' : '', r && r.error ? 'err' : ''].join(' ');
-      const tip = r ? `${v.kind === 'base' ? 'Base' : v.kind === 'iso' ? 'Isometric' : 'Projected'} view ${v.id}, ${r.scaleText || ''}${r.approx ? ' (approximate: the exact projection took too long)' : ''}${r.error ? ' - ' + r.error : ''}` : v.id;
+      const tip = r ? `${v.kind === 'base' ? 'Base' : v.kind === 'iso' ? 'Isometric' : v.kind === 'section' ? 'Section' : v.kind === 'detail' ? 'Detail' : 'Projected'} view ${v.id}, ${r.scaleText || ''}${r.approx ? ' (approximate: the exact projection took too long)' : ''}${r.error ? ' - ' + r.error : ''}` : v.id;
       out.push(`<g class="${cls}" data-vid="${esc(v.id)}"><title>${esc(tip)}</title>`);
       if (r && !r.error) {
+        for (const h of r.hatch || []) for (const l of h.lines || []) out.push(`<polyline class="l-hatch" points="${l.map((q) => `${q[0]},${Y(q[1])}`).join(' ')}" stroke-width="0.18"/>`);
         for (const k of ['thread', 'tangent', 'hidden', 'visible']) {
           const st = LINE[k];
           for (const ln of r[k] || []) out.push(geo(ln, 'l-' + k, st.w, st.dash));
+        }
+        for (const it of r.extra || []) {   // 6A: cutting line, arrows, letters, detail circles (same render items as the sheet frame)
+          if (it.t === 'text') out.push(`<text x="${it.p[0]}" y="${Y(it.p[1])}" font-size="${(it.h / 0.716).toFixed(3)}" text-anchor="${it.anchor || 'start'}">${esc(it.s)}</text>`);
+          else if (it.t === 'circle') out.push(`<circle cx="${it.c[0]}" cy="${Y(it.c[1])}" r="${it.r}" stroke-width="${it.w}"/>`);
+          else out.push(geo(it, it.fill ? 'dw-fill' : it.dash === 'center' ? 'dw-center' : '', it.w, it.dash === 'center' ? '8 1 1 1' : null));
         }
         if (r.caption) out.push(`<text x="${r.caption.p[0]}" y="${Y(r.caption.p[1])}" font-size="${(r.caption.h / 0.716).toFixed(3)}" text-anchor="middle">${esc(r.caption.s)}</text>`);
       }
@@ -558,8 +772,10 @@ export class DrawingMode {
       if (r && r.error && !busy) out.push(`<text class="dw-err" x="${(bb[0] + bb[2]) / 2}" y="${Y((bb[1] + bb[3]) / 2)}" text-anchor="middle" font-size="3.5">${esc(r.error.slice(0, 80))}</text>`);
       out.push('</g>');
     }
+    out.push(this.annotSvg());
     out.push('<g id="dw-ghost"></g>');
     this.svg.innerHTML = out.join('');
+    this._pvDraw(); this._hoverDraw();
     this._ghost();
     this._status();
   }
@@ -579,6 +795,44 @@ export class DrawingMode {
     } else if (this.tool === 'base' && st && st.cursor) {
       const c = st.cursor;
       g.innerHTML = `<rect class="dw-ghost" x="${c[0] - 25}" y="${Y(c[1] + 18)}" width="50" height="36"/><text class="dw-glabel" x="${c[0]}" y="${Y(c[1]) + 1.5}" text-anchor="middle" font-size="4">${esc(st.dir || 'front')}</text>`;
+    } else if (this.tool === 'section' && st && st.parent) {
+      const f = this._frame(st.parent);
+      let h = '';
+      const cur = st.cursor;
+      const pts = st.sheet.slice();
+      if (st.phase === 'line' && cur && f) {
+        const sn = this.snapIn(st.parent, cur, pts[pts.length - 1]); const q = sn.p;
+        const all = [...pts, q];
+        h += `<polyline class="dw-gline" style="stroke-dasharray:3 1.5 1 1.5;stroke-width:.4" points="${all.map((a) => `${a[0]},${Y(a[1])}`).join(' ')}"/>`;
+        h += `<rect class="dw-ghost" style="fill:#3d9df3" x="${q[0] - 0.8}" y="${Y(q[1]) - 0.8}" width="1.6" height="1.6"/>`;
+        if (sn.kind) h += `<text class="dw-glabel" x="${q[0] + 2.5}" y="${Y(q[1]) - 2.5}" font-size="3">${esc({ centre: 'centre', end: 'end', mid: 'mid', axis: 'centre line', align: 'aligned' }[sn.kind] || '')}</text>`;
+      } else if (st.phase === 'place' && st.sheet.length >= 2) {
+        const { A, w } = this._sectionAxis(st);
+        h += `<polyline class="dw-gline" style="stroke-dasharray:3 1.5 1 1.5;stroke-width:.4" points="${pts.map((a) => `${a[0]},${Y(a[1])}`).join(' ')}"/>`;
+        if (cur) {
+          const t = (cur[0] - A[0]) * w[0] + (cur[1] - A[1]) * w[1]; const sg = t >= 0 ? 1 : -1;
+          const c = [A[0] + t * w[0], A[1] + t * w[1]];
+          const L = Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]);
+          const dx = (pts[1][0] - pts[0][0]) / L, dy = (pts[1][1] - pts[0][1]) / L;
+          const ctr = [c[0] + dx * L / 2, c[1] + dy * L / 2];
+          const hw = Math.abs(dx) * L / 2 + Math.abs(dy) * 16, hh = Math.abs(dy) * L / 2 + Math.abs(dx) * 16;
+          h += `<line class="dw-gline" x1="${A[0]}" y1="${Y(A[1])}" x2="${c[0]}" y2="${Y(c[1])}"/>`;
+          h += `<rect class="dw-ghost" x="${ctr[0] - hw}" y="${Y(ctr[1] + hh)}" width="${2 * hw}" height="${2 * hh}"/>`;
+          const a2 = pts[pts.length - 1], tip = [a2[0] + sg * w[0] * 9, a2[1] + sg * w[1] * 9];
+          h += `<line class="dw-gline" style="stroke-width:.6;stroke-dasharray:none" x1="${a2[0]}" y1="${Y(a2[1])}" x2="${tip[0]}" y2="${Y(tip[1])}"/><text class="dw-glabel" x="${ctr[0]}" y="${Y(ctr[1])}" text-anchor="middle" font-size="4">view direction</text>`;
+        }
+      }
+      g.innerHTML = h;
+    } else if (this.tool === 'detail' && st && st.parent && st.phase !== 'centre') {
+      const f = this._frame(st.parent); let h = '';
+      if (st.phase === 'radius' && st.cursor) {
+        const r = Math.hypot(st.cursor[0] - st.c[0], st.cursor[1] - st.c[1]);
+        h += `<circle class="dw-ghost" cx="${st.c[0]}" cy="${Y(st.c[1])}" r="${r}"/><line class="dw-gline" x1="${st.c[0]}" y1="${Y(st.c[1])}" x2="${st.cursor[0]}" y2="${Y(st.cursor[1])}"/>`;
+      } else if (st.phase === 'place' && st.cursor && f) {
+        const std = Math.max(f.s * 2, 1e-6);
+        h += `<circle class="dw-ghost" cx="${st.c[0]}" cy="${Y(st.c[1])}" r="${st.r}"/><circle class="dw-ghost" cx="${st.cursor[0]}" cy="${Y(st.cursor[1])}" r="${st.r * std / f.s}"/><line class="dw-gline" x1="${st.c[0]}" y1="${Y(st.c[1])}" x2="${st.cursor[0]}" y2="${Y(st.cursor[1])}"/>`;
+      }
+      g.innerHTML = h;
     } else g.innerHTML = '';
   }
 
@@ -621,5 +875,7 @@ export class DrawingMode {
     this.refresh();
   }
 }
+
+installDims(DrawingMode);   // 6B dimensions / annotations (dims.js)
 
 export const DRAWING_ICON = '<svg class="ui-ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx=".5"/><path d="M9 13.5v-3h5.5M4 5h4v4H4z"/></svg>';

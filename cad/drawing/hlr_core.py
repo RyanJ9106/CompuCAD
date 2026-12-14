@@ -307,6 +307,208 @@ def project_poly(shapes, basis, deflection=None):
     return out
 
 
+# --------------------------------------------------------------------------- section cut (6A)
+def _faces_of(shape):
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopExp import TopExp
+    from OCP.TopTools import TopTools_IndexedMapOfShape
+    m = TopTools_IndexedMapOfShape()
+    TopExp.MapShapes_s(shape, TopAbs_FACE, m)
+    return m
+
+
+def _halfspace(origin, n, size, around):
+    """Box occupying {P : (P - origin) . n in [0, size]} and a `size` square around the point `around` projected on the plane."""
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    nz = gp_Dir(*n)
+    a = (1.0, 0.0, 0.0) if abs(n[0]) < 0.9 else (0.0, 1.0, 0.0)
+    xd = gp_Dir(*a).Crossed(nz)
+    yd = nz.Crossed(xd)
+    t = sum((around[i] - origin[i]) * n[i] for i in range(3))
+    c = [around[i] - t * n[i] for i in range(3)]
+    o = gp_Pnt(*[c[i] - size / 2 * xd.Coord(i + 1) - size / 2 * yd.Coord(i + 1) for i in range(3)])
+    return BRepPrimAPI_MakeBox(gp_Ax2(o, nz, xd), size, size, size).Shape()
+
+
+def _cut_tags(shape, tags, tool):
+    """shape - tool with the face names carried through the boolean: (result | None, tags of its faces)."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+    op = BRepAlgoAPI_Cut(shape, tool)
+    if not op.IsDone():
+        return None, []
+    res = op.Shape()
+    fin, fout = _faces_of(shape), _faces_of(res)
+    out = [None] * fout.Extent()
+    for i in range(1, fin.Extent() + 1):
+        f = fin.FindKey(i)
+        tg = tags[i - 1] if i - 1 < len(tags) else None
+        if op.IsDeleted(f):
+            continue
+        mods = op.Modified(f)
+        if mods.Size() > 0:
+            for m in mods:
+                j = fout.FindIndex(m)
+                if j:
+                    out[j - 1] = tg
+        else:
+            j = fout.FindIndex(f)
+            if j:
+                out[j - 1] = tg
+    return res, out
+
+
+def _cut_faces(shape, origin, w, tol):
+    """Faces of `shape` lying in the plane through `origin` with outward normal -w (the faces the cut made)."""
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Plane
+    from OCP.TopAbs import TopAbs_REVERSED
+    from OCP.TopoDS import TopoDS
+    m = _faces_of(shape)
+    out = []
+    for i in range(1, m.Extent() + 1):
+        f = TopoDS.Face_s(m.FindKey(i))
+        sf = BRepAdaptor_Surface(f)
+        if sf.GetType() != GeomAbs_Plane:
+            continue
+        pl = sf.Plane()
+        nd = pl.Axis().Direction()
+        n = [nd.X(), nd.Y(), nd.Z()]
+        if f.Orientation() == TopAbs_REVERSED:
+            n = [-x for x in n]
+        if _dot(n, w) > -0.9999:
+            continue
+        loc = pl.Location()
+        if abs(sum((c - o) * k for c, o, k in zip((loc.X(), loc.Y(), loc.Z()), origin, w))) > tol:
+            continue
+        out.append(f)
+    return out
+
+
+def _face_loops(face, right, up, defl=0.004):
+    """Closed polylines (2D, view plane) of every wire of a planar face."""
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.BRepTools import BRepTools_WireExplorer
+    from OCP.GCPnts import GCPnts_QuasiUniformDeflection
+    from OCP.GeomAbs import GeomAbs_Line
+    from OCP.TopAbs import TopAbs_REVERSED, TopAbs_WIRE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+    loops = []
+    ex = TopExp_Explorer(face, TopAbs_WIRE)
+    while ex.More():
+        w = TopoDS.Wire_s(ex.Current())
+        ex.Next()
+        pts = []
+        we = BRepTools_WireExplorer(w, face)
+        while we.More():
+            e = we.Current()
+            we.Next()
+            c = BRepAdaptor_Curve(e)
+            if c.GetType() == GeomAbs_Line:
+                q = [c.Value(c.FirstParameter()), c.Value(c.LastParameter())]
+            else:
+                qd = GCPnts_QuasiUniformDeflection(c, defl)
+                q = [qd.Value(k) for k in range(1, qd.NbPoints() + 1)] if qd.IsDone() and qd.NbPoints() > 1 else [c.Value(c.FirstParameter()), c.Value(c.LastParameter())]
+            seg = [[_dot((p.X(), p.Y(), p.Z()), right), _dot((p.X(), p.Y(), p.Z()), up)] for p in q]
+            if e.Orientation() == TopAbs_REVERSED:
+                seg.reverse()
+            pts.extend(seg if not pts else seg[1:] if (abs(pts[-1][0] - seg[0][0]) + abs(pts[-1][1] - seg[0][1]) < 1e-6) else seg)
+        if len(pts) > 2 and abs(pts[0][0] - pts[-1][0]) + abs(pts[0][1] - pts[-1][1]) < 1e-6:
+            pts.pop()
+        if len(pts) >= 3:
+            loops.append([[round(a, 6), round(b, 6)] for a, b in pts])
+    return loops
+
+
+def section_shapes(shapes, tags, clip, basis):
+    """Cut the shapes by the section line `clip` and return (pieces, hatch).
+
+    clip = {pts: [[x,y,z]] 3D points of the cutting line (all on the cutting surface), ds: [[dx,dy,dz]] segment directions,
+            ws: [[..]] viewing direction of each segment (material on the viewer's side, w . (P - a) < 0, is removed),
+            axis: [x,y,z] the parent's eye direction (bends turn about it)}
+    pieces = [{"shape", "b" (index in `shapes`), "tags"}] ; hatch = [{"p": piece index, "loops": [[[x, y]...]]}].
+    Several segments: each body is split at the bisecting planes of the bends, piece k is cut by plane k, and every piece
+    is turned about the bend points into the plane of the first segment (aligned section)."""
+    from OCP.BRepBndLib import BRepBndLib
+    from OCP.Bnd import Bnd_Box
+    from OCP.TopLoc import TopLoc_Location
+    from OCP.TopoDS import TopoDS
+    from OCP.gp import gp_Ax1, gp_Trsf
+    pts, ds, ws = clip["pts"], clip["ds"], clip["ws"]
+    n = len(ds)
+    box = Bnd_Box()
+    for s in shapes:
+        BRepBndLib.Add_s(s, box)
+    lo, hi = box.CornerMin(), box.CornerMax()
+    cen = [(lo.X() + hi.X()) / 2, (lo.Y() + hi.Y()) / 2, (lo.Z() + hi.Z()) / 2]
+    diag = math.sqrt((hi.X() - lo.X()) ** 2 + (hi.Y() - lo.Y()) ** 2 + (hi.Z() - lo.Z()) ** 2)
+    ext = max((math.sqrt(sum((a - b) ** 2 for a, b in zip(p, cen))) for p in pts), default=0.0)
+    size = 3.0 * (diag + ext) + 10.0
+    tol = max(1e-5, diag * 1e-7)
+    right, up, _eye = basis
+    # turn of segment k about the bend before it: from d_k to d_(k-1)
+    axis = clip["axis"]
+    rots = [0.0]
+    for k in range(1, n):
+        a, b = ds[k], ds[k - 1]
+        cr = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+        rots.append(math.atan2(_dot(cr, axis), _dot(a, b)))
+    pieces, hatch = [], []
+    for bi, (shape, tg) in enumerate(zip(shapes, tags)):
+        base_tags = list(tg) if tg is not None else [None] * _faces_of(shape).Extent()
+        for k in range(n):
+            tools = [(pts[k], [-x for x in ws[k]])]      # the removed side of plane k
+            if k < n - 1:
+                nd = [ds[k][i] + ds[k + 1][i] for i in range(3)]
+                tools.append((pts[k + 1], nd))           # beyond the bisecting plane after bend k + 1
+            if k > 0:
+                nd = [ds[k - 1][i] + ds[k][i] for i in range(3)]
+                tools.append((pts[k], [-x for x in nd]))
+            cur, ctags = shape, base_tags
+            for org, nrm in tools:
+                nl = math.sqrt(_dot(nrm, nrm)) or 1.0
+                nrm = [x / nl for x in nrm]
+                if cur is None:
+                    break
+                cur, ctags = _cut_tags(cur, ctags, _halfspace(org, nrm, size, cen))
+            if cur is None or _faces_of(cur).Extent() == 0:
+                continue
+            cutf = _cut_faces(cur, pts[k], ws[k], tol)
+            ctags = [t if t is not None else "sec" for t in ctags]
+            loc_shape = cur
+            for j in range(k, 0, -1):          # turn into the plane of segment 0, bend by bend
+                tr = gp_Trsf()
+                tr.SetRotation(gp_Ax1(gp_Pnt(*pts[j]), gp_Dir(*axis)), rots[j])
+                loc_shape = loc_shape.Moved(TopLoc_Location(tr))
+                cutf = [TopoDS.Face_s(f.Moved(TopLoc_Location(tr))) for f in cutf]
+            idx = len(pieces)
+            pieces.append({"shape": loc_shape, "b": bi, "tags": ctags})
+            loops = []
+            for f in cutf:
+                loops.append(_face_loops(f, right, up))
+            if loops:
+                hatch.append({"p": idx, "faces": loops})
+    return pieces, hatch
+
+
+def run_msg(msg):
+    """One projection request (worker process or in-process): {breps, basis, mode?, clip?, tags?} -> reply dict."""
+    try:
+        shapes = [read_brep(b) for b in msg["breps"]]
+        extra = {}
+        clip = msg.get("clip")
+        if clip:
+            pieces, hatch = section_shapes(shapes, msg.get("tags") or [None] * len(shapes), clip, msg["basis"])
+            if not pieces:
+                return {"ok": False, "final": True, "error": "The cutting line does not cut any part"}
+            shapes = [p["shape"] for p in pieces]
+            extra = {"pieces": [{"b": p["b"], "tags": p["tags"]} for p in pieces], "hatch": hatch}
+        segs = project_poly(shapes, msg["basis"]) if msg.get("mode") == "poly" else project_exact(shapes, msg["basis"])
+        return {"ok": True, "segs": segs, **extra}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": f"{exc.__class__.__name__}: {exc}"}
+
+
 # --------------------------------------------------------------------------- worker process
 def _read_msg(f):
     h = f.read(4)
@@ -330,14 +532,7 @@ def worker_main():
         msg = _read_msg(inp)
         if msg is None:
             return
-        try:
-            shapes = [read_brep(b) for b in msg["breps"]]
-            if msg.get("mode") == "poly":
-                res = {"ok": True, "segs": project_poly(shapes, msg["basis"])}
-            else:
-                res = {"ok": True, "segs": project_exact(shapes, msg["basis"])}
-        except Exception as exc:  # noqa: BLE001
-            res = {"ok": False, "error": f"{exc.__class__.__name__}: {exc}"}
+        res = run_msg(msg)
         _write_msg(out, res)
 
 

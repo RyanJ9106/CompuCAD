@@ -97,7 +97,15 @@ export const COMMANDS = [
   { name: 'drawing_props', group: 'SHEET', title: 'Sheet & title block: size, orientation, projection, title fields', label: 'Drawing: Sheet & Title Block' },
   { name: 'drawing_base', group: 'VIEWS', title: 'Base View: a view of the model from a direction, at a scale', label: 'Drawing: Base View' },
   { name: 'drawing_projected', group: 'VIEWS', title: 'Projected View (P): click a view, move the mouse to a side, click', label: 'Drawing: Projected View' },
+  { name: 'drawing_section', group: 'VIEWS', title: 'Section View (S): click a view, click the cutting line (2 points; Shift+click adds a bend), move to place', label: 'Drawing: Section View' },
+  { name: 'drawing_detail', group: 'VIEWS', title: 'Detail View (D): click the centre on a view, set the radius, place the enlarged view', label: 'Drawing: Detail View' },
   { name: 'drawing_fit', group: 'VIEWS', title: 'Fit the sheet (F)', label: 'Drawing: Fit Sheet' },
+  // ANNOTATE (web/js/drawing/dims.js, Stage 6B): dimensions, callouts, notes, centre marks on the sheet
+  { name: 'drawing_dim', group: 'ANNOTATE', title: 'Dimension (M): pick lines / points / circles, move the label, click to place', label: 'Drawing: Dimension' },
+  { name: 'drawing_ordinate', group: 'ANNOTATE', title: 'Ordinate Dimensions: pick a base edge or point, then the points to measure from it', label: 'Drawing: Ordinate Dimensions' },
+  { name: 'drawing_callout', group: 'ANNOTATE', title: 'Hole Callout: pick a hole edge, click to place (size, depth, thread from the hole feature)', label: 'Drawing: Hole Callout' },
+  { name: 'drawing_note', group: 'ANNOTATE', title: 'Note: click an edge for a leader (optional), click to place the text', label: 'Drawing: Note' },
+  { name: 'drawing_centermark', group: 'ANNOTATE', title: 'Centre Mark: pick a circle (mark) or two lines / circles (centre line)', label: 'Drawing: Centre Mark', more: true },
   { name: 'drawing_pdf', group: 'EXPORT', title: 'Export PDF (vector, true scale)', label: 'Drawing: Export PDF' },
   { name: 'drawing_dxf', group: 'EXPORT', title: 'Export DXF (layers, 1:1 paper size)', label: 'Drawing: Export DXF' },
   { name: 'drawing_svg', group: 'EXPORT', title: 'Export SVG', label: 'Drawing: Export SVG', more: true },
@@ -107,7 +115,7 @@ export const COMMANDS = [
 export const SOLID_GROUPS = ['CREATE', 'MODIFY', 'ASSEMBLE', 'PATTERN', 'CONSTRUCT', 'ADVANCED', 'MAKE', 'SEARCH'];
 export const INSPECT_GROUPS = ['INSPECT'];
 export const PRINT_GROUPS = ['SETUP', 'ORIENT', 'CHECK', 'OUTPUT'];
-export const DRAWING_GROUPS = ['SHEET', 'VIEWS', 'EXPORT'];
+export const DRAWING_GROUPS = ['SHEET', 'VIEWS', 'ANNOTATE', 'EXPORT'];
 
 // toolbar groups in the [{group, tools: [[name, title, icon?], ...]}] shape used by renderToolbar
 const toolGroups = (groups) => groups.map((group) => ({

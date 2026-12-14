@@ -1,0 +1,13 @@
+{
+  "format": "cadproj", "version": 1, "name": "Section Block", "units": "mm", "material": "PLA",
+  "parameters": {"L": {"expr": "60"}, "W": {"expr": "40"}, "H": {"expr": "30"}, "D": {"expr": "10", "comment": "through hole"},
+                 "R": {"expr": "5", "comment": "corner fillet"}, "pd": {"expr": "12", "comment": "pocket depth"}},
+  "features": [
+    {"id": "b1", "type": "box", "name": "Block", "size": ["L", "W", "H"], "position": [0, 0, 0], "centered": false, "operation": "new"},
+    {"id": "fl1", "type": "fillet", "name": "Corner fillets", "radius": "R", "edges": {"selector": "|Z"}},
+    {"id": "hole", "type": "cylinder", "name": "Through hole", "diameter": "D", "height": "H + 2", "position": [20, 20, -1], "operation": "cut"},
+    {"id": "pk", "type": "box", "name": "Pocket", "size": [20, 20, "pd"], "position": [35, 10, "H - pd"], "centered": false, "operation": "cut"}
+  ],
+  "bodies": {"b1": {"name": "Block", "color": "#c49a6c"}},
+  "rollback": null
+}

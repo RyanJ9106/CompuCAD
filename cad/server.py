@@ -460,6 +460,19 @@ def api_drawing_view(req: DrawingReq):
     return _guard(lambda: service.drawing_views(req.project, req.drawing, req.sheet, req.views))
 
 
+class AnnotateReq(BaseModel):
+    project: dict
+    drawing: str | None = None
+    sheet: str | None = None
+    extra: list | None = None        # annotations not in the project yet (tool preview)
+
+
+@app.post("/api/drawing/annotate")
+def api_drawing_annotate(req: AnnotateReq):
+    """6B: the sheet's dimensions / centre marks / callouts / notes laid out on the (cached) views."""
+    return _guard(lambda: service.drawing_annotations(req.project, req.drawing, req.sheet, req.extra))
+
+
 @app.post("/api/drawing/export")
 def api_drawing_export(req: DrawingReq):
     def run():

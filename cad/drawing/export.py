@@ -13,11 +13,11 @@ import math
 
 # class -> (width mm, dash, layer)
 STYLES = {"visible": (0.5, None, "VISIBLE"), "hidden": (0.25, "hidden", "HIDDEN"), "tangent": (0.18, None, "VISIBLE"),
-          "thread": (0.25, None, "VISIBLE")}
+          "thread": (0.25, None, "VISIBLE"), "hatch": (0.18, None, "HATCH")}
 DASHES = {"hidden": (3.0, 1.0), "center": (8.0, 1.0, 1.0, 1.0)}   # mm on / off pattern
 LAYERS = {"VISIBLE": (7, 50, "CONTINUOUS"), "HIDDEN": (7, 25, "HIDDEN_ISO"), "CENTER": (7, 18, "CENTER_ISO"),
-          "DIM": (7, 25, "CONTINUOUS"), "TEXT": (7, 25, "CONTINUOUS"), "BORDER": (7, 35, "CONTINUOUS")}
-FONT = ["Arial", "Helvetica", "Liberation Sans", "DejaVu Sans"]
+          "DIM": (7, 25, "CONTINUOUS"), "HATCH": (7, 18, "CONTINUOUS"), "TEXT": (7, 25, "CONTINUOUS"), "BORDER": (7, 35, "CONTINUOUS")}
+FONT = ["Arial", "Helvetica", "Liberation Sans", "DejaVu Sans", "Segoe UI Symbol", "Apple Symbols"]   # last two: ⌴ ⌵ (6B)
 CAP = 0.716   # cap height / em of the sans fonts above
 
 
@@ -34,6 +34,11 @@ def render_list(frame, views):
                 if dash:
                     it["dash"] = dash
                 items.append(it)
+        for h in res.get("hatch") or []:   # 6A: section hatching = thin lines on the HATCH layer
+            w, _d, layer = STYLES["hatch"]
+            for p in h.get("lines") or []:
+                items.append({"t": "geo", "p": p, "g": None, "w": w, "layer": layer, "cls": "hatch", "view": vid})
+        items.extend({**it, "view": vid} for it in res.get("extra") or [])   # 6A: cutting line, arrows, letters, detail circles
         if res.get("caption"):
             items.append(res["caption"])
     return items
@@ -51,18 +56,26 @@ def _figure(items, w, h):
     ax.set_ylim(0, h)
     ax.set_aspect("equal")
     ax.axis("off")
+    from matplotlib.patches import Polygon
     groups = {}
     for it in items:
         t = it["t"]
         lw = it.get("w", 0.25) * pt
+        col = it.get("color", "black")
         dash = it.get("dash")
         ls = (0, tuple(x * pt for x in DASHES[dash])) if dash else "solid"
         g = it.get("g") if t == "geo" else None
         if t == "circle" or (g and g["t"] == "circle"):
             c, r = (it["c"], it["r"]) if t == "circle" else (g["c"], g["r"])
-            ax.add_patch(Circle(c, r, fill=False, lw=lw, ls=ls, ec="black", capstyle="round"))
+            ax.add_patch(Circle(c, r, fill=False, lw=lw, ls=ls, ec=col, capstyle="round"))
         elif g and g["t"] == "arc":
-            ax.add_patch(Arc(g["c"], 2 * g["r"], 2 * g["r"], theta1=g["a0"], theta2=g["a1"], lw=lw, ls=ls, ec="black", capstyle="round"))
+            ax.add_patch(Arc(g["c"], 2 * g["r"], 2 * g["r"], theta1=g["a0"], theta2=g["a1"], lw=lw, ls=ls, ec=col, capstyle="round"))
+        elif t == "poly":   # filled arrow heads (6B)
+            ax.add_patch(Polygon(it["p"], closed=True, fill=True, fc=col, ec=col, lw=lw, joinstyle="miter"))
+        elif t == "line" and it.get("fill"):
+            ax.add_patch(Polygon(it["p"], closed=True, fc=col, ec=col, lw=lw))
+        elif t in ("line", "geo") and col != "black":
+            ax.plot([p[0] for p in it["p"]], [p[1] for p in it["p"]], lw=lw, ls=ls, color=col, solid_capstyle="round")
         elif t in ("line", "geo"):
             pts = list(it["p"])
             if it.get("closed"):
@@ -71,7 +84,7 @@ def _figure(items, w, h):
         elif t == "text":
             ha = {"start": "left", "middle": "center", "end": "right"}.get(it.get("anchor"), "left")
             ax.text(it["p"][0], it["p"][1], it["s"], fontsize=it["h"] / CAP * pt, ha=ha, va="baseline", family=_fonts(),
-                    color="black")
+                    color=col, rotation=it.get("rot", 0.0), rotation_mode="anchor")
     for (lw, dash), segs in groups.items():
         ls = (0, tuple(x * pt for x in DASHES[dash])) if dash else "solid"
         ax.add_collection(LineCollection(segs, linewidths=lw, linestyles=[ls], colors="black", capstyle="round",
@@ -130,9 +143,15 @@ def to_svg(items, w, h):
         dash = it.get("dash")
         da = f' stroke-dasharray="{" ".join(str(x) for x in DASHES[dash])}"' if dash else ""
         g = it.get("g") if t == "geo" else None
+        if it.get("color"):
+            da += f' stroke="{it["color"]}"'
         if t == "circle" or (g and g["t"] == "circle"):
             c, r = (it["c"], it["r"]) if t == "circle" else (g["c"], g["r"])
             out.append(f'<circle cx="{c[0]}" cy="{Y(c[1])}" r="{r}" stroke-width="{sw}"{da}/>')
+        elif t == "poly":
+            pts = " ".join(f"{p[0]},{Y(p[1])}" for p in it["p"])
+            col = it.get("color", "black")
+            out.append(f'<polygon points="{pts}" fill="{col}" stroke="{col}" stroke-width="{sw}"/>')
         elif g and g["t"] == "arc":
             c, r = g["c"], g["r"]
             a0, a1 = math.radians(g["a0"]), math.radians(g["a1"])
@@ -145,11 +164,13 @@ def to_svg(items, w, h):
         elif t in ("line", "geo"):
             pts = " ".join(f"{p[0]},{Y(p[1])}" for p in it["p"])
             tag = "polygon" if it.get("closed") else "polyline"
-            out.append(f'<{tag} points="{pts}" stroke-width="{sw}"{da}/>')
+            fill = ' fill="black"' if it.get("fill") else ""
+            out.append(f'<{tag} points="{pts}" stroke-width="{sw}"{da}{fill}/>')
         elif t == "text":
             anchor = it.get("anchor", "start")
+            rot = f' transform="rotate({-it["rot"]} {it["p"][0]} {Y(it["p"][1])})"' if it.get("rot") else ""
             out.append(f'<text x="{it["p"][0]}" y="{Y(it["p"][1])}" font-family="Arial, Helvetica, sans-serif" '
-                       f'font-size="{round(it["h"] / CAP, 4)}" text-anchor="{anchor}" fill="black" stroke="none">{_esc(it["s"])}</text>')
+                       f'font-size="{round(it["h"] / CAP, 4)}" text-anchor="{anchor}" fill="{it.get("color", "black")}" stroke="none"{rot}>{_esc(it["s"])}</text>')
     out.append("</g></svg>")
     return "\n".join(out).encode("utf-8")
 
@@ -171,8 +192,21 @@ def to_dxf(items, w, h, factor=1.0):
             doc.layers.add(name, color=color, linetype=lt, lineweight=lw)
     msp = doc.modelspace()
     F = lambda p: (p[0] * factor, p[1] * factor)   # noqa: E731
+    dims_done = set()
+    for it in items:   # 6B: real DIMENSION entities; their drawn lines / arrows / text are then left out
+        if it["t"] == "dim":
+            try:
+                _dxf_dim(msp, it, F, factor)
+                dims_done.add(it.get("dimOf"))
+            except Exception:  # noqa: BLE001  (the drawn lines stay instead)
+                pass
     for it in items:
         t = it["t"]
+        if t == "dim" or (it.get("dimOf") is not None and it.get("dimOf") in dims_done):
+            continue
+        if t == "poly":
+            msp.add_solid([F(p) for p in it["p"]], dxfattribs={"layer": it.get("layer", "DIM")})
+            continue
         layer = it.get("layer", "VISIBLE")
         lw = int(round(it.get("w", 0.25) * 100))
         attrs = {"layer": layer, "lineweight": lw}
@@ -186,15 +220,53 @@ def to_dxf(items, w, h, factor=1.0):
             msp.add_arc(F(g["c"]), g["r"] * factor, g["a0"], g["a1"], dxfattribs=attrs)
         elif t in ("line", "geo"):
             pts = [F(p) for p in it["p"]]
-            if len(pts) == 2 and not it.get("closed"):
+            if it.get("fill") and len(pts) in (3, 4):
+                msp.add_solid(pts, dxfattribs={"layer": layer})
+            elif len(pts) == 2 and not it.get("closed"):
                 msp.add_line(pts[0], pts[1], dxfattribs=attrs)
             else:
                 msp.add_lwpolyline(pts, close=bool(it.get("closed")), dxfattribs=attrs)
         elif t == "text":
-            txt = msp.add_text(it["s"], height=it["h"] * factor, dxfattribs={"layer": "TEXT", "style": "Standard"})
+            txt = msp.add_text(it["s"], height=it["h"] * factor, rotation=it.get("rot", 0.0),
+                               dxfattribs={"layer": "TEXT", "style": "Standard"})
             al = {"start": TextEntityAlignment.LEFT, "middle": TextEntityAlignment.CENTER,
                   "end": TextEntityAlignment.RIGHT}.get(it.get("anchor"), TextEntityAlignment.LEFT)
             txt.set_placement(F(it["p"]), align=al)
     buf = io.StringIO()
     doc.write(buf)
     return buf.getvalue().encode("utf-8")
+
+
+def _dxf_dim(msp, it, F, factor):
+    """One DIMENSION entity (layer DIM) from an annotate.py "dim" item: geometry in sheet mm (x factor), measurement
+    scaled to model size with DIMLFAC, the drawing's text as the text override."""
+    h = it.get("h", 3.5) * factor
+    lfac = it.get("lfac", 1.0) / (factor or 1.0)
+    ov = {"dimtxt": h, "dimasz": 3.0 * factor, "dimexo": 0.8 * factor, "dimexe": 2.0 * factor, "dimgap": 1.0 * factor,
+          "dimtad": 1, "dimdec": 2, "dimzin": 8, "dimlfac": lfac, "dimtih": 0, "dimtoh": 0,
+          "dimblk": "", "dimblk1": "", "dimblk2": "", "dimtsz": 0}   # ISO closed filled arrows
+    attrs = {"layer": "DIM"}
+    text = it.get("text") or "<>"
+    k = it["kind"]
+    if k == "linear":
+        d = msp.add_linear_dim(base=F(it["base"]), p1=F(it["p1"]), p2=F(it["p2"]), angle=it.get("angle") or 0.0,
+                               text=text, override=ov, dxfattribs=attrs)
+    elif k == "aligned":
+        d = msp.add_aligned_dim(p1=F(it["p1"]), p2=F(it["p2"]), distance=it.get("distance", 10.0) * factor, text=text,
+                                override=ov, dxfattribs=attrs)
+    elif k in ("radius", "diameter"):
+        fn = msp.add_radius_dim if k == "radius" else msp.add_diameter_dim
+        d = fn(center=F(it["c"]), radius=it["r"] * factor, location=F(it["loc"]) if it.get("loc") else None,
+               angle=None if it.get("loc") else it.get("angle", 45.0), text=text, override=ov, dxfattribs=attrs)
+    elif k == "angle":
+        ov.pop("dimlfac", None)
+        d = msp.add_angular_dim_3p(base=F(it["base"]), center=F(it["c"]), p1=F(it["p1"]), p2=F(it["p2"]), text=text,
+                                   override=ov, dxfattribs=attrs)
+    elif k == "ordinate":
+        fn = msp.add_ordinate_x_dim if it.get("orient", "h") == "h" else msp.add_ordinate_y_dim
+        loc, p1 = F(it["loc"]), F(it["p1"])
+        d = fn(feature_location=p1, offset=(loc[0] - p1[0], loc[1] - p1[1]), origin=F(it["origin"]), text=text,
+               override=ov, dxfattribs=attrs)
+    else:
+        raise ValueError(k)
+    d.render()

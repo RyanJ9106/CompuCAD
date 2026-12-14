@@ -848,7 +848,7 @@ def drawing_sheet(project: dict, drawing=None, sheet=None) -> dict:
     return dsheet.frame_items(project, d, s)
 
 
-def drawing_views(project: dict, drawing=None, sheet=None, views=None, limit=None) -> dict:
+def drawing_views(project: dict, drawing=None, sheet=None, views=None, limit=None, _ctx=None) -> dict:
     """Projected lines in sheet mm for the views `views` (ids; default all) of a sheet:
     {views: {vid: {visible, hidden, tangent, thread, bbox, at, scale, approx, ms, cached, caption?} | {error}}}.
     GEOM_LOCK is held for the rebuild (cache hits) and writing the shapes out; the projection runs without it."""
@@ -859,6 +859,8 @@ def drawing_views(project: dict, drawing=None, sheet=None, views=None, limit=Non
     jobs, out = {}, {}
     with GEOM_LOCK:
         state, statuses, values, _e = rebuild(project)
+        if _ctx is not None:   # 6B annotations: hole data of the same rebuild
+            _ctx.update(statuses=statuses, values=values)
         for vid in ids:
             try:
                 jobs[vid] = hlr.prepare(project, state, values, statuses, d, s, vmap[vid])
@@ -871,13 +873,32 @@ def drawing_views(project: dict, drawing=None, sheet=None, views=None, limit=Non
         try:
             res = hlr.run(job, limit)
             r = hlr.to_sheet(res, job, v, vmap, dm.style_of(v, vmap))
-            cap = dsheet.view_caption(v, vmap, r, base_scale)
+            cap = dsheet.view_caption(v, vmap, r, base_scale) if v.get("kind") not in ("section", "detail") else None   # 6A: their title says it
             if cap:
                 r["caption"] = cap
             out[vid] = r
         except Exception as exc:  # noqa: BLE001
             out[vid] = {"error": f"{exc.__class__.__name__}: {exc}"}
     return {"views": out}
+
+
+def drawing_annotations(project: dict, drawing=None, sheet=None, extra=None, vres=None) -> dict:
+    """Annotations of a sheet laid out on its views (6B, cad/drawing/annotate.py): {annotations: {id: {status, value,
+    text, items, bbox, anchors, ...}}, auto: [centre marks / lines], views: {vid: {at, scale, c2}}}. `extra` = annotations
+    not in the project yet (the dimension tool's preview). Views come from the cache; nothing is rebuilt."""
+    from .drawing import annotate, model as dm
+    d, s = dm.find(project, drawing, sheet)
+    ctx = {}
+    if vres is None:
+        vres = drawing_views(project, d.get("id"), s.get("id"), _ctx=ctx)["views"]
+    else:
+        with GEOM_LOCK:
+            _state, statuses, values, _e = rebuild(project)
+        ctx = {"statuses": statuses, "values": values}
+    out = annotate.resolve(project, d, s, vres, ctx.get("statuses"), ctx.get("values"), extra)
+    out["views"] = {vid: {"at": r.get("at"), "scale": r.get("scale"), "c2": r.get("c2")} for vid, r in vres.items()
+                    if r and not r.get("error")}
+    return out
 
 
 def drawing_export(project: dict, fmt: str, drawing=None, sheet=None, scale="paper", dpi=150) -> tuple:
@@ -887,6 +908,9 @@ def drawing_export(project: dict, fmt: str, drawing=None, sheet=None, scale="pap
     frame = drawing_sheet(project, d.get("id"), s.get("id"))
     res = drawing_views(project, d.get("id"), s.get("id"))["views"]
     items = dexp.render_list(frame, res)
+    if s.get("annotations") or s.get("views"):   # 6B: dimensions, centre marks, callouts, notes
+        from .drawing import annotate
+        items += annotate.render_items(drawing_annotations(project, d.get("id"), s.get("id"), vres=res))
     w, h = frame["w"], frame["h"]
     fmt = (fmt or "pdf").lower().lstrip(".")
     nm = _safe_name(f"{project.get('name') or 'drawing'} - {d.get('name') or d.get('id')}")

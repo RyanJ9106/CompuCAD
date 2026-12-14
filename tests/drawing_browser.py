@@ -83,7 +83,7 @@ async def run(b, out):
     check("browser: Drawings folder lists it", st["browser"] == ["d1"], st["browser"])
     check("title block filled (name, material, scale, sheet)", st["title"] and st["title"]["title"] == "drawing ui test" and st["title"]["material"] == "PLA"
           and st["title"]["scale"] == st["res"]["v1"]["scale"] and st["title"]["sheet"] == "1 / 1", st["title"])
-    check("toolbar: DRAWING groups", await b.js("[...document.querySelectorAll('.tlabel')].map((e) => e.textContent).join(',')") == "SHEET,VIEWS,EXPORT")
+    check("toolbar: DRAWING groups", await b.js("[...document.querySelectorAll('.tlabel')].map((e) => e.textContent).join(',')") == "SHEET,VIEWS,ANNOTATE,EXPORT")
     rb0 = st["rebuilds"]
     await b.shot(os.path.join(out, "drawing_new.png"))
 

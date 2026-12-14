@@ -523,6 +523,8 @@ body.sketching .tbtn.more { width: 14px; }
 #dw-svg polyline, #dw-svg polygon, #dw-svg circle, #dw-svg path, #dw-svg line { fill: none; stroke: #111; stroke-linecap: round; stroke-linejoin: round; }
 #dw-svg text { fill: #111; font-family: Arial, Helvetica, sans-serif; }
 #dw-svg .l-thread, #dw-svg .l-tangent { stroke: #333; }
+#dw-svg .l-hatch { stroke: #222; }
+#dw-svg polygon.dw-fill { fill: #111; }
 #dw-svg .dw-field { cursor: text; }
 #dw-svg .dw-fieldhit { fill: transparent; stroke: none; cursor: text; }
 #dw-svg .dw-fieldhit:hover { fill: rgba(61, 157, 243, .12); }
@@ -545,3 +547,25 @@ body.sketching .tbtn.more { width: 14px; }
 #dw-status.err { color: #ffb4ae; }
 .ticon.dw { color: #7fb3e8; }
 .dw-setup .dlg-sub { margin: 10px 0 4px; font-weight: 600; font-size: 12px; }
+/* drawing annotations (Stage 6B, web/js/drawing/dims.js) */
+#dw-svg .dann .a-fill { fill: #111; stroke: #111; }
+#dw-svg .dann .dw-abox { fill: transparent; stroke: none; }
+#dw-svg .dann { cursor: pointer; }
+#dw-svg .dann:hover polyline, #dw-svg .dann:hover path { stroke: #2b7fd0; }
+#dw-svg .dann:hover text { fill: #2b7fd0; }
+#dw-svg .dann:hover .a-fill { fill: #2b7fd0; stroke: #2b7fd0; }
+#dw-svg .dann.sel polyline, #dw-svg .dann.sel path { stroke: #1a73e8 !important; }
+#dw-svg .dann.sel text { fill: #1a73e8 !important; stroke: none !important; }
+#dw-svg .dann.sel .a-fill { fill: #1a73e8 !important; stroke: #1a73e8 !important; }
+#dw-svg .dann.sel .dw-abox { stroke: #1a73e8; stroke-width: .25; stroke-dasharray: 1 .8; }
+#dw-svg .dann.orph polyline, #dw-svg .dann.orph path { stroke: #d0342c; }
+#dw-svg .dann.orph text { fill: #d0342c; stroke: none !important; }
+#dw-svg .dann.orph .a-fill { fill: #d0342c; stroke: #d0342c; }
+#dw-svg .dann.dragging { opacity: .25; }
+#dw-svg #dw-annpv polyline, #dw-svg #dw-annpv path { stroke: #1a73e8; }
+#dw-svg #dw-annpv text { fill: #1a73e8; stroke: none !important; }
+#dw-svg #dw-annpv .a-fill { fill: #1a73e8; stroke: #1a73e8; }
+#dw-svg .dw-hov, #dw-svg .dw-picked { fill: none; stroke: #3d9df3; stroke-width: .9; opacity: .75; pointer-events: none; }
+#dw-svg .dw-picked { stroke: #f39c34; }
+#dw-svg .dw-hov.pt, #dw-svg .dw-picked.pt { fill: #3d9df3; stroke: none; }
+.dw-dimdlg .hidden { display: none; }

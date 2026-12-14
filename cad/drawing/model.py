@@ -15,6 +15,15 @@ View kinds:
              the right). Orthographic sides share the parent's scale and stay aligned with it (same y for left / right,
              same x for top / bottom); diagonal sides are isometric-like views from that corner (own scale allowed).
   iso        dir iso (default) like a base view, optional parent (inherits source and style).
+  section    (6A) parent (an orthographic view), line [[u, v], [u, v] (, [u, v] ...)] = cutting line in the parent's view
+             plane, model mm (u along the parent's right, v along its up, absolute: the line stays where it is when the
+             parent moves or the part grows), label (default: next free letter), at (sheet mm; only the distance along the
+             viewing direction counts, the view stays in line with the cutting line), flip, scale (default: the parent's),
+             style, hatch {angle, spacing}. Arrows point to the LEFT of the line's direction a -> b (flip: right) = the
+             viewing direction; the material between the viewer and the line is removed. Several points = a bent cutting
+             line (aligned section: every piece is turned into the plane of the first segment).
+  detail     (6A) parent, circle {c: [u, v], r} in the parent's view plane (model mm, same coordinates as a section line),
+             label, scale (absolute, default 2:1), at (sheet mm where the circle's centre lands).
 Positions `at` are sheet mm from the sheet's bottom-left corner; `at` = where the model's reference point (centre of
 the source's bounding box) lands, so a parent and its projected views line up exactly.
 """
@@ -176,7 +185,7 @@ def _parent(view, views):
 def root_of(view, views):
     seen = set()
     v = view
-    while v.get("parent") and v.get("kind") in ("projected", "iso"):
+    while v.get("parent") and v.get("kind") in ("projected", "iso", "section", "detail"):
         if v.get("id") in seen:
             raise DrawingError("Views form a loop")
         seen.add(v.get("id"))
@@ -236,6 +245,13 @@ def basis_of(view, views, projection="first", _depth=0):
         eye = tuple(sgn * dy * u[i] for i in range(3))
         upv = tuple(-sgn * dy * e[i] for i in range(3))
         return make_basis(eye, upv)
+    if kind == "detail":
+        pv = _parent(view, views)
+        if pv is None:
+            raise DrawingError(f"Detail view '{view.get('id')}' has no parent")
+        return basis_of(pv, views, projection, _depth + 1)
+    if kind == "section":
+        return section_plan(view, views, projection)["basis"]
     spec = view.get("dir", "iso" if kind == "iso" else "front")
     eye, up = _dir_of(spec)
     if view.get("up") is not None:
@@ -247,6 +263,11 @@ def scale_of(view, views, _depth=0):
     if _depth > 20:
         raise DrawingError("Views form a loop")
     if is_aligned(view):
+        pv = _parent(view, views)
+        return scale_of(pv, views, _depth + 1) if pv else 1.0
+    if view.get("kind") == "detail":
+        return parse_scale(view.get("scale") or "2:1", 2.0)
+    if view.get("kind") == "section" and view.get("scale") in (None, ""):
         pv = _parent(view, views)
         return scale_of(pv, views, _depth + 1) if pv else 1.0
     if view.get("scale") not in (None, ""):
@@ -282,7 +303,7 @@ def style_of(view, views, _depth=0):
     for v in reversed(chain):
         st.update({k: x for k, x in (v.get("style") or {}).items() if x is not None})
     # pictorial views (iso, diagonal projected) show no hidden lines unless they switch them on themselves
-    if is_pictorial(view) and (view.get("style") or {}).get("hidden") is None:
+    if (is_pictorial(view) or view.get("kind") == "section") and (view.get("style") or {}).get("hidden") is None:
         st["hidden"] = False
     return st
 
@@ -299,6 +320,80 @@ def is_pictorial(view):
 
 def source_of(view, views):
     return (root_of(view, views).get("source") or {})
+
+
+# --------------------------------------------------------------------------- section / detail views (6A)
+LABEL_SKIP = "IOQ"
+
+
+def _unit2(a, b):
+    L = math.hypot(b[0] - a[0], b[1] - a[1])
+    if L < 1e-6:
+        raise DrawingError("The section line has a zero-length segment")
+    return ((b[0] - a[0]) / L, (b[1] - a[1]) / L), L
+
+
+def section_plan(view, views, projection="first"):
+    """Geometry of a section view in its parent's view plane:
+    {pb: parent basis, pts: [(u, v)], segs: [{a, b, d, w, len}] (d direction, w = viewing direction, 2D unit vectors),
+     eye: 3D eye vector of the section view, basis, flip}. Raises DrawingError for a bad line / parent."""
+    pv = _parent(view, views)
+    if pv is None:
+        raise DrawingError(f"Section view '{view.get('id')}' has no parent")
+    if pv.get("kind") in ("section", "detail") or is_pictorial(pv):
+        raise DrawingError("A section line needs an orthographic view (front, top, side) as its parent")
+    pb = basis_of(pv, views, projection)
+    r, u, e = pb
+    raw = view.get("line") or []
+    if len(raw) < 2:
+        raise DrawingError("The section line needs two points")
+    pts = [(float(p[0]), float(p[1])) for p in raw]
+    flip = bool(view.get("flip"))
+    segs = []
+    for a, b in zip(pts, pts[1:]):
+        d, L = _unit2(a, b)
+        w = (-d[1], d[0])
+        if flip:
+            w = (-w[0], -w[1])
+        if segs and d[0] * segs[-1]["d"][0] + d[1] * segs[-1]["d"][1] < -0.9999:
+            raise DrawingError("The section line folds back on itself")
+        segs.append({"a": a, "b": b, "d": tuple(x + 0.0 for x in d), "w": tuple(x + 0.0 for x in w), "len": L})
+    V = lambda t: tuple(t[0] * r[i] + t[1] * u[i] for i in range(3))   # noqa: E731
+    eye = _clean(tuple(-x for x in V(segs[0]["w"])))
+    d0 = segs[0]["d"]
+    if abs(d0[1]) >= abs(d0[0]):     # more vertical: the view's up axis runs along the cutting line
+        dn = d0 if d0[1] > 0 else (-d0[0], -d0[1])
+        up = V(dn)
+    else:                            # more horizontal: the view's right axis runs along the cutting line
+        dn = d0 if d0[0] > 0 else (-d0[0], -d0[1])
+        up = _cross(eye, V(dn))
+    if up[2] < -1e-6:    # keep the model's +Z pointing up on the sheet (a view from behind is mirrored, not upside down)
+        up = tuple(-x for x in up)
+    return {"pb": pb, "pts": pts, "segs": segs, "eye": eye, "basis": make_basis(eye, up), "flip": flip}
+
+
+def next_label(views, exclude=None):
+    """Next free view letter (A, B, ... skipping I O Q, then AA ...) among the sheet's labelled section / detail views."""
+    used = {v.get("label") for v in views.values() if v.get("kind") in ("section", "detail") and v.get("label") and v is not exclude}
+    letters = [c for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" if c not in LABEL_SKIP]
+    pool = letters + [a + b for a in letters for b in letters]
+    return next((x for x in pool if x not in used), "Z")
+
+
+def label_of(view, views):
+    """The label of a section / detail view: its own, else the next free letter in file order."""
+    if view.get("label"):
+        return str(view["label"])
+    used = {v.get("label") for v in views.values() if v.get("kind") in ("section", "detail") and v.get("label")}
+    letters = [c for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" if c not in LABEL_SKIP]
+    pool = [x for x in letters + [a + b for a in letters for b in letters] if x not in used]
+    k = 0
+    for v in views.values():
+        if v.get("kind") in ("section", "detail") and not v.get("label"):
+            if v is view:
+                return pool[k] if k < len(pool) else "Z"
+            k += 1
+    return "Z"
 
 
 # --------------------------------------------------------------------------- title block

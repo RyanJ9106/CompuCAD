@@ -134,30 +134,56 @@ def shutdown():
         _drop_worker()
 
 
-def _project(breps, basis, limit):
-    """(segments, approx, error). Exact within `limit` seconds, else mesh-based."""
+def _project(breps, basis, limit, clip=None, tags=None, extra=None):
+    """(segments, approx, error). Exact within `limit` seconds, else mesh-based. With `clip` (a section line) the shapes
+    are cut first and `extra` (a dict) receives the pieces and the cut faces' outlines (hlr_core.section_shapes)."""
+    def msg(mode=None):
+        m = {"breps": breps, "basis": basis}
+        if mode:
+            m["mode"] = mode
+        if clip is not None:
+            m["clip"], m["tags"] = clip, tags
+        return m
+
+    def keep(r):
+        if extra is not None:
+            extra.update({k: r[k] for k in ("pieces", "hatch") if k in r})
+
     if os.environ.get("FORGE_HLR_WORKER", "1") == "0":
+        if clip is not None:
+            r = hlr_core.run_msg(msg())
+            if not r.get("ok"):
+                return [], False, r.get("error")
+            keep(r)
+            return r["segs"], False, None
         shapes = [hlr_core.read_brep(b) for b in breps]
         return hlr_core.project_exact(shapes, basis), False, None
     with _WLOCK:
         try:
             w = _worker()
         except Exception:  # noqa: BLE001  (no worker: exact in this process)
-            shapes = [hlr_core.read_brep(b) for b in breps]
-            return hlr_core.project_exact(shapes, basis), False, None
-        r = w.call({"breps": breps, "basis": basis}, limit) if limit > 0 else None   # limit 0: mesh-based only
-        if r is not None and r.get("ok"):
+            r = hlr_core.run_msg(msg())
+            if not r.get("ok"):
+                return [], False, r.get("error")
+            keep(r)
             return r["segs"], False, None
+        r = w.call(msg(), limit) if limit > 0 else None   # limit 0: mesh-based only
+        if r is not None and r.get("ok"):
+            keep(r)
+            return r["segs"], False, None
+        if r is not None and r.get("final"):
+            return [], False, r.get("error")
         err = r.get("error") if r else None
         if limit > 0:
             _drop_worker()   # timed out (or failed): stop it, the fallback gets a fresh one
         STATS["fallbacks"] += 1
         try:
             w = _worker()
-            r = w.call({"breps": breps, "basis": basis, "mode": "poly"}, max(limit, 10.0) * 3)
+            r = w.call(msg("poly"), max(limit, 10.0) * 3)
         except Exception as exc:  # noqa: BLE001
             r = {"ok": False, "error": str(exc)}
         if r is not None and r.get("ok"):
+            keep(r)
             return r["segs"], True, err
         _drop_worker()
         return [], True, (r or {}).get("error") or "The view took too long to compute"
@@ -216,6 +242,9 @@ def source_bbox(project, state, values, source):
 
 def prepare(project, state, values, statuses, drawing, sheet, view):
     """Everything the projection needs, gathered while the caller holds GEOM_LOCK. Returns a job dict."""
+    if view.get("kind") in ("section", "detail"):
+        from . import section as dsec
+        return dsec.prepare(project, state, values, statuses, drawing, sheet, view)
     from ..core import naming
     from .. import occurrences as occ_mod
     views = dm.views_by_id(sheet)
@@ -350,6 +379,9 @@ def _drop_covered(hidden, visible, tol=1e-4):
 def run(job, limit=None):
     """Project a prepared job (cached). Model-plane result:
     {visible, hidden, tangent: [line], approx, ms, error?}; line = {p, g, b (body id), ft?, tag?, kind}."""
+    if job.get("kind") in ("section", "detail"):
+        from . import section as dsec
+        return dsec.run(job, limit)
     key = job["key"]
     if key in _CACHE:
         _CACHE.move_to_end(key)
@@ -358,13 +390,29 @@ def run(job, limit=None):
     STATS["misses"] += 1
     t0 = time.perf_counter()
     segs, approx, err = _project(job["breps"], job["basis"], time_limit() if limit is None else limit)
+    sets = sets_from(segs, lambda si: job["ids"][si] if si < len(job["ids"]) else None,
+                     lambda si: job["tags"][si] if si < len(job["tags"]) else None)
+    res = {**sets, "approx": approx, "ms": round((time.perf_counter() - t0) * 1000, 1)}
+    if err:
+        res["error"] = err
+    if segs or not err:
+        _CACHE[key] = res
+        while len(_CACHE) > _CACHE_MAX:
+            _CACHE.popitem(last=False)
+    return {**res, "cached": False}
+
+
+def sets_from(segs, id_of, tags_of):
+    """Worker segments -> {visible, hidden, tangent} line dicts {p, g, b (body id), kind, ft? | tag?}.
+    id_of(s) / tags_of(s): body id and face names of the worker's shape number s (None = skip / unnamed)."""
     sets = {"visible": [], "hidden": [], "tangent": []}
     for sg in segs:
         si = sg["s"]
-        if si >= len(job["ids"]):
+        bid = id_of(si)
+        if bid is None:
             continue
-        tags = job["tags"][si]
-        ln = {"p": [[round(x, 6), round(y, 6)] for x, y in sg["p"]], "g": _round_g(sg["g"]), "b": job["ids"][si], "kind": sg["k"]}
+        tags = tags_of(si)
+        ln = {"p": [[round(x, 6), round(y, 6)] for x, y in sg["p"]], "g": _round_g(sg["g"]), "b": bid, "kind": sg["k"]}
         f = sg["f"]
         if tags is not None:
             if sg["k"] == "outline":
@@ -380,14 +428,7 @@ def run(job, limit=None):
         else:
             sets["visible" if sg["vis"] else "hidden"].append(ln)
     sets["hidden"] = _drop_covered(sets["hidden"], sets["visible"])
-    res = {**sets, "approx": approx, "ms": round((time.perf_counter() - t0) * 1000, 1)}
-    if err:
-        res["error"] = err
-    if segs or not err:
-        _CACHE[key] = res
-        while len(_CACHE) > _CACHE_MAX:
-            _CACHE.popitem(last=False)
-    return {**res, "cached": False}
+    return sets
 
 
 def _round_g(g):
@@ -421,13 +462,19 @@ def _xf_line(ln, at, s, c2):
 def to_sheet(res, job, view, views, style):
     """Model-plane result -> sheet mm: {visible, hidden, tangent, thread, bbox, at, scale, approx, ms, cached}.
     Hidden / tangent / thread sets are empty when the view's style switches them off."""
-    s = dm.scale_of(view, views)
-    at = dm.at_of(view, views)
+    if job.get("kind") in ("section", "detail"):
+        from . import section as dsec
+        return dsec.to_sheet(res, job, view, views, style)
+    return transform(res, job, dm.scale_of(view, views), dm.at_of(view, views), style)
+
+
+def transform(res, job, s, at, style):
+    """Model-plane result -> sheet mm at scale `s`, the job's reference point landing on `at` (see to_sheet)."""
     r, u, _e = job["basis"]
     c = job["centre"]
     c2 = (sum(a * b for a, b in zip(c, r)), sum(a * b for a, b in zip(c, u)))
     out = {"at": at, "scale": s, "scaleText": dm.fmt_scale(s), "approx": res.get("approx", False),
-           "ms": res.get("ms"), "cached": res.get("cached", False)}
+           "ms": res.get("ms"), "cached": res.get("cached", False), "c2": [round(c2[0], 6), round(c2[1], 6)]}
     if res.get("error"):
         out["error"] = res["error"]
     out["visible"] = [_xf_line(x, at, s, c2) for x in res["visible"]]
