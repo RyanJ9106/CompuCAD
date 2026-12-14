@@ -6,7 +6,7 @@ from collections import OrderedDict
 import cadquery as cq
 import numpy as np
 
-from .ops import _bbox_overlap, _is_valid, _solid_volume
+from .ops import _bbox_overlap, _is_valid, _solid_volume, shape_bbox
 from .state import _solids
 
 MATERIALS = {"PLA": 1.24, "PETG": 1.27, "ABS": 1.04, "ASA": 1.07, "TPU": 1.21, "Nylon": 1.14,
@@ -14,7 +14,7 @@ MATERIALS = {"PLA": 1.24, "PETG": 1.27, "ABS": 1.04, "ASA": 1.07, "TPU": 1.21, "
 
 
 def body_stats(shape, density=1.24):
-    bb = shape.BoundingBox()
+    bb = shape_bbox(shape)   # memoised
     vol = _solid_volume(shape)   # memoised (the checked booleans measured it already)
     try:
         area = shape.Area()
@@ -81,7 +81,7 @@ def _local_bbox(b):
     hit = _BB_CACHE.get(k)
     if hit is not None and hit[0] is b["shape"]:
         return hit[1]
-    bb = b["shape"].BoundingBox()
+    bb = shape_bbox(b["shape"])
     v = np.array([bb.xmin, bb.ymin, bb.zmin, bb.xmax, bb.ymax, bb.zmax], float)
     _BB_CACHE[k] = (b["shape"], v)
     while len(_BB_CACHE) > 2000:

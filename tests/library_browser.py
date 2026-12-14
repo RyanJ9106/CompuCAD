@@ -68,6 +68,16 @@ def plate_project():
     return d
 
 
+PV_SPY = """(() => { const s = window.__pvSpy = {n: 0, cur: 0, max: 0, busy: false};
+  if (!window.__pvFetch) window.__pvFetch = window.fetch;
+  window.fetch = async (...a) => { const u = String((a[0] && a[0].url) || a[0]); const pv = u.includes('/api/library/preview');
+    if (pv) { s.n++; s.cur++; s.max = Math.max(s.max, s.cur); }
+    try { return await window.__pvFetch(...a); } finally { if (pv) s.cur--; } };
+  new MutationObserver(() => { const g = document.querySelector('#lib-glyph'); if (g && /Building preview/.test(g.textContent)) s.busy = true; })
+    .observe(document.body, {subtree: true, childList: true, characterData: true});
+  return 1; })()"""
+
+
 async def open_project(b, path):
     await b.js(f"app.open({json.dumps(path.replace(os.sep, '/'))})")
     await asyncio.sleep(3)
@@ -102,7 +112,7 @@ async def wait_dialog(b):
     for _ in range(40):
         st = await b.js("(() => { const d = document.querySelector('#lib-dialog'); if (!d) return null; const s = d.querySelector('.ld-status'); "
                         "return {status: s.textContent, ok: !d.querySelector('[data-ok]').disabled, vals: Object.fromEntries([...d.querySelectorAll('[data-p]')].map((x) => [x.dataset.p, x.value]))}; })()")
-        if st and st["status"] and st["status"] != "Previewing…":
+        if st and st["status"] and st["status"] not in ("Previewing…", "Building preview…"):
             return st
         await asyncio.sleep(0.5)
     return st
@@ -124,6 +134,25 @@ async def run(b, out, tmp):
 
     # B ---------------------------------------------------------------- drag the hinge onto the back top edge
     await view(b, [0.35, 1.0, 0.55])
+    # B0: rest on three edges in turn: previews supersede each other (never two requests in flight), the glyph says
+    # "Building preview…" while one runs; releasing over the panel cancels
+    await b.js(PV_SPY)
+    start = await card_xy(b, "Print-in-place hinge")
+    pts = [await b.js(f"{SCR}(20, 30, 19.6)"), await b.js(f"{SCR}(20, 0, 19.6)"), await b.js(f"{SCR}(0, 15, 19.6)")]
+    await b.mouse("mouseMoved", *start); await asyncio.sleep(0.1)
+    await b.mouse("mousePressed", *start, "left", 1)
+    for p in pts:
+        for k in range(1, 9):
+            await b.mouse("mouseMoved", p[0] + (k - 8) * 3, p[1], "left", 1); await asyncio.sleep(0.02)
+        await asyncio.sleep(0.45)
+    await asyncio.sleep(2.5)
+    await b.mouse("mouseMoved", *start, "left", 1); await asyncio.sleep(0.1)
+    await b.mouse("mouseReleased", *start, "left", 0); await asyncio.sleep(0.5)
+    spy = await b.js("(() => { window.fetch = window.__pvFetch; return window.__pvSpy; })()")
+    check("B0: hovering edges: previews sent one at a time (max 1 in flight), 'Building preview…' shown", spy and spy["n"] >= 1
+          and spy["max"] == 1 and spy["busy"], spy)
+    check("B0: released over the panel: no dialog, no preview left", not await b.js("!!document.querySelector('#lib-dialog')")
+          and await b.js("app.viewer.featurePreview ? app.viewer.featurePreview.children.length : 0") == 0)
     s0 = await b.js(STATE)
     start = await card_xy(b, "Print-in-place hinge")
     end = await b.js(f"{SCR}(20, 30, 19.6)")

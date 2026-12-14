@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import math  # noqa: F401  (re-export: model.py used to import these at module level)
 import traceback
 from collections import OrderedDict
@@ -105,9 +106,23 @@ HANDLERS = _build_handlers()
 
 # --------------------------------------------------------------------------- rebuild
 
-def _feature_hash(prev, f):
+_IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def _feature_hash(prev, f, values=None):
+    """Cache key of feature f after the chain `prev`: its geometric keys plus the values of the parameters its
+    expressions name (a script sees them all), so adding or editing a parameter only re-runs the features that
+    use it (and those after them)."""
     g = {k: v for k, v in f.items() if k not in NON_GEOMETRIC_KEYS and not k.startswith("_")}
-    return hashlib.sha1((prev + json.dumps(g, sort_keys=True, default=str)).encode()).hexdigest()
+    txt = json.dumps(g, sort_keys=True, default=str)
+    if values:
+        if f.get("type") == "script":
+            used = dict(values)
+        else:
+            used = {k: values[k] for k in set(_IDENT.findall(txt)) if k in values}
+        if used:
+            txt += json.dumps(used, sort_keys=True, default=str)
+    return hashlib.sha1((prev + txt).encode()).hexdigest()
 
 
 def _name_faces(before, work, f):
@@ -129,15 +144,16 @@ def rebuild(project: dict, upto: int | None = None):
     values, perrs = resolve_parameters(project.get("parameters", {}))
     ctx = Ctx(values)
     state = State()
-    h = hashlib.sha1(json.dumps(values, sort_keys=True).encode()).hexdigest()
+    h = "rebuild-2"   # parameter values enter per feature (_feature_hash)
     feats = project.get("features", [])
     rollback = project.get("rollback")
     if upto is not None:
         rollback = upto if rollback is None else min(rollback, upto)
     statuses = []
     asm = assembly.begin(project, values)   # Stage 5.0 components (None without: nothing changes)
-    if asm is not None:
-        h = hashlib.sha1((h + asm.salt()).encode()).hexdigest()
+    # the per-feature component bookkeeping runs on an empty context without components (all root: same results,
+    # same cached states, so a first component added later reuses the cache up to the first feature it affects)
+    actx = asm if asm is not None else assembly.Assembly.empty()
     for i, f in enumerate(feats):
         fid = f.get("id") or f"f{i}"
         f.setdefault("id", fid)
@@ -147,7 +163,10 @@ def rebuild(project: dict, upto: int | None = None):
         if f.get("suppressed"):
             statuses.append({"id": fid, "status": "suppressed"})
             continue
-        h = _feature_hash(h, f)
+        h = _feature_hash(h, f, values)
+        salt = actx.feature_salt(state, f)
+        if salt:
+            h = hashlib.sha1((h + salt).encode()).hexdigest()
         if h in _CACHE:
             _CACHE.move_to_end(h)
             cached_state, st = _CACHE[h]
@@ -162,14 +181,14 @@ def rebuild(project: dict, upto: int | None = None):
         work.feature = f
         work.feature_list = feats  # earlier feature dicts (pattern "Adjust" re-runs a patterned feature)
         naming.begin_feature(work)
-        assembly.begin_feature(work, asm, f)
+        assembly.begin_feature(work, actx, f)
         try:
             if handler is None:
                 raise FeatureError(f"Unknown feature type '{f.get('type')}'")
             handler(work, ctx, f)
             # F1 invariant: every body this feature created / changed holds one valid solid with volume > 0
             enforce_body_invariants(work, feature_label(f.get("type")))
-            assembly.end_feature(asm, state, work, f)
+            assembly.end_feature(actx, state, work, f)
             _name_faces(state, work, f)
             _record_delta(state, work, f)
             work.feature = None

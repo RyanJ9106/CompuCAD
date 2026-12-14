@@ -22,6 +22,10 @@ from OCP.Bnd import Bnd_Box
 from OCP.BRepBndLib import BRepBndLib
 from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
+from OCP.TopExp import TopExp_Explorer
+from OCP.TopoDS import TopoDS
+from cadquery.occ_impl.geom import BoundBox
 
 from . import assembly
 from .state import FeatureError, State, _solids
@@ -49,7 +53,9 @@ class _ShapeMemo:
             v = self.data[key]
             self.data.move_to_end(key)
             return v
-        except (KeyError, TypeError, AttributeError):
+        except KeyError:
+            pass   # a miss: measured below and kept under `key`
+        except (TypeError, AttributeError):
             key = None
         v = self.fn(shape)
         if key is None:
@@ -64,7 +70,39 @@ class _ShapeMemo:
 
 
 _solid_volume = _ShapeMemo(lambda s: float(s.Volume()))
-_bbox = _ShapeMemo(lambda s: s.BoundingBox())
+_face_bbox = _ShapeMemo(lambda f: f.BoundingBox(), size=20000)
+
+
+def _faces_only(w):
+    """Every edge and vertex of the OCCT shape `w` lies on a face (solids, compounds of solids, shells)."""
+    return not TopExp_Explorer(w, TopAbs_EDGE, TopAbs_FACE).More() and not TopExp_Explorer(w, TopAbs_VERTEX, TopAbs_EDGE).More()
+
+
+def _bbox_of(s):
+    """Optimal bounding box. Of a shape with many faces (and no free edges): the union of its faces' (memoised) optimal boxes, the
+    same box OCCT computes for the whole solid (it adds the faces one by one), but after a boolean only the new
+    or changed faces are measured (an optimal box of a big filleted part costs 0.5 s and more)."""
+    try:
+        w = s.wrapped
+        if _faces_only(w):   # the faces alone give the whole box
+            faces = []
+            ex = TopExp_Explorer(w, TopAbs_FACE)
+            while ex.More():
+                faces.append(ex.Current())
+                ex.Next()
+            if len(faces) >= 16:
+                u = Bnd_Box()
+                for f in faces:
+                    u.Add(_face_bbox(cq.Shape.cast(f)).wrapped)
+                if not u.IsVoid():
+                    return BoundBox(u)
+    except Exception:  # noqa: BLE001
+        pass
+    return s.BoundingBox()
+
+
+_bbox = _ShapeMemo(_bbox_of)
+shape_bbox = _bbox   # public name: memoised optimal bounding box of a shape (bodies, tools)
 
 
 def _fuse_all(shapes):
@@ -82,11 +120,72 @@ def _bbox_overlap(a, b, tol=1e-3):
                 B.ymax < A.ymin - tol or A.zmax < B.zmin - tol or B.zmax < A.zmin - tol)
 
 
+def _boxes_meet(A, B, tol):
+    return not (A.xmax < B.xmin - tol or B.xmax < A.xmin - tol or A.ymax < B.ymin - tol or
+                B.ymax < A.ymin - tol or A.zmax < B.zmin - tol or B.zmax < A.zmin - tol)
+
+
+def _faces_near(s, box, tol):
+    """[(face, its box)] of the faces of s whose (memoised optimal) box comes within tol of `box`."""
+    out = []
+    ex = TopExp_Explorer(s.wrapped, TopAbs_FACE)
+    while ex.More():
+        f = ex.Current()
+        fb = _face_bbox(cq.Shape.cast(f))
+        if _boxes_meet(fb, box, tol):
+            out.append((f, fb))
+        ex.Next()
+    return out
+
+
+def _inside(solid_shape, point_shape):
+    """True when a vertex of `point_shape` lies inside one of the solids of `solid_shape`."""
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+    from OCP.TopAbs import TopAbs_IN
+    ex = TopExp_Explorer(point_shape.wrapped, TopAbs_VERTEX)
+    if not ex.More():
+        return None
+    pnt = BRep_Tool.Pnt_s(TopoDS.Vertex_s(ex.Current()))
+    for sol in _solids(solid_shape):
+        cls = BRepClass3d_SolidClassifier(sol.wrapped, pnt, 1e-7)
+        if cls.State() == TopAbs_IN:
+            return True
+    return False
+
+
 def _touches(a, b):
+    """The shapes touch or overlap (distance < 1e-4, one inside the other counts as touching). Only the faces near
+    the other shape's box are measured (a distance query against every face of a big part takes seconds): two solids
+    whose boundaries do not meet touch only when one contains the other, decided by classifying one vertex."""
     if not _bbox_overlap(a, b):
         return False
+    tol = 1e-3
+    try:
+        if not (_faces_only(a.wrapped) and _faces_only(b.wrapped)):
+            raise ValueError("free edges")
+        fa = _faces_near(a, _bbox(b), tol)
+        fb = _faces_near(b, _bbox(a), tol)
+        # face pairs whose boxes meet, nearest boxes first: the first pair closer than 1e-4 decides
+        pairs = sorted(((x, y) for x in fa for y in fb if _boxes_meet(x[1], y[1], tol)),
+                       key=lambda p: -_box_overlap_amount(p[0][1], p[1][1]))
+        for (f1, _b1), (f2, _b2) in pairs:
+            d = BRepExtrema_DistShapeShape(f1, f2)
+            if d.IsDone() and d.Value() < 1e-4:
+                return True
+        ins = _inside(a, b)
+        ins2 = _inside(b, a) if not ins else True
+        if ins is not None and ins2 is not None:
+            return bool(ins or ins2)
+    except Exception:  # noqa: BLE001
+        pass
     d = BRepExtrema_DistShapeShape(a.wrapped, b.wrapped)
     return d.IsDone() and d.Value() < 1e-4
+
+
+def _box_overlap_amount(A, B):
+    return sum(min(getattr(A, hi), getattr(B, hi)) - max(getattr(A, lo), getattr(B, lo))
+               for lo, hi in (("xmin", "xmax"), ("ymin", "ymax"), ("zmin", "zmax")))
 
 
 def _clean_result(shape):

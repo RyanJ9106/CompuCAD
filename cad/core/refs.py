@@ -159,13 +159,31 @@ def _tol(diag, legacy):
     return max(REF_TOL_LEGACY if legacy else REF_TOL_ABS, REF_TOL_REL * diag)
 
 
+def _face_desc_raw(f):
+    return face_info(f.wrapped), _bbox(f.wrapped)
+
+
+_FACE_DESC = None
+
+
+def _face_desc(f):
+    """(face_info, box) of a face, memoised per OCCT face: a part that only gained a few faces in the last feature is
+    not described again face by face on every reference lookup (read-only results)."""
+    global _FACE_DESC
+    if _FACE_DESC is None:
+        from .ops import _ShapeMemo
+        _FACE_DESC = _ShapeMemo(_face_desc_raw, size=20000)
+    return _FACE_DESC(f)
+
+
 class _BodyIndex:
     """Per-resolve cache of a body's faces / edges with their descriptors (edge ones computed lazily)."""
 
     def __init__(self, b):
         self.b = b
         try:
-            self.diag = b["shape"].BoundingBox().DiagonalLength
+            from .ops import _bbox   # memoised per shape
+            self.diag = _bbox(b["shape"]).DiagonalLength
         except Exception:  # noqa: BLE001
             self.diag = 100.0
         self._faces = None
@@ -179,9 +197,9 @@ class _BodyIndex:
             self._faces = []
             tags = self.tags
             for k, f in enumerate(self.b["shape"].Faces()):
-                fi = face_info(f.wrapped)
+                fi, box = _face_desc(f)
                 tg = tags[k] if tags is not None and k < len(tags) else ()
-                self._faces.append({"b": self.b, "f": f, "fi": fi, "c": np.array(fi["p"]), "box": _bbox(f.wrapped),
+                self._faces.append({"b": self.b, "f": f, "fi": fi, "c": np.array(fi["p"]), "box": box,
                                     "tags": tg, "fams": {naming.family(t) for t in tg}})
         return self._faces
 

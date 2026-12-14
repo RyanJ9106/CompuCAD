@@ -2,7 +2,8 @@
 
     .venv/Scripts/python tests/library_test.py
 Exit code 0 when every check passes. Works on in-memory copies of the regress fixtures
-tests/regress/library_hinge_box.cadproj.json and library_screw_plate.cadproj.json (preset parts stripped first);
+tests/regress/library_hinge_box.cadproj.json, library_hinge_tray.cadproj.json and library_screw_plate.cadproj.json
+(preset parts stripped first);
 the user preset it saves under library/user/ is removed again.
 """
 import copy
@@ -198,10 +199,74 @@ def main():
     except presets.PresetError as e:
         check("hinge: bottom edge (no lid) refused", True, str(e))
 
-    # preview
+    # hinge structure (5G): the pieces are tool bodies; the parts change only in the final combines (3 base, 1 lid)
+    on_parts = [f["id"] for f in proj["features"] if f.get("preset") == gid
+                and ({"b1", "b2"} & set(f.get("targets") or []) or f.get("target") in ("b1", "b2"))]
+    check("hinge: the parts are changed by 3 combines (base) + 1 (lid) only", on_parts == ["H1_bj", "H1_bc", "H1_bp", "H1_lj"]
+          and all(next(f for f in proj["features"] if f["id"] == i)["type"] == "combine" for i in on_parts), on_parts)
+    s_h = rebuild(proj)[0]
+    check("hinge: no tool body left after the combines", sorted(b["id"] for b in s_h.bodies) == ["b1", "b2"], [b["id"] for b in s_h.bodies])
+
+    # preview: the tool bodies, nothing joined / cut into the parts
     pv = presets.preview(box, "hinge_pip", drop)
-    check("hinge preview: ok, both parts changed, placements", pv["status"] == "ok" and set(pv["modified"]) == {"b1", "b2"}
-          and all(bd["key"].startswith("pv:") for bd in pv["bodies"]), {k: pv[k] for k in ("status", "message", "modified")})
+    ops_ = {bd["id"]: bd["op"] for bd in pv["bodies"]}
+    check("hinge preview: ok, tool bodies only (knuckles / pins join, lid zones cut), parts untouched", pv["status"] == "ok"
+          and pv["modified"] == [] and not ({"b1", "b2"} & set(ops_)) and ops_.get("H1_eb") == "join" and ops_.get("H1_c1") == "cut"
+          and ops_.get("H1_l1") == "join" and ops_.get("H1_p0e") == "join" and all(bd["key"].startswith("pv:") for bd in pv["bodies"]),
+          {k: pv[k] for k in ("status", "message", "modified")} | {"ops": ops_})
+
+    # lid search: a lid lying beside the box along the edge direction is not this edge's lid
+    beside = box_project()
+    next(f for f in beside["features"] if f["id"] == "b2")["position"] = ["W + 5", 0, "H + 0.3"]
+    try:
+        presets.defaults(beside, "hinge_pip", drop)
+        check("hinge: lid beside the box along the edge refused (No lid found)", False)
+    except presets.PresetError as e:
+        check("hinge: lid beside the box along the edge refused (No lid found)", "No lid found" in str(e), str(e))
+    try:
+        presets.defaults(beside, "snap_clip", drop)
+        check("snap clip: lid beside the box refused", False)
+    except presets.PresetError as e:
+        check("snap clip: lid beside the box refused", "No lid found" in str(e), str(e))
+    pdb = presets.defaults(beside, "pin_hinge", drop)
+    check("pin hinge: lid beside the box = no-lid mode", not pdb["info"].get("lid"), pdb["info"])
+    half = box_project()
+    next(f for f in half["features"] if f["id"] == "b2")["position"] = ["W/2", 0, "H + 0.3"]
+    try:
+        presets.defaults(half, "hinge_pip", drop)
+        check("hinge: lid shifted half its length along the edge refused", False)
+    except presets.PresetError as e:
+        check("hinge: lid shifted half its length along the edge refused", "No lid found" in str(e), str(e))
+    check("hinge: closed lid found (lid gap 0.3)", d["info"].get("lid") == "b2" and abs(d["info"]["lidGap"] - 0.3) < 1e-6, d["info"])
+
+    # a tray with many faces (patterned filleted pockets, magnet holes, a lid with engraved text): the preview builds
+    # no boolean on the parts, the insert's rebuild reuses everything before the preset
+    import time
+    tray = load("library_hinge_tray.cadproj.json")
+    tray = presets.remove_group(tray, "H1")["project"]
+    tray["parameters"].pop("A", None)
+    t0 = time.perf_counter()
+    ts = rebuild(tray)[0]
+    t_base = time.perf_counter() - t0
+    tb = body(ts, "b1")
+    tdrop = None
+    for e in presets._edges_of(tb["shape"]):
+        it = presets.edge_item(tb, e)
+        if it["t"] == "line" and abs(it["m"][1] - 60) < 1e-6 and abs(it["m"][2] - 10) < 1e-6:
+            tdrop = {"kind": "edge", "body": "b1", "item": it}
+    t0 = time.perf_counter()
+    tpv = presets.preview(tray, "hinge_pip", tdrop)
+    t_pv = time.perf_counter() - t0
+    t0 = time.perf_counter()
+    tex = presets.expand(tray, "hinge_pip", tdrop)
+    _s, tst, _v, _e = rebuild(tex["project"])
+    t_ins = time.perf_counter() - t0
+    print(f"      tray: cold build {t_base:.1f} s, hinge preview {t_pv:.2f} s, insert (expand + rebuild) {t_ins:.2f} s")
+    check("tray hinge: preview ok with tool bodies only", tpv["status"] == "ok" and tpv["modified"] == []
+          and {"b1", "lid"}.isdisjoint(bd["id"] for bd in tpv["bodies"]), tpv["message"])
+    check("tray hinge: inserted, every feature ok", all(x["status"] == "ok" for x in tst), [x for x in tst if x["status"] != "ok"])
+    check("tray hinge: preview and insert much cheaper than the cold build", t_pv < 0.5 * t_base and t_ins < 0.6 * t_base,
+          (round(t_base, 2), round(t_pv, 2), round(t_ins, 2)))
 
     # remove the group = the original project
     rm = presets.remove_group(proj, gid)["project"]

@@ -3,7 +3,9 @@
 // The Library panel (#lib-panel) lists the presets of library/**/*.preset.json. A card is dragged onto the model with
 // the pointer (pointer events, not HTML5 drag and drop): the edge / face under the pointer is highlighted with a snap
 // glyph (#lib-glyph), and once the pointer rests the backend preview (/api/library/preview) draws what the preset adds
-// (viewer.setPreviewBodies). Releasing on a valid target opens the preset dialog (#lib-dialog) with the defaults for
+// (viewer.setPreviewBodies: the preset's pieces as translucent tool bodies, blue = added, red = removed; the backend
+// does not cut / join them into the part, so it stays fast on big parts). Only one preview request is in flight: a newer
+// one supersedes the older (the latest wanted preview is sent when the running one returns; stale answers are dropped). Releasing on a valid target opens the preset dialog (#lib-dialog) with the defaults for
 // that place (/api/library/defaults: 3D printing values, sizes from the hole, hinge length = edge length); every
 // change re-previews. OK asks /api/library/insert for the new project and applies it as ONE undo step: ordinary
 // timeline features (+ joints with limits / linked components), all marked `preset: <group>` so the group can be
@@ -132,26 +134,45 @@ export const LibraryPart = {
     const key = hit ? `${hit.kind}:${hit.bodyId}:${hit.index}` : '';
     this.viewer.hover = hit && !bad ? hit : null; this.viewer.renderHighlights();
     if (!hit) { const g = $('#lib-glyph'); if (g) g.remove(); } else this._libGlyph(ev, bad ? 'bad' : (d.pvBad && key === d.key ? 'bad' : 'ok'), bad || (key === d.key ? d.pvMsg : ''));
-    if (key === d.key) { d.lastEv = ev; return; }
+    if (key === d.key) { d.lastEv = ev; if (d.pvBusy && hit && !bad) this._libGlyph(ev, 'ok', 'Building preview…'); return; }
     d.key = key; d.hit = bad ? null : hit; d.drop = d.hit ? this._libDrop(d.hit) : null; d.pvBad = false; d.pvMsg = '';
     clearTimeout(d.rest);
+    d.seq = (d.seq || 0) + 1; d.want = null;   // whatever is still running is for another target now
     this.viewer.setPreviewBodies(null);
     if (d.drop) d.rest = setTimeout(() => this._libPreview(d), REST_MS);
   },
 
-  async _libPreview(d, params, opts) {
+  // the preview for the drag / dialog `d`: resolves with the answer, or null when a newer request superseded it
+  _libPreview(d, params, opts) {
     const seq = d.seq = (d.seq || 0) + 1;
-    const have = [...this.viewer.meshCache.keys()].filter((k) => k.startsWith('pv:'));
-    let pv;
-    try { pv = await api.post('/api/library/preview', { project: this.project, preset: d.preset.id, drop: d.drop, params: params || {}, opts: opts || {}, have }); }
-    catch (e) { pv = { status: 'error', message: e.message }; }
-    if (seq !== d.seq || (this.libDrag !== d && this.libDialog !== d)) return null;
-    d.pvBad = pv.status === 'error'; d.pvMsg = pv.status === 'error' ? pv.message : '';
-    if (pv.bodies) this.viewer.setPreviewBodies({ ...pv, component: null, modified: pv.modified || [] });
-    else this.viewer.setPreviewBodies(null);
-    if (this.libDrag === d && d.lastEv) this._libGlyph(d.lastEv, d.pvBad ? 'bad' : 'ok', d.pvMsg);
-    this.viewer.requestRender && this.viewer.requestRender();
-    return pv;
+    d.want = { seq, drop: d.drop, params: params || {}, opts: opts || {} };
+    d.pvBusy = true;
+    if (this.libDrag === d && d.lastEv) this._libGlyph(d.lastEv, 'ok', 'Building preview…');
+    if (!d.running) d.running = this._libPvRun(d);
+    return d.running.then(() => (d.lastPv && d.lastPv.seq === seq ? d.lastPv.pv : null));
+  },
+
+  async _libPvRun(d) {
+    try {
+      while (d.want) {
+        const w = d.want; d.want = null;
+        if (!w.drop) continue;
+        const have = [...this.viewer.meshCache.keys()].filter((k) => k.startsWith('pv:'));
+        let pv;
+        try { pv = await api.post('/api/library/preview', { project: this.project, preset: d.preset.id, drop: w.drop, params: w.params, opts: w.opts, have }); }
+        catch (e) { pv = { status: 'error', message: e.message }; }
+        if (this.libDrag !== d && this.libDialog !== d) return;   // dropped / closed meanwhile
+        if (w.seq !== d.seq) continue;                             // superseded while it ran: send the newer one
+        d.lastPv = { seq: w.seq, pv };
+        d.pvBad = pv.status === 'error'; d.pvMsg = pv.status === 'error' ? pv.message : '';
+        if (pv.bodies) this.viewer.setPreviewBodies({ ...pv, component: null, modified: pv.modified || [] });
+        else this.viewer.setPreviewBodies(null);
+        this.viewer.requestRender && this.viewer.requestRender();
+      }
+    } finally {
+      d.running = null; d.pvBusy = false;
+      if (this.libDrag === d && d.lastEv) this._libGlyph(d.lastEv, d.pvBad ? 'bad' : 'ok', d.pvMsg);
+    }
   },
 
   _libUp(ev) {
@@ -235,7 +256,7 @@ export const LibraryPart = {
   async _presetPreview() {
     const D = this.libDialog; if (!D) return;
     const st = $('#lib-dialog .ld-status');
-    if (st) { st.textContent = 'Previewing…'; st.className = 'ld-status muted'; }
+    if (st) { st.textContent = 'Building preview…'; st.className = 'ld-status muted busy'; }
     const pv = await this._libPreview(D, D.params, D.opts);
     if (!pv || this.libDialog !== D) return;
     D.status = pv.status; D.message = pv.message || '';
@@ -255,17 +276,30 @@ export const LibraryPart = {
   },
 
   async commitPresetDialog() {
-    const D = this.libDialog; if (!D) return;
-    const btn = $('#lib-dialog [data-ok]'); if (btn) btn.disabled = true;
+    const D = this.libDialog; if (!D || D.committing) return;
+    const el = $('#lib-dialog');
+    const btn = el && el.querySelector('[data-ok]'), cancel = el && el.querySelector('[data-cancel]');
+    const st = el && el.querySelector('.ld-status');
+    // the insert + the rebuild of the part can take a while on a big part: say so (the dialog stays up until done)
+    const busy = (on) => {
+      D.committing = on;
+      if (btn) btn.disabled = on; if (cancel) cancel.disabled = on;
+      if (el) el.classList.toggle('committing', on);
+      if (st && on) { st.textContent = `Inserting ${D.preset.name.toLowerCase()}…`; st.className = 'ld-status muted busy'; }
+      this.status(on ? `Inserting ${D.preset.name.toLowerCase()}…` : '');
+    };
+    busy(true);
     let r;
     try { r = await api.post('/api/library/insert', { project: this.project, preset: D.preset.id, drop: D.drop, params: D.params, opts: D.opts }); }
-    catch (e) { this.toast(e.message, 'err'); if (btn) btn.disabled = false; return; }
+    catch (e) { busy(false); this.toast(e.message, 'err'); if (st) { st.textContent = e.message; st.className = 'ld-status err'; } return; }
     if (this.libDialog !== D) return;
-    this.closePresetDialog(false);
     this.pushUndo();   // one undo step for the whole insert
     this.project = r.project;
     this.scheduleSave();
+    if (st) st.textContent = `Inserting ${D.preset.name.toLowerCase()}: rebuilding the model…`;
     await this.rebuild();
+    D.committing = false;
+    this.closePresetDialog(false);
     this.lastPresetGroup = r.group;
     const bad = (this.payload.features || []).filter((f) => f.status === 'error' && (r.added.features || []).includes(f.id));
     this.toast(bad.length ? `${D.preset.name} inserted with ${bad.length} failing feature(s): ${bad[0].message}` : `${D.preset.name} inserted (${r.group})`, bad.length ? 'err' : 'ok');

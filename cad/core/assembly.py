@@ -193,11 +193,38 @@ class Assembly:
             from ..assembly import joints as _joints
             self.placed |= _joints.driven_components(project)
 
+    @classmethod
+    def empty(cls):
+        """The context of a project without components (everything in the root): rebuild() keeps the same
+        per-feature bookkeeping (state.feat_comp) as with components, so cached states fit both."""
+        a = cls.__new__(cls)
+        a.comps, a.members, a.placed = {}, {}, set()
+        return a
+
     def salt(self) -> str:
-        """Part of the rebuild cache hash: membership and which components are placed decide scoping and the
-        cross-component rule (exact positions do not: moving a placed component never rebuilds)."""
+        """Whole-project form of feature_salt (kept for callers outside rebuild)."""
         data = {"m": {cid: sorted(str(b) for b in (c.get("bodies") or [])) for cid, c in self.comps.items()},
                 "p": sorted(self.placed)}
+        return hashlib.sha1(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
+    def feature_salt(self, state, f) -> str:
+        """Part of the rebuild cache hash of feature `f` run on `state`: what of the components can change its
+        result: the component of every body that exists before it (scoping, the components of new / split bodies,
+        joint origins), its own component, and which of the components involved are placed (the cross-component
+        rule). Exact positions do not count (moving a placed component never rebuilds), and neither do
+        components of bodies made later: inserting a component (a hinge preset moving the lid into its own) only
+        re-runs the features from the first one that sees a changed body. "" when everything is in the root
+        (the same hash as a project without components)."""
+        if not self.comps:
+            return ""
+        bodies = {b["id"]: c for b in state.bodies for c in [comp_of(self, b)] if c}
+        own = _explicit(self, f)
+        used = set(bodies.values()) | {c for c in (getattr(state, "feat_comp", {}) or {}).values() if c}
+        if own:
+            used.add(own)
+        if not bodies and not own and not (used & self.placed):
+            return ""
+        data = {"b": bodies, "o": own, "p": sorted(used & self.placed)}
         return hashlib.sha1(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
     def name(self, cid):

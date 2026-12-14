@@ -345,6 +345,11 @@ def _hinge_find(project, state, values, drop, swap=None, _again=True):
     Pb = np.eye(4) if cid_b == assembly.ROOT else np.asarray(mats.get(cid_b, np.eye(4)), float)
     bmap = assembly.body_components(project, state)
     d_local = _unit(_xyz(c.Line().Direction()))
+    # the base edge's span along its direction (world, relative to its midpoint): a lid edge must overlap most of
+    # it (a lid lying beside the box along the edge direction is not the lid of this edge)
+    wd0 = Pb[:3, :3] @ d_local
+    wm0 = (Pb @ np.r_[m, 1])[:3]
+    b_span = sorted(float(((Pb @ np.r_[_xyz(c.Value(t)), 1])[:3] - wm0) @ wd0) for t in (c.FirstParameter(), c.LastParameter()))
     best = None
     # try both faces as the "top" (the lid sits on it) / "out" (the hinge sits outside it)
     for ti in (0, 1):
@@ -370,6 +375,11 @@ def _hinge_find(project, state, values, drop, swap=None, _again=True):
                 up = float(rel_perp @ wt)
                 side = float(rel_perp @ wo)
                 if not (-1e-6 <= up <= 3.0 and abs(side) <= 0.5):
+                    continue
+                o_span = sorted(float(((Po @ np.r_[_xyz(oc.Value(t)), 1])[:3] - wm) @ wd)
+                                for t in (oc.FirstParameter(), oc.LastParameter()))
+                overlap = min(b_span[1], o_span[1]) - max(b_span[0], o_span[0])
+                if overlap < max(1.0, 0.6 * min(b_span[1] - b_span[0], o_span[1] - o_span[0])):
                     continue
                 oadj = _adjacent_faces(ob, oe)
                 if len(oadj) != 2:
@@ -545,9 +555,12 @@ def _hinge_expand(project, state, values, drop, data, exprs, opts):
     feats.append({"id": f"{gid}_sb", "type": "sketch", "name": f"{gid} base profile", "component": cid_b or None,
                   "plane": {"ref": "joint_origin", "id": jb, "normal": "x"},
                   "points": bpts, "entities": bents, "constraints": bcons, "profiles": "auto", "visible": False})
-    feats.append({"id": f"{gid}_eb", "type": "extrude", "name": f"{gid} base knuckles", "component": cid_b or None,
+    # Every piece is a small tool body (operation new: no boolean on the part) and the part gets them in a few
+    # combines at the end: base = ((B + knuckle) - clearance zones) + pins, lid = L + (knuckles - sockets). Same
+    # solids as one boolean per piece, but a part with many faces is touched 3 times (base) / once (lid).
+    feats.append({"id": f"{gid}_eb", "type": "extrude", "name": f"{gid} base knuckle", "component": cid_b or None,
                   "sketch": f"{gid}_sb", "profiles": "auto", "extent": "symmetric", "distance": G("L"), "halfLength": False,
-                  "operation": "join", "targets": [b["id"]], "flip": False})
+                  "operation": "new", "flip": False})
     # lid zones: cut a clearance circle out of the base (leaves a cradle under the lid knuckle)
     # lid zones: cut the clearance (R + gap round the axis, and everything outside the plane cz inside the axis) out of
     # the base: leaves a cradle under the lid knuckle, at least 1 mm thick, clear of the lid web at every angle
@@ -578,14 +591,19 @@ def _hinge_expand(project, state, values, drop, data, exprs, opts):
         feats.append({"id": f"{gid}_c{k}", "type": "extrude", "name": f"{gid} lid zone {k}", "component": cid_b or None,
                       "sketch": f"{gid}_sc", "profiles": "auto", "extent": "distance", "start": "offset",
                       "startOffset": f"{zone(k)} - {G('gap')}", "distance": f"{G('kl')} + 2*{G('gap')}",
-                      "operation": "cut", "targets": [b["id"]], "flip": False})
+                      "operation": "new", "flip": False})
+    zones = [f"{gid}_c{k}" for k in range(1, n, 2)]
     # cone pins on the base knuckle ends (45 deg: prints without support)
     feats.append(_circle_sketch(f"{gid}_sp", f"{gid} pin", cid_b, jb, f"{G('pin')}/2", nums["pin"] / 2))
     for k in range(0, n, 2):
         if k + 1 < n:   # end of base zone k -> into lid zone k+1 (+X)
-            feats.append(_cone(f"{gid}_p{k}e", f"{gid} pin {k}+", cid_b, f"{gid}_sp", f"{zone(k)} + {G('kl')}", False, G("ph"), "join", b["id"]))
+            feats.append(_cone(f"{gid}_p{k}e", f"{gid} pin {k}+", cid_b, f"{gid}_sp", f"{zone(k)} + {G('kl')}", False, G("ph"), "new", None))
         if k > 0:       # start of base zone k -> into lid zone k-1 (-X)
-            feats.append(_cone(f"{gid}_p{k}s", f"{gid} pin {k}-", cid_b, f"{gid}_sp", zone(k), True, G("ph"), "join", b["id"]))
+            feats.append(_cone(f"{gid}_p{k}s", f"{gid} pin {k}-", cid_b, f"{gid}_sp", zone(k), True, G("ph"), "new", None))
+    pins = [f["id"] for f in feats if f["type"] == "extrude" and f["sketch"] == f"{gid}_sp"]
+    feats += [_combine(f"{gid}_bj", f"{gid} join knuckle", cid_b, b["id"], [f"{gid}_eb"], "join"),
+              _combine(f"{gid}_bc", f"{gid} cut lid zones", cid_b, b["id"], zones, "cut"),
+              _combine(f"{gid}_bp", f"{gid} join pins", cid_b, b["id"], pins, "join")]
     # ---- lid knuckles, per lid zone. The web reaches the axis plane (not beyond: past it, it would sweep into the
     # base's cradle near 180 deg; the cradle stops cz short of that plane)
     wl_expr = f"{G('w')} + {_fmt(_g(dz))}" if abs(dz) > 1e-6 else G("w")
@@ -633,13 +651,14 @@ def _hinge_expand(project, state, values, drop, data, exprs, opts):
     for k in range(1, n, 2):
         feats.append({"id": f"{gid}_l{k}", "type": "extrude", "name": f"{gid} lid knuckle {k}", "component": cid_l,
                       "sketch": f"{gid}_sl", "profiles": "auto", "extent": "distance", "start": "offset",
-                      "startOffset": zone(k), "distance": G("kl"), "operation": "join", "targets": [lid["id"]], "flip": False})
+                      "startOffset": zone(k), "distance": G("kl"), "operation": "new", "flip": False})
     # cone sockets in the lid knuckles (the pin offset by the clearance normal to its 45 deg cone)
     feats.append(_circle_sketch(f"{gid}_ss", f"{gid} socket", cid_l, jl, G("rs"), v["rs"]))
     for k in range(1, n, 2):
-        feats.append(_cone(f"{gid}_s{k}s", f"{gid} socket {k}+", cid_l, f"{gid}_ss", zone(k), False, G("ph"), "cut", lid["id"]))
+        feats.append(_cone(f"{gid}_s{k}s", f"{gid} socket {k}+", cid_l, f"{gid}_ss", zone(k), False, G("ph"), "cut", f"{gid}_l{k}"))
         if k + 1 < n:
-            feats.append(_cone(f"{gid}_s{k}e", f"{gid} socket {k}-", cid_l, f"{gid}_ss", f"{zone(k)} + {G('kl')}", True, G("ph"), "cut", lid["id"]))
+            feats.append(_cone(f"{gid}_s{k}e", f"{gid} socket {k}-", cid_l, f"{gid}_ss", f"{zone(k)} + {G('kl')}", True, G("ph"), "cut", f"{gid}_l{k}"))
+    feats.append(_combine(f"{gid}_lj", f"{gid} join lid knuckles", cid_l, lid["id"], [f"{gid}_l{k}" for k in range(1, n, 2)], "join"))
     for f in feats:
         f["preset"] = gid
         if not f.get("component"):
@@ -661,7 +680,18 @@ def _hinge_expand(project, state, values, drop, data, exprs, opts):
 
 
 def _extent_along(shape, M, o, d):
-    """(min, max) of (p - o) . d over the shape's (tessellated) points, the shape moved by the 4x4 M first."""
+    """(min, max) of (p - o) . d over the shape's (tessellated) points, the shape moved by the 4x4 M first.
+    Along an axis of the shape's own frame: from its (memoised, tight) bounding box, no tessellation."""
+    M = np.asarray(M, float)
+    dl = M[:3, :3].T @ np.asarray(d, float)
+    k = int(np.argmax(np.abs(dl)))
+    if abs(abs(dl[k]) - 1) < 1e-9:
+        from ..core.ops import shape_bbox
+        bb = shape_bbox(shape)
+        lo, hi = [(bb.xmin, bb.xmax), (bb.ymin, bb.ymax), (bb.zmin, bb.zmax)][k]
+        off = float((M[:3, 3] - np.asarray(o, float)) @ np.asarray(d, float))
+        a, b_ = (lo, hi) if dl[k] > 0 else (-hi, -lo)
+        return (a + off, b_ + off)
     vs, _t = assembly.placed_shape(shape, M).tessellate(0.05, 0.2)
     P = np.array([[v.x, v.y, v.z] for v in vs], float).reshape(-1, 3)
     s = (P - np.asarray(o, float)) @ np.asarray(d, float)
@@ -698,11 +728,21 @@ def _circle_sketch(fid, name, comp, jo, r_expr, r_num):
 
 
 def _cone(fid, name, comp, sketch, start_expr, back, dist, op, body):
-    """A 45 deg tapered extrude starting `start_expr` along the frame X: towards +X, or -X when `back`."""
+    """A 45 deg tapered extrude starting `start_expr` along the frame X: towards +X, or -X when `back`
+    (operation new: a tool body of its own, body None)."""
     so = f"-({start_expr})" if back else start_expr
-    return {"id": fid, "type": "extrude", "name": name, "component": comp or None, "sketch": sketch, "profiles": "auto",
-            "extent": "distance", "start": "offset", "startOffset": so, "distance": dist, "taper": "45",
-            "operation": op, "targets": [body], "flip": bool(back)}
+    f = {"id": fid, "type": "extrude", "name": name, "component": comp or None, "sketch": sketch, "profiles": "auto",
+         "extent": "distance", "start": "offset", "startOffset": so, "distance": dist, "taper": "45",
+         "operation": op, "flip": bool(back)}
+    if body is not None:
+        f["targets"] = [body]
+    return f
+
+
+def _combine(fid, name, comp, target, tools, op):
+    """The tool bodies of a macro put into the part in one boolean (the preview leaves these out)."""
+    return {"id": fid, "type": "combine", "name": name, "component": comp or None, "target": target, "tools": list(tools),
+            "operation": op, "keepTools": False}
 
 
 def _insert_features(project, feats):
@@ -1372,25 +1412,88 @@ def remove_group(project, gid) -> dict:
 
 # --------------------------------------------------------------------------- preview
 
+def _preview_project(proj, gid, existing):
+    """The expanded project as the drop preview builds it: the preset's pieces stay tool bodies of their own. A
+    feature that would join / cut a part that already exists becomes operation new, and the combines that put
+    the tool bodies into those parts are left out, so the preview never runs a boolean on the (maybe big) parts.
+    Returns (project, {feature id: the operation its body stands for})."""
+    out, ops = [], {}
+    for f in proj.get("features", []):
+        if f.get("preset") != gid:
+            out.append(f)
+            continue
+        if f.get("type") == "combine" and f.get("target") in existing:
+            for t in f.get("tools") or []:
+                ops[t] = f.get("operation") or "join"
+            continue
+        op = f.get("operation")
+        tg = f.get("targets")
+        if op in ("join", "cut", "intersect") and (not tg or all(t in existing for t in tg)):
+            f = {k: v for k, v in f.items() if k != "targets"}
+            f["operation"] = "new"
+            ops[f["id"]] = op
+        out.append(f)
+    return dict(proj, features=out), ops
+
+
+def _preview_components(orig, proj, state0, created, existing):
+    """The preview keeps the parts in their components: a component the insert made for an existing body (the lid
+    moved into its own) is left out, its features run in the body's old component and the joints that use it are
+    dropped (closed = where the lid is now). So the features before the preset keep their cache keys and the
+    preview re-runs nothing of the model."""
+    comps = dict(proj.get("components") or {})
+    gone = {c: v for c, v in comps.items() if c in created and set((v or {}).get("bodies") or []) & existing}
+    if not gone:
+        return proj
+    old_of = assembly.body_components(orig, state0)
+    to = {c: old_of.get(next(b for b in v["bodies"] if b in existing), assembly.ROOT) for c, v in gone.items()}
+    feats = []
+    for f in proj["features"]:
+        if f.get("component") in to:
+            f = dict(f)
+            if to[f["component"]]:
+                f["component"] = to[f["component"]]
+            else:
+                f.pop("component")
+        feats.append(f)
+    out = dict(proj, features=feats)
+    if orig.get("components") is not None or len(comps) > len(gone):
+        out["components"] = {c: (orig.get("components") or {}).get(c, v) for c, v in comps.items() if c not in gone}
+    else:
+        out.pop("components", None)
+    if out.get("activeComponent") in gone:
+        out["activeComponent"] = orig.get("activeComponent")
+    js = [j for j in out.get("joints") or [] if not ({(j.get("a") or {}).get("component"), (j.get("b") or {}).get("component")} & set(gone))]
+    if js:
+        out["joints"] = js
+    else:
+        out.pop("joints", None)
+    return out
+
+
 def preview(project, pid, drop, params=None, opts=None) -> dict:
-    """What the insertion adds, for the drop preview: {group, bodies: [{id, name, color, key, mesh, component}],
-    modified: [ids], op: 'join', placements: {cid: 16 floats} of the new / moved components, status, message}.
-    Meshes are triangles only (`service._mesh_only`), in each body's component frame."""
+    """What the insertion adds, for the drop preview: {group, bodies: [{id, name, key, mesh, component, op}],
+    modified: [], op: 'join', placements: {cid: 16 floats} of the new / moved components, status, message}.
+    The preset's pieces are shown as tool bodies (op join = material added, cut = removed), not yet joined to /
+    cut from the parts (`_preview_project`): cheap on a part with many faces. Meshes are triangles only
+    (`service._mesh_only`), in each body's component frame."""
     from .. import service
     ex = expand(project, pid, drop, params, opts)
-    proj = ex["project"]
-    state0, _v0 = _drop_state(project)
-    state, statuses, values, _e = _model(proj)
     gid = ex["group"]
+    state0, _v0 = _drop_state(project)
+    existing = {b["id"] for b in state0.bodies}
+    proj, ops = _preview_project(ex["project"], gid, existing)
+    proj = _preview_components(project, proj, state0, ex["added"].get("components") or [], existing)
+    state, statuses, values, _e = _model(proj)
     bad = [s for s in statuses if s.get("status") == "error" and any(f.get("id") == s["id"] and f.get("preset") == gid for f in proj["features"])]
-    before = {b["id"]: b["key"] for b in state0.bodies}
     out_b = []
     bmap = assembly.body_components(proj, state)
     for b in state.bodies:
-        if before.get(b["id"]) == b["key"]:
+        if b["id"] in existing:
             continue
+        fid = re.sub(r"\.\d+$", "", b["id"])
         out_b.append({"id": b["id"], "name": b["name"], "key": "pv:" + b["key"], "component": bmap.get(b["id"]),
-                      "mesh": service._mesh_only(b["shape"])})
+                      "op": ops.get(fid, "join"), "mesh": service._mesh_only(b["shape"])})
     mats = assembly.placements(proj, values, state)
     rep = {}
     if proj.get("joints"):
@@ -1402,8 +1505,7 @@ def preview(project, pid, drop, params=None, opts=None) -> dict:
         status, msg = "error", "; ".join(f"{s['id']}: {s.get('message')}" for s in bad[:3])
     elif jbad:
         status, msg = "error", jbad[0].get("message", "joint error")
-    return {"group": gid, "op": "join", "mode": "before", "tool": None, "bodies": out_b,
-            "modified": [bid for bid in before if bid in {b["id"] for b in out_b}],
+    return {"group": gid, "op": "join", "mode": "before", "tool": None, "bodies": out_b, "modified": [],
             "placements": {cid: assembly.flat(M) for cid, M in mats.items()}, "status": status, "message": msg,
             "added": ex["added"]}
 

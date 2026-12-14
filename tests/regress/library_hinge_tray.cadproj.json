@@ -1,0 +1,1488 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "library_hinge_tray",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "W": {
+   "expr": "160"
+  },
+  "D": {
+   "expr": "120"
+  },
+  "H": {
+   "expr": "10"
+  },
+  "pw": {
+   "expr": "60"
+  },
+  "pd": {
+   "expr": "40"
+  },
+  "ph": {
+   "expr": "7"
+  },
+  "wall": {
+   "expr": "12"
+  },
+  "r": {
+   "expr": "6"
+  },
+  "lid_t": {
+   "expr": "4"
+  },
+  "lid_gap": {
+   "expr": "0.3"
+  },
+  "mag_d": {
+   "expr": "6.2"
+  },
+  "mag_h": {
+   "expr": "3.2"
+  },
+  "H1_L": {
+   "expr": "148",
+   "comment": "hinge length"
+  },
+  "H1_od": {
+   "expr": "6",
+   "comment": "knuckle diameter"
+  },
+  "H1_pin": {
+   "expr": "3",
+   "comment": "cone pin diameter"
+  },
+  "H1_gap": {
+   "expr": "0.3",
+   "comment": "print clearance"
+  },
+  "H1_standoff": {
+   "expr": "0.5",
+   "comment": "axis distance from the wall beyond the knuckle"
+  },
+  "H1_R": {
+   "expr": "H1_od/2",
+   "comment": ""
+  },
+  "H1_w": {
+   "expr": "H1_od/2 + H1_gap + H1_standoff",
+   "comment": ""
+  },
+  "H1_kl": {
+   "expr": "(H1_L - 4*H1_gap)/5",
+   "comment": ""
+  },
+  "H1_ph": {
+   "expr": "H1_pin*0.3",
+   "comment": ""
+  },
+  "H1_rs": {
+   "expr": "H1_pin/2 - H1_gap + H1_gap*sqrt(2)",
+   "comment": ""
+  },
+  "H1_cz": {
+   "expr": "max(H1_gap, (sqrt(2*(H1_R + H1_gap)*(H1_R + H1_gap) - (H1_R*sqrt(2) - 1)*(H1_R*sqrt(2) - 1)) - (H1_R*sqrt(2) - 1))/2)",
+   "comment": ""
+  },
+  "H1_drop": {
+   "expr": "2.85",
+   "comment": "hinge axis below the rim: (box depth - lid top above the rim)/2 lays the open lid flat"
+  },
+  "A": {
+   "expr": "0",
+   "comment": "hinge angle (regress)"
+  }
+ },
+ "features": [
+  {
+   "id": "b1",
+   "type": "box",
+   "name": "Tray",
+   "size": [
+    "W",
+    "D",
+    "H"
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "fl_c",
+   "type": "fillet",
+   "edges": {
+    "selector": "|Z",
+    "body": "b1"
+   },
+   "radius": "r"
+  },
+  {
+   "id": "ch_b",
+   "type": "chamfer",
+   "edges": {
+    "selector": "<Z",
+    "body": "b1"
+   },
+   "distance": "0.5"
+  },
+  {
+   "id": "pk",
+   "type": "box",
+   "name": "Pocket",
+   "size": [
+    "pw",
+    "pd",
+    "ph + 1"
+   ],
+   "position": [
+    "-W/2 + wall + pw/2",
+    "-D/2 + wall + pd/2",
+    "H - ph"
+   ],
+   "centered": true,
+   "operation": "cut",
+   "targets": [
+    "b1"
+   ]
+  },
+  {
+   "id": "fl_pk",
+   "type": "fillet",
+   "edges": {
+    "items": []
+   },
+   "features": [
+    "pk"
+   ],
+   "radius": "1"
+  },
+  {
+   "id": "pat",
+   "type": "pattern_rect",
+   "patternType": "features",
+   "features": [
+    "pk",
+    "fl_pk"
+   ],
+   "dir1": "X",
+   "count1": "2",
+   "spacing1": "W - 2*wall - pw",
+   "dir2": "Y",
+   "count2": "2",
+   "spacing2": "D - 2*wall - pd"
+  },
+  {
+   "id": "h_mag",
+   "type": "hole",
+   "placement": "face",
+   "face": {
+    "ref": "face",
+    "tag": "b1/top",
+    "point": [
+     0,
+     0,
+     10
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "points3d": [
+    [
+     -74,
+     -54,
+     10
+    ],
+    [
+     74,
+     -54,
+     10
+    ],
+    [
+     -74,
+     54,
+     10
+    ],
+    [
+     74,
+     54,
+     10
+    ],
+    [
+     0,
+     -54,
+     10
+    ],
+    [
+     0,
+     54,
+     10
+    ],
+    [
+     -74,
+     0,
+     10
+    ],
+    [
+     74,
+     0,
+     10
+    ]
+   ],
+   "holeType": "simple",
+   "tapType": "simple",
+   "diameter": "mag_d",
+   "extent": "distance",
+   "depth": "mag_h",
+   "drillPoint": "flat"
+  },
+  {
+   "id": "lid",
+   "type": "box",
+   "name": "Lid",
+   "size": [
+    "W",
+    "D",
+    "lid_t"
+   ],
+   "position": [
+    0,
+    0,
+    "H + lid_gap"
+   ],
+   "centered": true,
+   "operation": "new"
+  },
+  {
+   "id": "fl_l",
+   "type": "fillet",
+   "edges": {
+    "selector": "|Z",
+    "body": "lid"
+   },
+   "radius": "r"
+  },
+  {
+   "id": "ch_l",
+   "type": "chamfer",
+   "edges": {
+    "selector": ">Z",
+    "body": "lid"
+   },
+   "distance": "0.5"
+  },
+  {
+   "id": "tx",
+   "type": "text",
+   "plane": {
+    "ref": "XY",
+    "offset": "H + lid_gap + lid_t"
+   },
+   "text": "TRAY 42",
+   "size": "18",
+   "depth": "0.8",
+   "position": [
+    0,
+    0
+   ],
+   "halign": "center",
+   "valign": "center",
+   "bold": true,
+   "operation": "cut",
+   "targets": [
+    "lid"
+   ]
+  },
+  {
+   "id": "H1_jb",
+   "type": "joint_origin",
+   "name": "H1 axis (base)",
+   "origin": {
+    "kind": "edge_mid",
+    "edge": {
+     "m": [
+      0,
+      60,
+      10
+     ],
+     "t": "line",
+     "len": 148,
+     "body": "b1",
+     "dir": [
+      1,
+      0,
+      0
+     ],
+     "f1": [
+      0,
+      0,
+      1
+     ],
+     "f2": [
+      0,
+      1,
+      0
+     ],
+     "convex": true,
+     "ft": [
+      "b1/top",
+      "b1/back"
+     ]
+    },
+    "face": {
+     "p": [
+      0,
+      60,
+      5.25
+     ],
+     "n": [
+      0,
+      1,
+      0
+     ],
+     "t": "plane",
+     "a": 1406,
+     "body": "b1",
+     "tag": "b1/back"
+    },
+    "xRef": [
+     -1,
+     0,
+     0
+    ]
+   },
+   "offset": [
+    0,
+    "-H1_drop",
+    "H1_w"
+   ],
+   "preset": "H1"
+  },
+  {
+   "id": "H1_jl",
+   "type": "joint_origin",
+   "name": "H1 axis (lid)",
+   "component": "c1",
+   "origin": {
+    "kind": "edge_mid",
+    "edge": {
+     "m": [
+      0,
+      60,
+      10.3
+     ],
+     "t": "line",
+     "len": 148,
+     "body": "lid",
+     "dir": [
+      1,
+      0,
+      0
+     ],
+     "f1": [
+      0,
+      0,
+      -1
+     ],
+     "f2": [
+      0,
+      1,
+      0
+     ],
+     "convex": true,
+     "ft": [
+      "lid/bottom",
+      "lid/back"
+     ]
+    },
+    "face": {
+     "p": [
+      0,
+      60,
+      12.05
+     ],
+     "n": [
+      0,
+      1,
+      0
+     ],
+     "t": "plane",
+     "a": 518,
+     "body": "lid",
+     "tag": "lid/back"
+    },
+    "xRef": [
+     -1,
+     0,
+     0
+    ]
+   },
+   "offset": [
+    0,
+    "-0.3 - H1_drop",
+    "H1_w"
+   ],
+   "preset": "H1"
+  },
+  {
+   "id": "H1_sb",
+   "type": "sketch",
+   "name": "H1 base profile",
+   "plane": {
+    "ref": "joint_origin",
+    "id": "H1_jb",
+    "normal": "x"
+   },
+   "points": {
+    "c": [
+     0,
+     0
+    ],
+    "pB": [
+     0,
+     -3.8
+    ],
+    "pK": [
+     0,
+     -3
+    ],
+    "pT": [
+     -2.12132,
+     2.12132
+    ],
+    "pC": [
+     -7.15,
+     -3.8
+    ],
+    "pD": [
+     -7.15,
+     -2.907359
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "pB",
+     "p2": "pK"
+    },
+    {
+     "id": "a1",
+     "type": "arc",
+     "c": "c",
+     "p1": "pK",
+     "p2": "pT"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "pT",
+     "p2": "pD"
+    },
+    {
+     "id": "l5",
+     "type": "line",
+     "p1": "pD",
+     "p2": "pC"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "pC",
+     "p2": "pB"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "c",
+     "p2": "pT",
+     "construction": true
+    }
+   ],
+   "constraints": [
+    {
+     "type": "coincident",
+     "a": "c",
+     "b": "O"
+    },
+    {
+     "type": "pointOnLine",
+     "p": "pB",
+     "e": "YAXIS"
+    },
+    {
+     "type": "pointOnLine",
+     "p": "pK",
+     "e": "YAXIS"
+    },
+    {
+     "type": "distance",
+     "a": "O",
+     "b": "pB",
+     "value": "H1_w"
+    },
+    {
+     "type": "radius",
+     "e": "a1",
+     "value": "H1_R"
+    },
+    {
+     "type": "horizontal",
+     "a": "pC",
+     "b": "pB"
+    },
+    {
+     "type": "perpendicular",
+     "e1": "l4",
+     "e2": "l2"
+    },
+    {
+     "type": "angle",
+     "e1": "l2",
+     "e2": "XAXIS",
+     "value": "45"
+    },
+    {
+     "type": "hdistance",
+     "a": "O",
+     "b": "pD",
+     "value": "10 - H1_drop"
+    },
+    {
+     "type": "vertical",
+     "a": "pC",
+     "b": "pD"
+    }
+   ],
+   "profiles": "auto",
+   "visible": false,
+   "preset": "H1"
+  },
+  {
+   "id": "H1_eb",
+   "type": "extrude",
+   "name": "H1 base knuckle",
+   "sketch": "H1_sb",
+   "profiles": "auto",
+   "extent": "symmetric",
+   "distance": "H1_L",
+   "halfLength": false,
+   "operation": "new",
+   "flip": false,
+   "preset": "H1"
+  },
+  {
+   "id": "H1_sc",
+   "type": "sketch",
+   "name": "H1 clearance",
+   "plane": {
+    "ref": "joint_origin",
+    "id": "H1_jb",
+    "normal": "x"
+   },
+   "points": {
+    "c": [
+     0,
+     0
+    ],
+    "P1": [
+     -3.286335,
+     -0.3
+    ],
+    "T": [
+     3.3,
+     0
+    ],
+    "Q1": [
+     3.3,
+     4.3
+    ],
+    "Q2": [
+     -9.042641,
+     4.3
+    ],
+    "Q3": [
+     -9.042641,
+     -0.3
+    ]
+   },
+   "entities": [
+    {
+     "id": "a1",
+     "type": "arc",
+     "c": "c",
+     "p1": "P1",
+     "p2": "T"
+    },
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "T",
+     "p2": "Q1"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "Q1",
+     "p2": "Q2"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "Q2",
+     "p2": "Q3"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "Q3",
+     "p2": "P1"
+    }
+   ],
+   "constraints": [
+    {
+     "type": "coincident",
+     "a": "c",
+     "b": "O"
+    },
+    {
+     "type": "radius",
+     "e": "a1",
+     "value": "H1_R + H1_gap"
+    },
+    {
+     "type": "pointOnLine",
+     "p": "T",
+     "e": "XAXIS"
+    },
+    {
+     "type": "vdistance",
+     "a": "O",
+     "b": "P1",
+     "value": "H1_cz"
+    },
+    {
+     "type": "vertical",
+     "a": "T",
+     "b": "Q1"
+    },
+    {
+     "type": "vdistance",
+     "a": "O",
+     "b": "Q1",
+     "value": "H1_R + H1_gap + 1"
+    },
+    {
+     "type": "horizontal",
+     "a": "Q1",
+     "b": "Q2"
+    },
+    {
+     "type": "hdistance",
+     "a": "O",
+     "b": "Q2",
+     "value": "H1_R*sqrt(2) + H1_w + 1"
+    },
+    {
+     "type": "vertical",
+     "a": "Q2",
+     "b": "Q3"
+    },
+    {
+     "type": "horizontal",
+     "a": "Q3",
+     "b": "P1"
+    }
+   ],
+   "profiles": "auto",
+   "visible": false,
+   "preset": "H1"
+  },
+  {
+   "id": "H1_c1",
+   "type": "extrude",
+   "name": "H1 lid zone 1",
+   "sketch": "H1_sc",
+   "profiles": "auto",
+   "extent": "distance",
+   "start": "offset",
+   "startOffset": "-H1_L/2 + 1*(H1_kl + H1_gap) - H1_gap",
+   "distance": "H1_kl + 2*H1_gap",
+   "operation": "new",
+   "flip": false,
+   "preset": "H1"
+  },
+  {
+   "id": "H1_c3",
+   "type": "extrude",
+   "name": "H1 lid zone 3",
+   "sketch": "H1_sc",
+   "profiles": "auto",
+   "extent": "distance",
+   "start": "offset",
+   "startOffset": "-H1_L/2 + 3*(H1_kl + H1_gap) - H1_gap",
+   "distance": "H1_kl + 2*H1_gap",
+   "operation": "new",
+   "flip": false,
+   "preset": "H1"
+  },
+  {
+   "id": "H1_sp",
+   "type": "sketch",
+   "name": "H1 pin",
+   "plane": {
+    "ref": "joint_origin",
+    "id": "H1_jb",
+    "normal": "x"
+   },
+   "points": {
+    "c": [
+     0,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 1.5
+    }
+   ],
+   "constraints": [
+    {
+     "type": "coincident",
+     "a": "c",
+     "b": "O"
+    },
+    {
+     "type": "radius",
+     "e": "c1",
+     "value": "H1_pin/2"
+    }
+   ],
+   "profiles": "auto",
+   "visible": false,
+   "preset": "H1"
+  },
+  {
+   "id": "H1_p0e",
+   "type": "extrude",
+   "name": "H1 pin 0+",
+   "sketch": "H1_sp",
+   "profiles": "auto",
+   "extent": "distance",
+   "start": "offset",
+   "startOffset": "-H1_L/2 + 0*(H1_kl + H1_gap) + H1_kl",
+   "distance": "H1_ph",
+   "taper": "45",
+   "operation": "new",
+   "flip": false,
+   "preset": "H1"
+  },
+  {
+   "id": "H1_p2e",
+   "type": "extrude",
+   "name": "H1 pin 2+",
+   "sketch": "H1_sp",
+   "profiles": "auto",
+   "extent": "distance",
+   "start": "offset",
+   "startOffset": "-H1_L/2 + 2*(H1_kl + H1_gap) + H1_kl",
+   "distance": "H1_ph",
+   "taper": "45",
+   "operation": "new",
+   "flip": false,
+   "preset": "H1"
+  },
+  {
+   "id": "H1_p2s",
+   "type": "extrude",
+   "name": "H1 pin 2-",
+   "sketch": "H1_sp",
+   "profiles": "auto",
+   "extent": "distance",
+   "start": "offset",
+   "startOffset": "-(-H1_L/2 + 2*(H1_kl + H1_gap))",
+   "distance": "H1_ph",
+   "taper": "45",
+   "operation": "new",
+   "flip": true,
+   "preset": "H1"
+  },
+  {
+   "id": "H1_p4s",
+   "type": "extrude",
+   "name": "H1 pin 4-",
+   "sketch": "H1_sp",
+   "profiles": "auto",
+   "extent": "distance",
+   "start": "offset",
+   "startOffset": "-(-H1_L/2 + 4*(H1_kl + H1_gap))",
+   "distance": "H1_ph",
+   "taper": "45",
+   "operation": "new",
+   "flip": true,
+   "preset": "H1"
+  },
+  {
+   "id": "H1_bj",
+   "type": "combine",
+   "name": "H1 join knuckle",
+   "target": "b1",
+   "tools": [
+    "H1_eb"
+   ],
+   "operation": "join",
+   "keepTools": false,
+   "preset": "H1"
+  },
+  {
+   "id": "H1_bc",
+   "type": "combine",
+   "name": "H1 cut lid zones",
+   "target": "b1",
+   "tools": [
+    "H1_c1",
+    "H1_c3"
+   ],
+   "operation": "cut",
+   "keepTools": false,
+   "preset": "H1"
+  },
+  {
+   "id": "H1_bp",
+   "type": "combine",
+   "name": "H1 join pins",
+   "target": "b1",
+   "tools": [
+    "H1_p0e",
+    "H1_p2e",
+    "H1_p2s",
+    "H1_p4s"
+   ],
+   "operation": "join",
+   "keepTools": false,
+   "preset": "H1"
+  },
+  {
+   "id": "H1_sl",
+   "type": "sketch",
+   "name": "H1 lid profile",
+   "component": "c1",
+   "plane": {
+    "ref": "joint_origin",
+    "id": "H1_jl",
+    "normal": "x"
+   },
+   "points": {
+    "c": [
+     0,
+     0
+    ],
+    "q4": [
+     0.3,
+     -2.984962
+    ],
+    "q1": [
+     0.3,
+     -3.5
+    ],
+    "q5": [
+     3.15,
+     -3.5
+    ],
+    "q6": [
+     3.15,
+     -3.8
+    ],
+    "q7": [
+     7.15,
+     -3.8
+    ],
+    "q8": [
+     7.15,
+     0
+    ],
+    "q3": [
+     3,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "l1",
+     "type": "line",
+     "p1": "q4",
+     "p2": "q1"
+    },
+    {
+     "id": "l2",
+     "type": "line",
+     "p1": "q1",
+     "p2": "q5"
+    },
+    {
+     "id": "l3",
+     "type": "line",
+     "p1": "q5",
+     "p2": "q6"
+    },
+    {
+     "id": "l4",
+     "type": "line",
+     "p1": "q6",
+     "p2": "q7"
+    },
+    {
+     "id": "l5",
+     "type": "line",
+     "p1": "q7",
+     "p2": "q8"
+    },
+    {
+     "id": "l6",
+     "type": "line",
+     "p1": "q8",
+     "p2": "q3"
+    },
+    {
+     "id": "a1",
+     "type": "arc",
+     "c": "c",
+     "p1": "q3",
+     "p2": "q4"
+    }
+   ],
+   "constraints": [
+    {
+     "type": "coincident",
+     "a": "c",
+     "b": "O"
+    },
+    {
+     "type": "vertical",
+     "a": "q4",
+     "b": "q1"
+    },
+    {
+     "type": "hdistance",
+     "a": "O",
+     "b": "q1",
+     "value": "H1_gap"
+    },
+    {
+     "type": "vdistance",
+     "a": "O",
+     "b": "q1",
+     "value": "H1_w - H1_gap"
+    },
+    {
+     "type": "horizontal",
+     "a": "q1",
+     "b": "q5"
+    },
+    {
+     "type": "hdistance",
+     "a": "O",
+     "b": "q5",
+     "value": "H1_drop + 0.3"
+    },
+    {
+     "type": "vertical",
+     "a": "q5",
+     "b": "q6"
+    },
+    {
+     "type": "vdistance",
+     "a": "O",
+     "b": "q6",
+     "value": "H1_w"
+    },
+    {
+     "type": "horizontal",
+     "a": "q6",
+     "b": "q7"
+    },
+    {
+     "type": "hdistance",
+     "a": "O",
+     "b": "q7",
+     "value": "H1_drop + 0.3 + 4"
+    },
+    {
+     "type": "vertical",
+     "a": "q7",
+     "b": "q8"
+    },
+    {
+     "type": "pointOnLine",
+     "p": "q8",
+     "e": "XAXIS"
+    },
+    {
+     "type": "pointOnLine",
+     "p": "q3",
+     "e": "XAXIS"
+    },
+    {
+     "type": "radius",
+     "e": "a1",
+     "value": "H1_R"
+    }
+   ],
+   "profiles": "auto",
+   "visible": false,
+   "preset": "H1"
+  },
+  {
+   "id": "H1_l1",
+   "type": "extrude",
+   "name": "H1 lid knuckle 1",
+   "component": "c1",
+   "sketch": "H1_sl",
+   "profiles": "auto",
+   "extent": "distance",
+   "start": "offset",
+   "startOffset": "-H1_L/2 + 1*(H1_kl + H1_gap)",
+   "distance": "H1_kl",
+   "operation": "new",
+   "flip": false,
+   "preset": "H1"
+  },
+  {
+   "id": "H1_l3",
+   "type": "extrude",
+   "name": "H1 lid knuckle 3",
+   "component": "c1",
+   "sketch": "H1_sl",
+   "profiles": "auto",
+   "extent": "distance",
+   "start": "offset",
+   "startOffset": "-H1_L/2 + 3*(H1_kl + H1_gap)",
+   "distance": "H1_kl",
+   "operation": "new",
+   "flip": false,
+   "preset": "H1"
+  },
+  {
+   "id": "H1_ss",
+   "type": "sketch",
+   "name": "H1 socket",
+   "component": "c1",
+   "plane": {
+    "ref": "joint_origin",
+    "id": "H1_jl",
+    "normal": "x"
+   },
+   "points": {
+    "c": [
+     0,
+     0
+    ]
+   },
+   "entities": [
+    {
+     "id": "c1",
+     "type": "circle",
+     "c": "c",
+     "r": 1.624264
+    }
+   ],
+   "constraints": [
+    {
+     "type": "coincident",
+     "a": "c",
+     "b": "O"
+    },
+    {
+     "type": "radius",
+     "e": "c1",
+     "value": "H1_rs"
+    }
+   ],
+   "profiles": "auto",
+   "visible": false,
+   "preset": "H1"
+  },
+  {
+   "id": "H1_s1s",
+   "type": "extrude",
+   "name": "H1 socket 1+",
+   "component": "c1",
+   "sketch": "H1_ss",
+   "profiles": "auto",
+   "extent": "distance",
+   "start": "offset",
+   "startOffset": "-H1_L/2 + 1*(H1_kl + H1_gap)",
+   "distance": "H1_ph",
+   "taper": "45",
+   "operation": "cut",
+   "flip": false,
+   "targets": [
+    "H1_l1"
+   ],
+   "preset": "H1"
+  },
+  {
+   "id": "H1_s1e",
+   "type": "extrude",
+   "name": "H1 socket 1-",
+   "component": "c1",
+   "sketch": "H1_ss",
+   "profiles": "auto",
+   "extent": "distance",
+   "start": "offset",
+   "startOffset": "-(-H1_L/2 + 1*(H1_kl + H1_gap) + H1_kl)",
+   "distance": "H1_ph",
+   "taper": "45",
+   "operation": "cut",
+   "flip": true,
+   "targets": [
+    "H1_l1"
+   ],
+   "preset": "H1"
+  },
+  {
+   "id": "H1_s3s",
+   "type": "extrude",
+   "name": "H1 socket 3+",
+   "component": "c1",
+   "sketch": "H1_ss",
+   "profiles": "auto",
+   "extent": "distance",
+   "start": "offset",
+   "startOffset": "-H1_L/2 + 3*(H1_kl + H1_gap)",
+   "distance": "H1_ph",
+   "taper": "45",
+   "operation": "cut",
+   "flip": false,
+   "targets": [
+    "H1_l3"
+   ],
+   "preset": "H1"
+  },
+  {
+   "id": "H1_s3e",
+   "type": "extrude",
+   "name": "H1 socket 3-",
+   "component": "c1",
+   "sketch": "H1_ss",
+   "profiles": "auto",
+   "extent": "distance",
+   "start": "offset",
+   "startOffset": "-(-H1_L/2 + 3*(H1_kl + H1_gap) + H1_kl)",
+   "distance": "H1_ph",
+   "taper": "45",
+   "operation": "cut",
+   "flip": true,
+   "targets": [
+    "H1_l3"
+   ],
+   "preset": "H1"
+  },
+  {
+   "id": "H1_lj",
+   "type": "combine",
+   "name": "H1 join lid knuckles",
+   "component": "c1",
+   "target": "lid",
+   "tools": [
+    "H1_l1",
+    "H1_l3"
+   ],
+   "operation": "join",
+   "keepTools": false,
+   "preset": "H1"
+  }
+ ],
+ "bodies": {
+  "b1": {
+   "name": "Tray"
+  },
+  "lid": {
+   "name": "Lid"
+  }
+ },
+ "rollback": null,
+ "components": {
+  "c1": {
+   "name": "Lid",
+   "bodies": [
+    "lid"
+   ],
+   "grounded": false,
+   "position": {
+    "t": [
+     0,
+     0,
+     0
+    ],
+    "r": [
+     0,
+     0,
+     0
+    ]
+   },
+   "preset": "H1"
+  }
+ },
+ "joints": [
+  {
+   "id": "j1",
+   "name": "Hinge 1",
+   "type": "revolute",
+   "axis": "x",
+   "a": {
+    "component": "c1",
+    "origin": {
+     "kind": "joint_origin",
+     "id": "H1_jl"
+    }
+   },
+   "b": {
+    "component": "",
+    "origin": {
+     "kind": "joint_origin",
+     "id": "H1_jb"
+    }
+   },
+   "flip": true,
+   "angle": "0",
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "value": {
+    "rot": "A"
+   },
+   "limits": {
+    "rot": {
+     "min": "0",
+     "max": "180",
+     "rest": "0"
+    }
+   },
+   "preset": "H1",
+   "printPose": {
+    "rot": "180"
+   }
+  }
+ ],
+ "presets": {
+  "H1": {
+   "preset": "hinge_pip",
+   "name": "Print-in-place hinge",
+   "params": {
+    "L": "148",
+    "od": "6",
+    "pin": "3",
+    "gap": "0.3",
+    "standoff": "0.5"
+   },
+   "added": {
+    "features": [
+     "H1_jb",
+     "H1_jl",
+     "H1_sb",
+     "H1_eb",
+     "H1_sc",
+     "H1_c1",
+     "H1_c3",
+     "H1_sp",
+     "H1_p0e",
+     "H1_p2e",
+     "H1_p2s",
+     "H1_p4s",
+     "H1_bj",
+     "H1_bc",
+     "H1_bp",
+     "H1_sl",
+     "H1_l1",
+     "H1_l3",
+     "H1_ss",
+     "H1_s1s",
+     "H1_s1e",
+     "H1_s3s",
+     "H1_s3e",
+     "H1_lj"
+    ],
+    "joints": [
+     "j1"
+    ],
+    "components": [
+     "c1"
+    ],
+    "bodies": [
+     "b1",
+     "lid"
+    ],
+    "knuckles": 5,
+    "flat": true
+   }
+  }
+ },
+ "expect": [
+  {
+   "name": "inserted_closed",
+   "features": {
+    "*": "ok"
+   },
+   "sketches": {
+    "H1_sb": {
+     "dof": 0,
+     "ok": true
+    },
+    "H1_sc": {
+     "dof": 0,
+     "ok": true
+    },
+    "H1_sp": {
+     "dof": 0,
+     "ok": true
+    },
+    "H1_sl": {
+     "dof": 0,
+     "ok": true
+    },
+    "H1_ss": {
+     "dof": 0,
+     "ok": true
+    }
+   },
+   "bodies": {
+    "b1": {
+     "volume": 128500.67,
+     "placedMin": [
+      -80.0,
+      -60.0,
+      0.0
+     ],
+     "placedMax": [
+      80.0,
+      66.8,
+      10.15
+     ],
+     "valid": true,
+     "solids": 1
+    },
+    "lid": {
+     "volume": 79058.566,
+     "placedMin": [
+      -80.0,
+      -60.0,
+      4.15
+     ],
+     "placedMax": [
+      80.0,
+      66.8,
+      14.3
+     ],
+     "valid": true,
+     "solids": 1
+    },
+    "H1_eb": {
+     "absent": true
+    }
+   }
+  },
+  {
+   "name": "open_flat_180",
+   "params": {
+    "A": "180"
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 128500.67,
+     "placedMin": [
+      -80.0,
+      -60.0,
+      0.0
+     ],
+     "placedMax": [
+      80.0,
+      66.8,
+      10.15
+     ],
+     "valid": true,
+     "solids": 1
+    },
+    "lid": {
+     "volume": 79058.566,
+     "placedMin": [
+      -80.0,
+      60.8,
+      -0.0
+     ],
+     "placedMax": [
+      80.0,
+      187.6,
+      10.15
+     ],
+     "valid": true,
+     "solids": 1
+    },
+    "H1_eb": {
+     "absent": true
+    }
+   }
+  },
+  {
+   "name": "open_90",
+   "params": {
+    "A": "90"
+   },
+   "features": {
+    "*": "ok"
+   },
+   "bodies": {
+    "b1": {
+     "volume": 128500.67,
+     "placedMin": [
+      -80.0,
+      -60.0,
+      0.0
+     ],
+     "placedMax": [
+      80.0,
+      66.8,
+      10.15
+     ],
+     "valid": true,
+     "solids": 1
+    },
+    "lid": {
+     "volume": 79058.566,
+     "placedMin": [
+      -80.0,
+      60.8,
+      4.15
+     ],
+     "placedMax": [
+      80.0,
+      70.95,
+      130.95
+     ],
+     "valid": true,
+     "solids": 1
+    },
+    "H1_eb": {
+     "absent": true
+    }
+   }
+  }
+ ],
+ "source": "stage5/5G",
+ "comment": "Stage 5G: print-in-place hinge on a tray with many faces (patterned filleted pockets, magnet holes, lid with engraved text). The hinge pieces are tool bodies joined / cut in 3 combines (base) and 1 (lid)."
+}

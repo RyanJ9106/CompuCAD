@@ -43,7 +43,9 @@ export class PreviewPart {
         if (!data) continue;
         this.meshCache.set(b.key, data); // "pv:<key>": kept so the server need not resend it (have)
         // cut/intersect: the body as it will be (the tool shows in red/yellow); modify features: orange
-        const color = pv.op === 'cut' || pv.op === 'intersect' ? new THREE.Color(b.color || '#8fa9c4').getHex() : (PREVIEW_COLORS[pv.op] ?? PREVIEW_COLORS.modify);
+        // b.op (parts library): a tool body of its own, coloured by what it does (join blue, cut red)
+        const color = b.op ? (PREVIEW_COLORS[b.op] ?? PREVIEW_COLORS.join)
+          : pv.op === 'cut' || pv.op === 'intersect' ? new THREE.Color(b.color || '#8fa9c4').getHex() : (PREVIEW_COLORS[pv.op] ?? PREVIEW_COLORS.modify);
         parts.push(this._placed(this._previewMesh(data, color, 0.5, 'result', b.id), this.compMatrix(b.component || pv.component)));
       }
       if (pv.tool) parts.push(this._placed(this._previewMesh(pv.tool, PREVIEW_COLORS[pv.op] ?? PREVIEW_COLORS.join, 0.35, 'tool', null), this.compMatrix(pv.component)));

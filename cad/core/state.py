@@ -243,5 +243,16 @@ def require_positive(name, v):
 def _model_size(state):
     if not state.bodies:
         return 1000.0
-    bb = cq.Compound.makeCompound([b["shape"] for b in state.bodies]).BoundingBox()
-    return max(bb.DiagonalLength * 2 + 10, 100.0)
+    try:
+        # union of the per-body (memoised) optimal boxes: the same box as the compound's, but a body that did
+        # not change is never measured again (an optimal box of a big filleted body costs ~0.5 s)
+        from OCP.Bnd import Bnd_Box
+        from .ops import _bbox
+        u = Bnd_Box()
+        for b in state.bodies:
+            u.Add(_bbox(b["shape"]).wrapped)
+        from cadquery.occ_impl.geom import BoundBox
+        diag = BoundBox(u).DiagonalLength
+    except Exception:  # noqa: BLE001
+        diag = cq.Compound.makeCompound([b["shape"] for b in state.bodies]).BoundingBox().DiagonalLength
+    return max(diag * 2 + 10, 100.0)
