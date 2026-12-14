@@ -52,6 +52,7 @@ STEPS = [
     ("tests/linked_test.py", [PY, "tests/linked_test.py"], None),  # 5C: linked components, instances, BOM
     ("tests/export_assembly_test.py", [PY, "tests/export_assembly_test.py"], None),  # 5D: STEP assembly, per-component export, print grouping
     ("tests/library_test.py", [PY, "tests/library_test.py"], None),  # 5E: parts library presets (hinge clearance, boss, lip, fasteners)
+    ("tests/drawing_test.py", [PY, "tests/drawing_test.py"], None),  # 6.0: drawing views, alignment, names, PDF / DXF export, cache, fallback
 ]
 
 

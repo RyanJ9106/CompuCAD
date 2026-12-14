@@ -134,6 +134,16 @@ export const ICONS = {
   collinear: S(`<path d="M2 16L9 12M13 10l9-4" stroke="${B}"/>`),
   pointOnCurve: S(`<path d="M3 18c5-12 13-12 18 0" stroke="${B}"/><circle cx="12" cy="9" r="2" stroke="${O}"/>`),
   finish: S(`<path d="M5 12l5 5 9-10" stroke="${G}" stroke-width="2.4"/>`),
+  // DRAWING tab (Stage 6)
+  drawing_new: S(`<rect x="3" y="4" width="18" height="16" stroke="${W}"/><path d="M13 20v-5h8" stroke="${W}"/><rect x="6" y="7" width="5" height="5" stroke="${B}"/><path d="M15 9h3M16.5 7.5v3" stroke="${O}"/>`),
+  drawing_props: S(`<rect x="3" y="4" width="18" height="16" stroke="${W}"/><path d="M11 20v-6h10M11 17h10M16 14v6" stroke="${O}"/>`),
+  drawing_base: S(`<rect x="3" y="4" width="18" height="16" stroke="${W}"/><rect x="6" y="7" width="7" height="6" stroke="${B}"/><circle cx="9.5" cy="10" r="1.5" stroke="${O}"/>`),
+  drawing_projected: S(`<rect x="3" y="5" width="7" height="6" stroke="${B}"/><rect x="14" y="5" width="7" height="6" stroke="${O}"/><rect x="3" y="14" width="7" height="6" stroke="${O}"/><path d="M10 8h4M6.5 11v3" stroke="${W}" stroke-dasharray="1.5 1.5"/>`),
+  drawing_fit: S(`<path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5" stroke="${W}"/><rect x="7" y="7" width="10" height="10" stroke="${B}"/>`),
+  drawing_pdf: S(`<path d="M6 3h9l4 4v14H6z" stroke="${W}"/><path d="M15 3v4h4" stroke="${W}"/><path d="M8.5 16v-4h1.6a1.2 1.2 0 0 1 0 2.4H8.5M13 12v4h1a2 2 0 0 0 0-4z" stroke="${R}"/>`),
+  drawing_dxf: S(`<path d="M6 3h9l4 4v14H6z" stroke="${W}"/><path d="M15 3v4h4" stroke="${W}"/><path d="M9 17l3-6 3 6M10 15h4" stroke="${B}"/>`),
+  drawing_svg: S(`<path d="M6 3h9l4 4v14H6z" stroke="${W}"/><path d="M15 3v4h4" stroke="${W}"/><path d="M9 16c2-6 4 0 6-5" stroke="${G}"/>`),
+  drawing_png: S(`<path d="M6 3h9l4 4v14H6z" stroke="${W}"/><path d="M15 3v4h4" stroke="${W}"/><path d="M8 18l3-4 2 2 2-3 2 5z" stroke="${P}"/>`),
 };
 
 export function icon(name) { return ICONS[name] || ICONS.script; }

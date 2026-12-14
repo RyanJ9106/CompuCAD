@@ -427,6 +427,53 @@ def api_print_send(req: PrintReq):
     return _guard(run)
 
 
+# ------------------------------------------------------------------ 2D drawings (Stage 6)
+
+class DrawingReq(BaseModel):
+    project: dict
+    drawing: str | None = None
+    sheet: str | None = None
+    views: list[str] | None = None
+    format: str | None = None        # export: pdf | dxf | svg | png
+    scale: str | None = None         # dxf: paper (default) | model
+    dpi: int = 150
+    # new drawing
+    size: str = "A3"
+    orientation: str = "landscape"
+    view: str = "front"
+    projection: str = "first"
+    name: str | None = None
+
+
+@app.post("/api/drawing/new")
+def api_drawing_new(req: DrawingReq):
+    return _guard(lambda: service.drawing_new(req.project, req.size, req.orientation, req.view, req.projection, req.name))
+
+
+@app.post("/api/drawing/sheet")
+def api_drawing_sheet(req: DrawingReq):
+    return _guard(lambda: service.drawing_sheet(req.project, req.drawing, req.sheet))
+
+
+@app.post("/api/drawing/view")
+def api_drawing_view(req: DrawingReq):
+    return _guard(lambda: service.drawing_views(req.project, req.drawing, req.sheet, req.views))
+
+
+@app.post("/api/drawing/export")
+def api_drawing_export(req: DrawingReq):
+    def run():
+        fmt = (req.format or "pdf").lower()
+        data, fname = service.drawing_export(req.project, fmt, req.drawing, req.sheet, req.scale or "paper", req.dpi)
+        out = EXPORTS / "drawings" / fname
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(data)
+        mime = {"pdf": "application/pdf", "svg": "image/svg+xml", "png": "image/png", "dxf": "application/dxf"}.get(fmt, "application/octet-stream")
+        return Response(content=data, media_type=mime,
+                        headers={"Content-Disposition": f'attachment; filename="{fname}"', "X-Saved-Path": _rel(out)})
+    return _guard(run)
+
+
 # ------------------------------------------------------------------ live link
 
 @app.websocket("/ws")

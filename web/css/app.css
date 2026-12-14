@@ -515,3 +515,33 @@ body.sketching .tbtn.more { width: 14px; }
 #lib-dialog.committing .ld-fields { opacity: .55; pointer-events: none; }
 @keyframes ld-spin { to { transform: rotate(360deg); } }
 #lib-dialog .ld-foot { display: flex; gap: 6px; justify-content: flex-end; }
+
+/* DRAWING tab (Stage 6, web/js/drawing/mode.js): the sheet as SVG over the 3D viewport */
+#drawing-host { position: absolute; inset: 0; z-index: 20; background: #3a414b; overflow: hidden; }
+#dw-svg { width: 100%; height: 100%; display: block; cursor: default; user-select: none; }
+#dw-svg .dw-paper { fill: #fff; stroke: none; filter: drop-shadow(0 2px 8px rgba(0, 0, 0, .45)); }
+#dw-svg polyline, #dw-svg polygon, #dw-svg circle, #dw-svg path, #dw-svg line { fill: none; stroke: #111; stroke-linecap: round; stroke-linejoin: round; }
+#dw-svg text { fill: #111; font-family: Arial, Helvetica, sans-serif; }
+#dw-svg .l-thread, #dw-svg .l-tangent { stroke: #333; }
+#dw-svg .dw-field { cursor: text; }
+#dw-svg .dw-fieldhit { fill: transparent; stroke: none; cursor: text; }
+#dw-svg .dw-fieldhit:hover { fill: rgba(61, 157, 243, .12); }
+#dw-svg .dw-vbox { fill: transparent; stroke: none; }
+#dw-svg .dview { cursor: move; }
+#dw-svg .dview:hover .dw-vbox { stroke: #8fc1f3; stroke-width: .3; stroke-dasharray: 2 1; }
+#dw-svg .dview.sel .dw-vbox { stroke: #3d9df3; stroke-width: .45; stroke-dasharray: 2.5 1; }
+#dw-svg .dview.busy .dw-vbox { stroke: #c0c6ce; stroke-width: .3; stroke-dasharray: 1.5 1; fill: rgba(200, 210, 222, .18); }
+#dw-svg .dview.busy polyline, #dw-svg .dview.busy circle, #dw-svg .dview.busy path { opacity: .35; }
+#dw-svg .dview.approx .dw-vbox { stroke: #e6b74a; stroke-width: .3; stroke-dasharray: 1 1; }
+#dw-svg .dw-busy { fill: #6b7480; font-style: italic; }
+#dw-svg .dw-err { fill: #c0392b; }
+#dw-svg .dw-ghost { fill: rgba(61, 157, 243, .08); stroke: #3d9df3; stroke-width: .4; stroke-dasharray: 2 1.2; }
+#dw-svg .dw-gline { stroke: #3d9df3; stroke-width: .25; stroke-dasharray: 1 1; }
+#dw-svg .dw-glabel { fill: #3d9df3; }
+#dw-empty { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); width: 380px; padding: 22px 24px; border-radius: 10px;
+  background: var(--bg2); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+#dw-empty .dw-e-title { font-size: 16px; font-weight: 600; }
+#dw-status { position: absolute; left: 12px; bottom: 10px; padding: 5px 10px; border-radius: 5px; background: rgba(34, 39, 46, .92); color: #cfe3ff; font-size: 12px; }
+#dw-status.err { color: #ffb4ae; }
+.ticon.dw { color: #7fb3e8; }
+.dw-setup .dlg-sub { margin: 10px 0 4px; font-weight: 600; font-size: 12px; }

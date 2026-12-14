@@ -15,9 +15,10 @@ import { MotionPart } from './assembly/motion.js';
 import { LinkedPart } from './assembly/linked.js';
 import { LibraryPart } from './assembly/library.js';
 import { PrintMode } from './print.js';
+import { DrawingMode } from './drawing/mode.js';
 import { IS_MAC, isDeleteKey, isMultiSelect, keyLabel, localizeTitles, navMode } from './platform.js';
 import { fillIcons, ui } from './ui-icons.js';
-import { COMMAND_LABELS, COMMAND_PRESETS, CONSTRUCT_MODE_TOOLS, ID_PREFIXES, INSPECT_TOOLS, PRINT_TOOLS, MORE_TOOLS, SOLID_TOOLS, TYPE_NAMES } from './toolbar.js';
+import { COMMAND_LABELS, COMMAND_PRESETS, CONSTRUCT_MODE_TOOLS, ID_PREFIXES, INSPECT_TOOLS, PRINT_TOOLS, DRAWING_TOOLS, MORE_TOOLS, SOLID_TOOLS, TYPE_NAMES } from './toolbar.js';
 
 // every sketch-mode tool name (toolbar + ▾ menus) plus Finish; other commands picked mid-sketch are not sketch tools
 const SKETCH_TOOL_NAMES = new Set(['finish', ...SKETCH_TOOLS.flatMap((g) => [...g.tools, ...(g.more || [])].map((t) => t[0]))]);
@@ -43,6 +44,7 @@ class App {
     this.viewer.navMode = () => navMode(this.prefs);   // mouse | trackpad (platform.js)
     this.sketcher = new Sketcher(this);
     this.print = new PrintMode(this);   // PRINT tab (print.js)
+    this.drawing = new DrawingMode(this);   // DRAWING tab (drawing/mode.js)
     this.viewer.onPointer = (type, e) => (this.sketcher.active ? this.sketcher.onPointer(type, e) : (this.jointDragEvent(type, e) || this.jointPointer(type, e)));   // 5A: joint origin snap hover
     this.viewer.onPick = (hit, e) => this.handlePick(hit, e);
     this.viewer.onHover = (hit) => this.onHover(hit);
@@ -70,6 +72,7 @@ class App {
       await this.rebuild();
       this.viewer.fit();
       this.updateTitle();
+      if (this.drawing.active) { this.drawing.cur = null; this.drawing.enter(); }
     } catch (e) { this.toast('Open failed: ' + e.message, 'err'); }
   }
 
@@ -117,17 +120,28 @@ class App {
   }
   undo() {
     if (!this.undoStack.length) return;
+    const before = this._modelKey(this.project);
     this.redoStack.push(JSON.stringify(this.project));
     this.project = JSON.parse(this.undoStack.pop());
-    this.afterHistory();
+    this.afterHistory(before !== this._modelKey(this.project));
   }
   redo() {
     if (!this.redoStack.length) return;
+    const before = this._modelKey(this.project);
     this.undoStack.push(JSON.stringify(this.project));
     this.project = JSON.parse(this.redoStack.pop());
-    this.afterHistory();
+    this.afterHistory(before !== this._modelKey(this.project));
   }
-  afterHistory() {
+  // the project without its drawings: a step that only changed a drawing needs no rebuild (Stage 6)
+  _modelKey(p) { return JSON.stringify({ ...p, drawings: undefined }); }
+  afterHistory(modelChanged = true) {
+    if (!modelChanged && !this.sketcher.active) {
+      this.renderBrowser();
+      this.drawing.afterHistory();
+      this.scheduleSave();
+      this.updateUndoButtons();
+      return;
+    }
     if (this.sketcher.active) {
       const f = this.project.features.find((x) => x.id === this.sketchFeature.id);
       if (f) { this.sketchFeature = f; this.sketcher.f = f; this.sketcher.sel = []; this.sketcher.solve(); this.rebuild(); }
@@ -255,6 +269,7 @@ class App {
     this.renderProps();
     this.updateWelcome();
     if (this.print && this.print.active) this.print.onPayload();
+    if (this.drawing && this.drawing.active) this.drawing.onPayload();   // views follow the model (cache: unchanged views are free)
     if (this.dialog) {
       const st = this.dialog.def.assembly ? this.assemblyDialogStatus() : p.features.find((f) => f.id === this.dialog.f.id);   // 5A joints (joints.js)
       this.dialog.setStatus(st);
@@ -551,7 +566,9 @@ class App {
       return;
     }
     if (name.startsWith('print_')) { if (!this.print.active) this.setTab('print'); this.print.run(name); return; }
+    if (name.startsWith('drawing_')) { this.drawing.run(name); return; }   // DRAWING tab (drawing/mode.js)
     if (this.print.active && name !== 'params' && name !== 'palette') this.setTab('solid');
+    if (this.drawing.active && name !== 'params' && name !== 'palette') this.setTab('solid');
     if (name === 'params') { this.openParams(); return; }
     if (name === 'export') { this.openExport(); return; }
     if (name === 'measure') { this.toggleMeasure(); return; }
@@ -721,14 +738,18 @@ class App {
 
   // ================================================================ UI: toolbar
   setTab(t) {
+    if (t === 'drawing' && this.sketcher.active) { this.finishSketch().then(() => this.setTab('drawing')); return; }
+    if (t === 'drawing' && !this.drawing.active) { this.closeDialog(false, true); if (this.measure) this.toggleMeasure(); }
+    else if (t !== 'drawing' && this.drawing.active) this.drawing.exit();
     if (t === 'print' && !this.print.active) { this.closeDialog(false, true); if (this.measure) this.toggleMeasure(); this.print.enter(); }
     else if (t !== 'print' && this.print.active) this.print.exit();
     this.tab = t; this.renderToolbar();
+    if (t === 'drawing' && !this.drawing.active) this.drawing.enter();
   }
 
   renderToolbar() {
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === this.tab));
-    const groups = this.tab === 'sketch' ? [...SKETCH_TOOLS, { group: 'FINISH', tools: [['finish', 'Finish Sketch']] }] : this.tab === 'inspect' ? INSPECT_TOOLS : this.tab === 'print' ? PRINT_TOOLS : SOLID_TOOLS;
+    const groups = this.tab === 'sketch' ? [...SKETCH_TOOLS, { group: 'FINISH', tools: [['finish', 'Finish Sketch']] }] : this.tab === 'inspect' ? INSPECT_TOOLS : this.tab === 'print' ? PRINT_TOOLS : this.tab === 'drawing' ? DRAWING_TOOLS : SOLID_TOOLS;
     const el = $('#tool-groups'); el.innerHTML = '';
     for (const g of groups) {
       const ge = document.createElement('div'); ge.className = 'tgroup';
@@ -754,7 +775,7 @@ class App {
   }
 
   refreshToolbar() {
-    let active = this.print.active && this.print.picking ? 'print_flat' : this.sketcher.active ? this.sketcher.tool : this.dialog ? this.dialog.type : this.measure ? 'measure' : this.section ? 'section' : this.viewer.overhang ? 'overhang' : null;
+    let active = this.drawing.active && this.drawing.tool ? 'drawing_' + this.drawing.tool : this.print.active && this.print.picking ? 'print_flat' : this.sketcher.active ? this.sketcher.tool : this.dialog ? this.dialog.type : this.measure ? 'measure' : this.section ? 'section' : this.viewer.overhang ? 'overhang' : null;
     if (this.dialog && CONSTRUCT_MODE_TOOLS[active]) active = CONSTRUCT_MODE_TOOLS[active][this.dialog.f.mode] || active;
     document.querySelectorAll('.tbtn').forEach((b) => b.classList.toggle('active', b.dataset.tool === active || (!!b.dataset.more && b.dataset.more.split(' ').includes(active)) || (b.dataset.tool === 'com' && !!this.showCOM) || (b.dataset.tool === 'interference' && !!this._interf) || (b.dataset.tool === 'library' && !!document.querySelector('#lib-panel'))));
   }
@@ -861,7 +882,7 @@ class App {
   // ================================================================ browser tree
   renderBrowser() {
     const el = $('#browser-tree');
-    const open = this._treeOpen = this._treeOpen || { origin: false, components: true, joints: true, bodies: true, sketches: true, planes: true };
+    const open = this._treeOpen = this._treeOpen || { origin: false, components: true, joints: true, bodies: true, sketches: true, planes: true, drawings: true };
     const node = (html, cls = '') => { const d = document.createElement('div'); d.className = 'tnode ' + cls; d.innerHTML = html; return d; };
     const eye = (on) => `<span class="eye ${on ? '' : 'off'}" title="${on ? 'Hide' : 'Show'}">${ui(on ? 'eye' : 'eyeOff')}</span>`;
     const badge = (st) => (st === 'error' ? `<span class="tbadge err" title="Error">${ui('warn')}</span>` : st === 'warning' ? `<span class="tbadge warn" title="Warning">${ui('warn')}</span>` : '');
@@ -927,6 +948,14 @@ class App {
       d.ondblclick = () => this.editFeature(f);
       return d;
     }));
+    // drawings (Stage 6, drawing/mode.js): click opens the DRAWING tab; right-click the folder for New Drawing
+    {
+      const rows = this.drawing.browserRows(node);
+      section('drawings', 'Drawings', rows.length, 'folder', rows);
+      const hdr = [...el.querySelectorAll('.tsection')].pop();
+      hdr.dataset.section = 'drawings';
+      hdr.oncontextmenu = (e) => { e.preventDefault(); this.drawing.folderMenu(e.clientX, e.clientY); };
+    }
     // parameters quick view
     const params = Object.entries(this.project.parameters || {});
     section('params', 'Parameters', params.length, 'param', [
@@ -1470,6 +1499,7 @@ class App {
     }
     if (e.key === '/' && !this.sketcher.active) { e.preventDefault(); this.openPalette(); return; }
     if (this.print.active && !this.dialog && this.print.onKey(e)) { e.preventDefault(); return; }
+    if (this.drawing.active && !this.dialog && this.drawing.onKey(e)) { e.preventDefault(); return; }
     if (this.sketcher.active && this.sketcher.onKey(e)) { this.refreshToolbar(); return; }
     if (e.key === 'Escape') {
       if (this.libDialog) { this.closePresetDialog(false); return; }   // 5E preset dialog

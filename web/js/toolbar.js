@@ -76,6 +76,7 @@ export const COMMANDS = [
   { name: 'script', group: 'ADVANCED', title: 'Script feature (CadQuery Python)', label: 'Script (CadQuery)' },
   { name: 'import', group: 'ADVANCED', title: 'Import STEP', label: 'Import STEP' },
   { name: 'export', group: 'MAKE', title: 'Export STL / 3MF / STEP', label: 'Export STL / 3MF / STEP' },
+  { name: 'drawing_new', group: 'MAKE', title: 'New Drawing: a 2D sheet with views of the model (PDF / DXF)', label: 'New Drawing' },
   { name: 'palette', group: 'SEARCH', title: 'Command search (Ctrl+K or /)' },
   { name: 'measure', group: 'INSPECT', title: 'Measure (I)', label: 'Measure' },
   { name: 'section', group: 'INSPECT', title: 'Section Analysis', label: 'Section Analysis' },
@@ -91,11 +92,22 @@ export const COMMANDS = [
   { name: 'print_fits', group: 'CHECK', title: 'Add fit clearance parameters (press / snug / slip / loose, holes, magnets)', label: 'Print: Add Fit Parameters' },
   { name: 'print_send', group: 'OUTPUT', title: 'Send to slicer (opens the laid-out plate in your slicer)', label: 'Print: Send to Slicer' },
   { name: 'print_3mf', group: 'OUTPUT', title: 'Download the print layout as 3MF', label: 'Print: Download 3MF' },
+  // DRAWING tab (web/js/drawing/mode.js): 2D sheets with views of the model; never part of the timeline
+  { name: 'drawing_create', group: 'SHEET', title: 'New Drawing (sheet size, first view)', label: 'Drawing: New Drawing', icon: 'drawing_new' },
+  { name: 'drawing_props', group: 'SHEET', title: 'Sheet & title block: size, orientation, projection, title fields', label: 'Drawing: Sheet & Title Block' },
+  { name: 'drawing_base', group: 'VIEWS', title: 'Base View: a view of the model from a direction, at a scale', label: 'Drawing: Base View' },
+  { name: 'drawing_projected', group: 'VIEWS', title: 'Projected View (P): click a view, move the mouse to a side, click', label: 'Drawing: Projected View' },
+  { name: 'drawing_fit', group: 'VIEWS', title: 'Fit the sheet (F)', label: 'Drawing: Fit Sheet' },
+  { name: 'drawing_pdf', group: 'EXPORT', title: 'Export PDF (vector, true scale)', label: 'Drawing: Export PDF' },
+  { name: 'drawing_dxf', group: 'EXPORT', title: 'Export DXF (layers, 1:1 paper size)', label: 'Drawing: Export DXF' },
+  { name: 'drawing_svg', group: 'EXPORT', title: 'Export SVG', label: 'Drawing: Export SVG', more: true },
+  { name: 'drawing_png', group: 'EXPORT', title: 'Export PNG image', label: 'Drawing: Export PNG', more: true },
 ];
 
 export const SOLID_GROUPS = ['CREATE', 'MODIFY', 'ASSEMBLE', 'PATTERN', 'CONSTRUCT', 'ADVANCED', 'MAKE', 'SEARCH'];
 export const INSPECT_GROUPS = ['INSPECT'];
 export const PRINT_GROUPS = ['SETUP', 'ORIENT', 'CHECK', 'OUTPUT'];
+export const DRAWING_GROUPS = ['SHEET', 'VIEWS', 'EXPORT'];
 
 // toolbar groups in the [{group, tools: [[name, title, icon?], ...]}] shape used by renderToolbar
 const toolGroups = (groups) => groups.map((group) => ({
@@ -104,6 +116,7 @@ const toolGroups = (groups) => groups.map((group) => ({
 export const SOLID_TOOLS = toolGroups(SOLID_GROUPS);
 export const INSPECT_TOOLS = toolGroups(INSPECT_GROUPS);
 export const PRINT_TOOLS = toolGroups(PRINT_GROUPS);
+export const DRAWING_TOOLS = toolGroups(DRAWING_GROUPS);
 // tools listed here only appear in the group's ▾ dropdown (keeps the toolbar compact)
 export const MORE_TOOLS = new Set(COMMANDS.filter((c) => c.more).map((c) => c.name));
 export const COMMAND_PRESETS = Object.fromEntries(COMMANDS.filter((c) => c.preset).map((c) => [c.name, c.preset]));

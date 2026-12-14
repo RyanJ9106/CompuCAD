@@ -828,3 +828,84 @@ def library_save(project: dict, name=None, anchor=None, exposed=None, category=N
 def library_size(preset: str, size: str, hole=None) -> dict:
     from .assembly import presets
     return _preset_call(presets.size_values, preset, size, hole)
+
+
+# ------------------------------------------------------------------ 2D drawings (Stage 6, cad/drawing/)
+def drawing_new(project: dict, size="A3", orientation="landscape", view="front", projection="first", name=None) -> dict:
+    """A new drawing dict (not added to the project: the client adds it, one undo step). The scale is the largest
+    standard scale at which the first view and room for its projected views fit the sheet."""
+    from .drawing import hlr, model as dm
+    with GEOM_LOCK:
+        state, _st, values, _e = rebuild(project)
+        bbox = hlr.source_bbox(project, state, values, {})
+    return {"drawing": dm.new_drawing(project, size, orientation, view, bbox, projection, name)}
+
+
+def drawing_sheet(project: dict, drawing=None, sheet=None) -> dict:
+    """Sheet frame + title block render items (no rebuild)."""
+    from .drawing import model as dm, sheet as dsheet
+    d, s = dm.find(project, drawing, sheet)
+    return dsheet.frame_items(project, d, s)
+
+
+def drawing_views(project: dict, drawing=None, sheet=None, views=None, limit=None) -> dict:
+    """Projected lines in sheet mm for the views `views` (ids; default all) of a sheet:
+    {views: {vid: {visible, hidden, tangent, thread, bbox, at, scale, approx, ms, cached, caption?} | {error}}}.
+    GEOM_LOCK is held for the rebuild (cache hits) and writing the shapes out; the projection runs without it."""
+    from .drawing import hlr, model as dm, sheet as dsheet
+    d, s = dm.find(project, drawing, sheet)
+    vmap = dm.views_by_id(s)
+    ids = [v for v in (views or list(vmap)) if v in vmap]
+    jobs, out = {}, {}
+    with GEOM_LOCK:
+        state, statuses, values, _e = rebuild(project)
+        for vid in ids:
+            try:
+                jobs[vid] = hlr.prepare(project, state, values, statuses, d, s, vmap[vid])
+            except Exception as exc:  # noqa: BLE001
+                out[vid] = {"error": str(exc)}
+    base = next((v for v in s.get("views") or [] if (v.get("kind") or "base") == "base"), None)
+    base_scale = dm.scale_of(base, vmap) if base else 1.0
+    for vid, job in jobs.items():
+        v = vmap[vid]
+        try:
+            res = hlr.run(job, limit)
+            r = hlr.to_sheet(res, job, v, vmap, dm.style_of(v, vmap))
+            cap = dsheet.view_caption(v, vmap, r, base_scale)
+            if cap:
+                r["caption"] = cap
+            out[vid] = r
+        except Exception as exc:  # noqa: BLE001
+            out[vid] = {"error": f"{exc.__class__.__name__}: {exc}"}
+    return {"views": out}
+
+
+def drawing_export(project: dict, fmt: str, drawing=None, sheet=None, scale="paper", dpi=150) -> tuple:
+    """(bytes, file name) of one sheet as pdf | dxf | svg | png."""
+    from .drawing import export as dexp, model as dm
+    d, s = dm.find(project, drawing, sheet)
+    frame = drawing_sheet(project, d.get("id"), s.get("id"))
+    res = drawing_views(project, d.get("id"), s.get("id"))["views"]
+    items = dexp.render_list(frame, res)
+    w, h = frame["w"], frame["h"]
+    fmt = (fmt or "pdf").lower().lstrip(".")
+    nm = _safe_name(f"{project.get('name') or 'drawing'} - {d.get('name') or d.get('id')}")
+    if len(d.get("sheets") or []) > 1:
+        nm += f" - {s.get('id')}"
+    nm = nm.encode("ascii", "ignore").decode() or "drawing"   # HTTP header safe
+    if fmt == "pdf":
+        data = dexp.to_pdf(items, w, h, d.get("name") or "Drawing")
+    elif fmt == "png":
+        data = dexp.to_png(items, w, h, dpi)
+    elif fmt == "svg":
+        data = dexp.to_svg(items, w, h)
+    elif fmt == "dxf":
+        factor = 1.0
+        if scale == "model":
+            vmap = dm.views_by_id(s)
+            base = next((v for v in s.get("views") or [] if (v.get("kind") or "base") == "base"), None)
+            factor = 1.0 / (dm.scale_of(base, vmap) if base else 1.0)
+        data = dexp.to_dxf(items, w, h, factor)
+    else:
+        raise ValueError(f"Unsupported drawing format {fmt}")
+    return data, f"{nm}.{fmt}"

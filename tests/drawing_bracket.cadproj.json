@@ -1,0 +1,41 @@
+{
+  "format": "cadproj", "version": 1, "name": "Drawing Bracket", "units": "mm", "material": "PLA",
+  "parameters": {"w": {"expr": "60", "comment": "width"}, "t": {"expr": "6"}, "d": {"expr": "40"}, "h": {"expr": "40"}},
+  "features": [
+    {"id": "sk1", "type": "sketch", "name": "Profile", "plane": "YZ",
+     "points": {"p1": [0, 0], "p2": [40, 0], "p3": [40, 6], "p4": [6, 6], "p5": [6, 40], "p6": [0, 40]},
+     "entities": [
+       {"id": "l1", "type": "line", "p1": "p1", "p2": "p2"}, {"id": "l2", "type": "line", "p1": "p2", "p2": "p3"},
+       {"id": "l3", "type": "line", "p1": "p3", "p2": "p4"}, {"id": "l4", "type": "line", "p1": "p4", "p2": "p5"},
+       {"id": "l5", "type": "line", "p1": "p5", "p2": "p6"}, {"id": "l6", "type": "line", "p1": "p6", "p2": "p1"}],
+     "constraints": [
+       {"type": "coincident", "a": "p1", "b": "O"},
+       {"type": "horizontal", "e": "l1"}, {"type": "vertical", "e": "l2"}, {"type": "horizontal", "e": "l3"},
+       {"type": "vertical", "e": "l4"}, {"type": "horizontal", "e": "l5"}, {"type": "vertical", "e": "l6"},
+       {"type": "length", "e": "l1", "value": "d"}, {"type": "length", "e": "l2", "value": "t"},
+       {"type": "length", "e": "l5", "value": "t"}, {"type": "length", "e": "l6", "value": "h"}]},
+    {"id": "ex1", "type": "extrude", "name": "Bracket", "sketch": "sk1", "profiles": "auto", "extent": "distance",
+     "distance": "w", "operation": "new"},
+    {"id": "sk2", "type": "sketch", "name": "Base holes", "plane": "XY",
+     "points": {"c1": [15, 25], "c2": [45, 25]},
+     "entities": [{"id": "h1", "type": "circle", "c": "c1", "r": 3.2}, {"id": "h2", "type": "circle", "c": "c2", "r": 3.2}],
+     "constraints": [
+       {"type": "hdistance", "a": "O", "b": "c1", "value": "15"}, {"type": "vdistance", "a": "O", "b": "c1", "value": "25"},
+       {"type": "hdistance", "a": "O", "b": "c2", "value": "w - 15"}, {"type": "vdistance", "a": "O", "b": "c2", "value": "25"},
+       {"type": "diameter", "e": "h1", "value": "6.4"}, {"type": "diameter", "e": "h2", "value": "6.4"}]},
+    {"id": "ex2", "type": "extrude", "name": "Base holes", "sketch": "sk2", "profiles": "all", "extent": "all",
+     "bothSides": true, "operation": "cut"},
+    {"id": "sk3", "type": "sketch", "name": "Flange hole", "plane": "XZ",
+     "points": {"c3": [30, 25]},
+     "entities": [{"id": "h3", "type": "circle", "c": "c3", "r": 4}],
+     "constraints": [
+       {"type": "hdistance", "a": "O", "b": "c3", "value": "w / 2"}, {"type": "vdistance", "a": "O", "b": "c3", "value": "25"},
+       {"type": "diameter", "e": "h3", "value": "8"}]},
+    {"id": "ex3", "type": "extrude", "name": "Flange hole", "sketch": "sk3", "profiles": "all", "extent": "all",
+     "bothSides": true, "operation": "cut"},
+    {"id": "fl1", "type": "fillet", "name": "Inner fillet", "radius": 4,
+     "edges": {"items": [{"ft": ["ex1/side/l3", "ex1/side/l4"], "m": [30, 6, 6], "t": "line"}]}}
+  ],
+  "bodies": {"ex1": {"name": "Bracket", "color": "#8fa9c4"}},
+  "rollback": null
+}
