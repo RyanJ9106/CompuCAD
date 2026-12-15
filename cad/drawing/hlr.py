@@ -203,6 +203,10 @@ def _occurrences_for(project, state, values, source):
         occs = [o for o in occs if o["id"] in bodies or o["body"] in bodies or o["name"] in bodies]
     if comps:
         occs = [o for o in occs if o["cid"] in comps]
+    if source.get("hideComponents"):   # 6C: "" = the root component
+        occs = [o for o in occs if o["cid"] not in source["hideComponents"]]
+    if source.get("unplaced"):   # 6C: every part in its own component frame (drawing of one component)
+        occs = [dict(o, M=np.eye(4)) for o in occs]
     return occs
 
 

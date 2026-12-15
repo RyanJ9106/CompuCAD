@@ -173,7 +173,7 @@ export const LinkedPart = {
 
   componentMenuItems(cid) {
     const c = this.project.components[cid];
-    const items = [['Duplicate (instance)', () => this.duplicateComponent(cid)], ['Copy', () => this.copyComponent(cid)]];
+    const items = [['Duplicate (instance)', () => this.duplicateComponent(cid)], ['Copy', () => this.copyComponent(cid)], ['Drawing of this Component', () => this.drawing.newComponentDrawing(cid)]];
     if (c.source && c.source.file && !c.instanceOf) items.push(['Open Source', () => this.openComponentSource(cid)], ['Linked Parameters…', () => this.linkedParameters(cid)], ['Break Link', () => this.breakLink(cid)]);
     if (c.instanceOf) items.push(['Select Original', () => { const o = this.instanceRoot(cid); const p = this.payloadComp(o); if (p) { this.selection = p.bodies.map((b) => ({ kind: 'body', bodyId: b })); this.viewer.setSelection(this.selection); this.renderBrowser(); this.renderProps(); } }]);
     return items;

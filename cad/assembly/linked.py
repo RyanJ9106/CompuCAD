@@ -327,7 +327,8 @@ def bom(project, state=None, values=None) -> dict:
         vol = _solid_volume(b["shape"])
         ap = appearance.get(b["id"], {})
         rows.append({"component": "", "name": ap.get("name") or b["name"], "count": 1, "material": project.get("material", "PLA"),
-                     "volume": round(vol, 3), "mass": round(vol / 1000.0 * dens, 3), "source": "", "bodies": 1, "instances": []})
+                     "volume": round(vol, 3), "mass": round(vol / 1000.0 * dens, 3), "source": "", "bodies": 1, "instances": [],
+                     "bodyId": b["id"]})
     for r in rows:
         r["totalMass"] = round(r["mass"] * r["count"], 3)
     return {"rows": rows, "totals": {"count": sum(r["count"] for r in rows), "mass": round(sum(r["totalMass"] for r in rows), 3),

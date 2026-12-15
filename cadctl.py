@@ -78,6 +78,14 @@ def cmd_build(a):
 def cmd_export(a):
     from cad.service import export_bodies
     _, proj = _load(a.project)
+    if a.sketch or a.face_tag:   # 6D: flat DXF of a sketch / a flat face at 1:1
+        from cad.service import export_dxf2d
+        data, fname = export_dxf2d(proj, {"tag": a.face_tag} if a.face_tag else None, None if a.face_tag else a.sketch)
+        out = a.out or str(ROOT / "exports" / fname)
+        Path(out).parent.mkdir(parents=True, exist_ok=True)
+        Path(out).write_bytes(data)
+        print("wrote", out)
+        return 0
     out = a.out or str(ROOT / "exports" / f"{proj.get('name', 'export')}.{a.format}")
     for w in export_bodies(proj, a.format, out, a.bodies, a.tolerance, 0.1, a.separate,
                               "component" if a.per_component else None):
@@ -786,6 +794,8 @@ def main():
     e = sub.add_parser("export"); e.add_argument("project"); e.add_argument("-f", "--format", default="stl")
     e.add_argument("-o", "--out"); e.add_argument("--bodies", nargs="*"); e.add_argument("--tolerance", type=float, default=0.01)
     e.add_argument("--separate", action="store_true")
+    e.add_argument("--sketch", help="flat DXF of this sketch id (1:1, in the sketch plane) instead of the 3D export")
+    e.add_argument("--face-tag", help="flat DXF of the planar face with this name (e.g. b1/top)")
     e.add_argument("--per-component", action="store_true", help="one file per component (own frame) instead of the placed assembly")
     r = sub.add_parser("render"); r.add_argument("project"); r.add_argument("-o", "--out"); r.add_argument("--view", default="all")
     r.add_argument("--size", default="1400x1000")

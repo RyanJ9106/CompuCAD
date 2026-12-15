@@ -518,7 +518,7 @@ body.sketching .tbtn.more { width: 14px; }
 
 /* DRAWING tab (Stage 6, web/js/drawing/mode.js): the sheet as SVG over the 3D viewport */
 #drawing-host { position: absolute; inset: 0; z-index: 20; background: #3a414b; overflow: hidden; }
-#dw-svg { width: 100%; height: 100%; display: block; cursor: default; user-select: none; }
+#dw-svg { width: 100%; height: calc(100% - 30px); display: block; cursor: default; user-select: none; }
 #dw-svg .dw-paper { fill: #fff; stroke: none; filter: drop-shadow(0 2px 8px rgba(0, 0, 0, .45)); }
 #dw-svg polyline, #dw-svg polygon, #dw-svg circle, #dw-svg path, #dw-svg line { fill: none; stroke: #111; stroke-linecap: round; stroke-linejoin: round; }
 #dw-svg text { fill: #111; font-family: Arial, Helvetica, sans-serif; }
@@ -543,8 +543,14 @@ body.sketching .tbtn.more { width: 14px; }
 #dw-empty { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); width: 380px; padding: 22px 24px; border-radius: 10px;
   background: var(--bg2); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 #dw-empty .dw-e-title { font-size: 16px; font-weight: 600; }
-#dw-status { position: absolute; left: 12px; bottom: 10px; padding: 5px 10px; border-radius: 5px; background: rgba(34, 39, 46, .92); color: #cfe3ff; font-size: 12px; }
+#dw-status { position: absolute; left: 12px; bottom: 40px; padding: 5px 10px; border-radius: 5px; background: rgba(34, 39, 46, .92); color: #cfe3ff; font-size: 12px; }
 #dw-status.err { color: #ffb4ae; }
+/* sheet tabs (Stage 6D, web/js/drawing/sheets.js) */
+#dw-tabs { position: absolute; left: 0; right: 0; bottom: 0; height: 30px; display: flex; align-items: flex-end; gap: 2px; padding: 0 10px; background: #2b3139; border-top: 1px solid #4a5360; overflow-x: auto; }
+.dw-tab { height: 25px; padding: 0 14px; border: 1px solid #4a5360; border-bottom: none; border-radius: 5px 5px 0 0; background: #353c46; color: #b9c3cf; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.dw-tab:hover { background: #3e4652; color: #fff; }
+.dw-tab.on { background: #4a5563; color: #fff; font-weight: 600; box-shadow: inset 0 2px 0 #3d9df3; }
+.dw-tab.add { padding: 0 10px; font-weight: 700; }
 .ticon.dw { color: #7fb3e8; }
 .dw-setup .dlg-sub { margin: 10px 0 4px; font-weight: 600; font-size: 12px; }
 /* drawing annotations (Stage 6B, web/js/drawing/dims.js) */

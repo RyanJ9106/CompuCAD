@@ -830,15 +830,86 @@ def library_size(preset: str, size: str, hole=None) -> dict:
     return _preset_call(presets.size_values, preset, size, hole)
 
 
+def export_dxf2d(project: dict, face=None, sketch=None) -> tuple:
+    """(bytes, file name) of a flat DXF (6D, cad/drawing/dxf2d.py): the outline of a planar face (`face` = face item with
+    tag / p / n ..., re-found like any reference) or the curves of a sketch feature id (`sketch`), 1:1 in mm."""
+    from .core import refs
+    from .core.state import FeatureError
+    from .drawing import dxf2d
+    with GEOM_LOCK:
+        state, _st, _values, _e = rebuild(project)
+        base = project.get("name") or "model"
+        if face is not None:
+            try:
+                found = refs.resolve_faces(state, {"items": [face]})
+            except FeatureError as exc:
+                raise ValueError(str(exc)) from exc
+            f = next(iter(found.values()))[0]
+            data = dxf2d.face_to_dxf(f)
+            tag = str(face.get("tag") or "face").replace("/", "-")
+            nm = f"{base} - {tag}"
+        elif sketch:
+            sk = state.sketches.get(sketch)
+            if sk is None:
+                raise ValueError(f"Sketch '{sketch}' not found")
+            data = dxf2d.sketch_to_dxf(sk["data"], sk["plane"])
+            nm = f"{base} - {sketch}"
+        else:
+            raise ValueError("Give a face or a sketch")
+    nm = _safe_name(nm).encode("ascii", "ignore").decode() or "export"
+    return data, f"{nm}.dxf"
+
+
 # ------------------------------------------------------------------ 2D drawings (Stage 6, cad/drawing/)
-def drawing_new(project: dict, size="A3", orientation="landscape", view="front", projection="first", name=None) -> dict:
+def drawing_new(project: dict, size="A3", orientation="landscape", view="front", projection="first", name=None,
+                component=None) -> dict:
     """A new drawing dict (not added to the project: the client adds it, one undo step). The scale is the largest
-    standard scale at which the first view and room for its projected views fit the sheet."""
+    standard scale at which the first view and room for its projected views fit the sheet. `component` (6C): a drawing of
+    that component alone in its own frame (unplaced), with front / right / top views and its name and material in the title."""
     from .drawing import hlr, model as dm
+    source = {}
+    comp_title = None
+    if component:
+        comps = project.get("components") or {}
+        if component not in comps:
+            raise ValueError(f"Component '{component}' not found")
+        source = {"components": [component], "unplaced": True}
+    with GEOM_LOCK:
+        state, _st, values, _e = rebuild(project)
+        bbox = hlr.source_bbox(project, state, values, source)
+        if component:
+            from .drawing import asm
+            row = next((r for r in asm.parts(project, state, values)["rows"] if r["key"] == component), None)
+            comp_title = {"title": comps[component].get("name") or component, "material": row["material"] if row else ""}
+    d = dm.new_drawing(project, size, orientation, view, bbox, projection, name)
+    if component:
+        dm.make_component_drawing(d, source, comp_title, projection, bbox)
+    return {"drawing": d}
+
+
+def drawing_quick(project: dict, size=None, orientation=None, projection="first", name=None, direction=None) -> dict:
+    """Quick Drawing (6D, cad/drawing/auto.py): a complete drawing dict (not added to the project): front / right / top +
+    isometric view on the smallest ISO sheet that fits at a standard scale, overall dimensions, hole callouts, centre marks,
+    title block. {drawing, report: {warnings, views, ms}}."""
+    import time as _t
+    from .drawing import auto, hlr, model as dm
+    t0 = _t.perf_counter()
     with GEOM_LOCK:
         state, _st, values, _e = rebuild(project)
         bbox = hlr.source_bbox(project, state, values, {})
-    return {"drawing": dm.new_drawing(project, size, orientation, view, bbox, projection, name)}
+    d = auto.plan(project, bbox, size, orientation, projection or "first", name, direction)
+    tmp = dict(project)
+    tmp["drawings"] = list(dm.drawings_of(project)) + [d]
+    ctx = {}
+    vres = drawing_views(tmp, d["id"], "s1", _ctx=ctx)["views"]
+    bad = {vid: r["error"] for vid, r in vres.items() if r.get("error")}
+    if bad:
+        raise dm.DrawingError("A view failed: " + "; ".join(f"{k}: {v}" for k, v in bad.items()))
+    s = d["sheets"][0]
+    anns, warns = auto.annotate(tmp, d, s, vres, ctx.get("statuses"), ctx.get("values"))
+    s["annotations"] = anns
+    return {"drawing": d, "report": {"warnings": warns, "views": len(s["views"]),
+                                      "annotations": len(anns), "ms": round((_t.perf_counter() - t0) * 1000)}}
 
 
 def drawing_sheet(project: dict, drawing=None, sheet=None) -> dict:
@@ -859,8 +930,8 @@ def drawing_views(project: dict, drawing=None, sheet=None, views=None, limit=Non
     jobs, out = {}, {}
     with GEOM_LOCK:
         state, statuses, values, _e = rebuild(project)
-        if _ctx is not None:   # 6B annotations: hole data of the same rebuild
-            _ctx.update(statuses=statuses, values=values)
+        if _ctx is not None:   # 6B annotations: hole data of the same rebuild (6C: the state for the parts list)
+            _ctx.update(statuses=statuses, values=values, state=state)
         for vid in ids:
             try:
                 jobs[vid] = hlr.prepare(project, state, values, statuses, d, s, vmap[vid])
@@ -882,7 +953,7 @@ def drawing_views(project: dict, drawing=None, sheet=None, views=None, limit=Non
     return {"views": out}
 
 
-def drawing_annotations(project: dict, drawing=None, sheet=None, extra=None, vres=None) -> dict:
+def drawing_annotations(project: dict, drawing=None, sheet=None, extra=None, vres=None, asm=False) -> dict:
     """Annotations of a sheet laid out on its views (6B, cad/drawing/annotate.py): {annotations: {id: {status, value,
     text, items, bbox, anchors, ...}}, auto: [centre marks / lines], views: {vid: {at, scale, c2}}}. `extra` = annotations
     not in the project yet (the dimension tool's preview). Views come from the cache; nothing is rebuilt."""
@@ -894,42 +965,118 @@ def drawing_annotations(project: dict, drawing=None, sheet=None, extra=None, vre
     else:
         with GEOM_LOCK:
             _state, statuses, values, _e = rebuild(project)
-        ctx = {"statuses": statuses, "values": values}
+        ctx = {"statuses": statuses, "values": values, "state": _state}
     out = annotate.resolve(project, d, s, vres, ctx.get("statuses"), ctx.get("values"), extra)
+    from .drawing import asm as dasm   # 6C: parts list + balloons (same result shape, merged)
+    with GEOM_LOCK:
+        a6 = dasm.resolve(project, d, s, vres, ctx.get("state"), ctx.get("values"), extra, asm)
+    out["annotations"].update(a6["annotations"])
+    out["asm"] = a6["asm"]
     out["views"] = {vid: {"at": r.get("at"), "scale": r.get("scale"), "c2": r.get("c2")} for vid, r in vres.items()
                     if r and not r.get("error")}
     return out
 
 
-def drawing_export(project: dict, fmt: str, drawing=None, sheet=None, scale="paper", dpi=150) -> tuple:
-    """(bytes, file name) of one sheet as pdf | dxf | svg | png."""
-    from .drawing import export as dexp, model as dm
+def drawing_balloons(project: dict, drawing=None, sheet=None, view=None) -> dict:
+    """Auto-balloon (6C): new balloons for every component drawn in `view` that has none there yet."""
+    from .drawing import asm as dasm, model as dm
     d, s = dm.find(project, drawing, sheet)
+    ctx = {}
+    vres = drawing_views(project, d.get("id"), s.get("id"), [view] if view else None, _ctx=ctx)["views"]
+    with GEOM_LOCK:
+        info = dasm.auto_balloons(project, d, s, view, vres, ctx["state"], ctx["values"])
+        parts = dasm.parts(project, ctx["state"], ctx["values"])
+    return {"balloons": info, "items": parts["items"]}
+
+
+def _sheet_render(project, d, s, scale="paper"):
+    """(render items, w, h, dxf factor) of one sheet."""
+    from .drawing import export as dexp, model as dm
     frame = drawing_sheet(project, d.get("id"), s.get("id"))
     res = drawing_views(project, d.get("id"), s.get("id"))["views"]
     items = dexp.render_list(frame, res)
     if s.get("annotations") or s.get("views"):   # 6B: dimensions, centre marks, callouts, notes
         from .drawing import annotate
         items += annotate.render_items(drawing_annotations(project, d.get("id"), s.get("id"), vres=res))
-    w, h = frame["w"], frame["h"]
+    factor = 1.0
+    if scale == "model":
+        vmap = dm.views_by_id(s)
+        base = next((v for v in s.get("views") or [] if (v.get("kind") or "base") == "base"), None)
+        factor = 1.0 / (dm.scale_of(base, vmap) if base else 1.0)
+    return items, frame["w"], frame["h"], factor
+
+
+def _render_one(dexp, fmt, items, w, h, factor, title, dpi):
+    if fmt == "pdf":
+        return dexp.to_pdf(items, w, h, title)
+    if fmt == "png":
+        return dexp.to_png(items, w, h, dpi)
+    if fmt == "svg":
+        return dexp.to_svg(items, w, h)
+    if fmt == "dxf":
+        return dexp.to_dxf(items, w, h, factor)
+    raise ValueError(f"Unsupported drawing format {fmt}")
+
+
+def drawing_export(project: dict, fmt: str, drawing=None, sheet=None, scale="paper", dpi=150) -> tuple:
+    """(bytes, file name) of one sheet as pdf | dxf | svg | png. 6D: `sheet="all"` = every sheet of the drawing: one
+    multi-page PDF (page k = sheet k at its own size), or a zip with one file per sheet for the other formats."""
+    from .drawing import export as dexp, model as dm, sheets as dsh
+    d, s = dm.find(project, drawing, None if sheet == "all" else sheet)
     fmt = (fmt or "pdf").lower().lstrip(".")
+    if fmt not in ("pdf", "dxf", "svg", "png"):
+        raise ValueError(f"Unsupported drawing format {fmt}")
     nm = _safe_name(f"{project.get('name') or 'drawing'} - {d.get('name') or d.get('id')}")
+    nm = nm.encode("ascii", "ignore").decode() or "drawing"   # HTTP header safe
+    if sheet == "all":
+        pages = [(sh, *_sheet_render(project, d, sh, scale)) for sh in d.get("sheets") or []]
+        if fmt == "pdf":
+            return dexp.to_pdf_pages([(it, w, h) for _sh, it, w, h, _f in pages], d.get("name") or "Drawing"), f"{nm}.pdf"
+        import io, zipfile
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for k, (sh, it, w, h, f) in enumerate(pages):
+                part = (_safe_name(dsh.sheet_name(d, sh)).encode("ascii", "ignore").decode() or f"sheet{k + 1}")
+                z.writestr(f"{nm} - {k + 1} {part}.{fmt}", _render_one(dexp, fmt, it, w, h, f, d.get("name") or "Drawing", dpi))
+        return buf.getvalue(), f"{nm}.zip"
+    items, w, h, factor = _sheet_render(project, d, s, scale)
     if len(d.get("sheets") or []) > 1:
         nm += f" - {s.get('id')}"
-    nm = nm.encode("ascii", "ignore").decode() or "drawing"   # HTTP header safe
-    if fmt == "pdf":
-        data = dexp.to_pdf(items, w, h, d.get("name") or "Drawing")
-    elif fmt == "png":
-        data = dexp.to_png(items, w, h, dpi)
-    elif fmt == "svg":
-        data = dexp.to_svg(items, w, h)
-    elif fmt == "dxf":
-        factor = 1.0
-        if scale == "model":
-            vmap = dm.views_by_id(s)
-            base = next((v for v in s.get("views") or [] if (v.get("kind") or "base") == "base"), None)
-            factor = 1.0 / (dm.scale_of(base, vmap) if base else 1.0)
-        data = dexp.to_dxf(items, w, h, factor)
+    return _render_one(dexp, fmt, items, w, h, factor, d.get("name") or "Drawing", dpi), f"{nm}.{fmt}"
+
+
+def drawing_sheet_op(project: dict, drawing: str, op: str, args: dict | None = None) -> dict:
+    """6D sheet edits (cad/drawing/sheets.py) on a drawing: op add | delete | rename | move | resize | transfer.
+    Returns {drawing: the edited drawing dict, result}. The project passed in is not changed."""
+    import copy
+    from .drawing import model as dm, sheets as dsh
+    a = args or {}
+    d, _s = dm.find(project, drawing, None)
+    d = copy.deepcopy(d)
+    out = None
+    if op == "add":
+        out = {"sheet": dsh.add_sheet(d, a.get("size"), a.get("orientation"), a.get("name"), a.get("index"))["id"]}
+    elif op == "delete":
+        dsh.delete_sheet(d, a["sheet"])
+    elif op == "rename":
+        dsh.rename_sheet(d, a["sheet"], a.get("name"))
+    elif op == "move":
+        dsh.move_sheet(d, a["sheet"], a.get("index", 0))
+    elif op == "resize":
+        tmp = dict(project)
+        tmp["drawings"] = [d if x.get("id") == d.get("id") else x for x in dm.drawings_of(project)]
+        res = drawing_views(tmp, d["id"], a["sheet"])["views"]
+        bb = {vid: r["bbox"] for vid, r in res.items() if r and r.get("bbox")}
+        out = {"moved": dsh.resize_sheet(d, a["sheet"], a.get("size"), a.get("orientation"), bb)}
+    elif op == "transfer":
+        to, new = a["to"], None
+        if to == "new":      # a new sheet like the source sheet
+            src = dsh.sheet_of(d, a["sheet"])
+            new = dsh.add_sheet(d, src.get("size"), src.get("orientation"))["id"]
+            to = new
+        out = dsh.transfer_view(d, a["sheet"], to, a["view"], bool(a.get("copy")))
+        if new:
+            out["sheet"] = new
     else:
-        raise ValueError(f"Unsupported drawing format {fmt}")
-    return data, f"{nm}.{fmt}"
+        raise ValueError(f"Unknown sheet operation '{op}'")
+    return {"drawing": d, "result": out}

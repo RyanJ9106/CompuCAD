@@ -7,6 +7,8 @@
 import { api } from '../api.js';
 import { navMode, isDeleteKey } from '../platform.js';
 import { installDims } from './dims.js';
+import { installAsm } from './asm.js';
+import { installSheets } from './sheets.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -183,6 +185,7 @@ export class DrawingMode {
   run(name) {
     const app = this.app;
     if (name === 'drawing_new' || name === 'drawing_create') { this.openNew(); return; }
+    if (name === 'drawing_quick') { this.quickDrawing(); return; }   // 6D (sheets.js)
     if (!this.active) app.setTab('drawing');
     if (!this.sheet()) { app.toast('Create a drawing first (New Drawing)'); return; }
     if (name === 'drawing_props') this.openSheetSetup();
@@ -192,6 +195,7 @@ export class DrawingMode {
     else if (name === 'drawing_detail') this.startDetail();
     else if (name === 'drawing_fit') this.fit();
     else if (this.runAnnot(name)) { /* 6B annotation tools (dims.js) */ }
+    else if (this.runSheets(name)) { /* 6D sheets, print (sheets.js) */ }
     else if (name.startsWith('drawing_') && ['pdf', 'dxf', 'svg', 'png'].includes(name.slice(8))) this.exportAs(name.slice(8));
     app.refreshToolbar();
   }
@@ -429,15 +433,22 @@ export class DrawingMode {
       <div class="field"><label>Projection</label><select data-k="projection"><option value="first"${d.projection !== 'third' ? ' selected' : ''}>First angle (ISO)</option><option value="third"${d.projection === 'third' ? ' selected' : ''}>Third angle (US)</option></select></div>
       <div class="dlg-sub">Title block <span class="muted">(=name, =material, =today, =viewScale fill themselves in)</span></div>
       ${f.fields.map((x) => `<div class="field"><label>${esc(x.label)}</label><input type="text" data-t="${esc(x.key)}" value="${esc(x.value)}"></div>`).join('')}`;
-    app.modal('Sheet & Title Block', body, [['Cancel', () => true], ['Save', () => {
+    app.modal('Sheet & Title Block', body, [['Cancel', () => true], ['Save', async () => {
       const v = (k) => body.querySelector(`[data-k="${k}"]`).value;
       const projChanged = v('projection') !== (d.projection || 'first');
-      this.edit(() => {
-        d.name = v('name'); s.size = v('size'); s.orientation = v('orientation'); d.projection = v('projection');
-        s.title = { ...(s.title || {}) };
-        body.querySelectorAll('[data-t]').forEach((i) => { s.title[i.dataset.t] = i.value; });
-        this.vb = null;
-      }, projChanged ? s.views.map((x) => x.id) : 'frame');
+      const resized = v('size') !== s.size || v('orientation') !== (s.orientation || 'landscape');
+      const sid = s.id;
+      app.pushUndo();
+      d.name = v('name'); d.projection = v('projection');
+      s.title = { ...(s.title || {}) };
+      body.querySelectorAll('[data-t]').forEach((i) => { s.title[i.dataset.t] = i.value; });
+      this.vb = null;
+      try {
+        // 6D: a new size / orientation keeps the views in place, those that would leave the frame are moved in
+        if (resized) await this.sheetOp('resize', { sheet: sid, size: v('size'), orientation: v('orientation') }, { undo: false });
+      } catch (e) { app.toast('Resize failed: ' + e.message, 'err'); }
+      app.scheduleSave(); app.renderBrowser();
+      if (resized || projChanged) this.refresh(); else this.refreshFrame();
       return true;
     }, 'primary']]);
   }
@@ -449,11 +460,11 @@ export class DrawingMode {
     this.edit(() => { s.title = { ...(s.title || {}), [key]: val }; }, 'frame');
   }
 
-  async exportAs(fmt) {
+  async exportAs(fmt, sheet) {
     const app = this.app;
     app.status(`Exporting ${fmt.toUpperCase()}…`);
     try {
-      const res = await fetch('/api/drawing/export', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: app.project, drawing: this.cur.did, sheet: this.cur.sid, format: fmt }) });
+      const res = await fetch('/api/drawing/export', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: app.project, drawing: this.cur.did, sheet: sheet || this.cur.sid, format: fmt }) });
       if (!res.ok) { let m = res.statusText; try { m = (await res.json()).error || m; } catch { /* ignore */ } throw new Error(m); }
       const blob = await res.blob();
       const m = (res.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/);
@@ -466,7 +477,10 @@ export class DrawingMode {
   }
 
   exportMenu(x, y) {
-    this.app.popMenu([['PDF (vector, true scale)', () => this.exportAs('pdf')], ['DXF (layers, 1:1 paper size)', () => this.exportAs('dxf')], ['SVG', () => this.exportAs('svg')], ['PNG image', () => this.exportAs('png')]], x, y);
+    const multi = ((this.drawing() || {}).sheets || []).length > 1;   // 6D: every sheet = one multi-page PDF / a zip of files
+    this.app.popMenu([['PDF (vector, true scale)', () => this.exportAs('pdf')], ['DXF (layers, 1:1 paper size)', () => this.exportAs('dxf')], ['SVG', () => this.exportAs('svg')], ['PNG image', () => this.exportAs('png')],
+      ...(multi ? [null, ['PDF of all sheets (one page each)', () => this.exportAs('pdf', 'all')], ['DXF of all sheets (zip)', () => this.exportAs('dxf', 'all')], ['PNG of all sheets (zip)', () => this.exportAs('png', 'all')]] : []),
+      null, ['Print this sheet…', () => this.printSheet()], ...(multi ? [['Print all sheets…', () => this.printSheet(true)]] : [])], x, y);
   }
 
   viewMenu(id, x, y) {
@@ -480,8 +494,9 @@ export class DrawingMode {
     items.push([`Tangent edges: ${st.tangent ? 'on' : 'off'}`, () => this.setStyle(id, 'tangent', !st.tangent)]);
     if (isOrtho(v)) items.push(['Projected view from here', () => { this.sel = id; this.setTool('projected', { parent: id }); }], ['Section view from here', () => { this.sel = id; this.setTool('section', { parent: id, pts: [], sheet: [], phase: 'line' }); }]);
     if (v.kind !== 'detail') items.push(['Detail view from here', () => { this.sel = id; this.setTool('detail', { parent: id, phase: 'centre' }); }]);
+    items.push(['Components…', () => this.componentsDialog(id)]);
     items.push(...this.annotViewItems(id));
-    items.push(null, ['Delete view', () => this.deleteView(id), 'Delete']);
+    items.push(null, ...this.sheetViewItems(id), null, ['Delete view', () => this.deleteView(id), 'Delete']);   // 6D: move / copy to another sheet
     this.app.popMenu(items, x, y);
   }
 
@@ -778,6 +793,7 @@ export class DrawingMode {
     this._pvDraw(); this._hoverDraw();
     this._ghost();
     this._status();
+    this.renderTabs();   // 6D sheet tabs
   }
 
   _ghost() {
@@ -855,7 +871,7 @@ export class DrawingMode {
     app.popMenu([
       ['Open', () => { if (app.tab !== 'drawing') app.setTab('drawing'); this.open(d.id); }],
       ['Rename…', () => { const n = prompt('Drawing name', d.name || d.id); if (n) this.editDrawing(() => { d.name = n; }); }],
-      ['Export PDF', () => { if (app.tab !== 'drawing') app.setTab('drawing'); this.open(d.id); this.exportAs('pdf'); }],
+      ['Export PDF', () => { if (app.tab !== 'drawing') app.setTab('drawing'); this.open(d.id); this.exportAs('pdf', (d.sheets || []).length > 1 ? 'all' : undefined); }],
       null,
       ['Delete drawing', () => this.editDrawing(() => { app.project.drawings = this.drawings().filter((x) => x !== d); if (!app.project.drawings.length) delete app.project.drawings; if (this.cur && this.cur.did === d.id) { this.cur = null; this.res = {}; } })],
     ], x, y);
@@ -866,16 +882,19 @@ export class DrawingMode {
     if (this.active) { if (this.cur && this.drawing()) this.refreshFrame(); else this.enter(); }
   }
 
-  folderMenu(x, y) { this.app.popMenu([['New Drawing…', () => this.openNew()]], x, y); }
+  folderMenu(x, y) { this.app.popMenu([['Quick Drawing', () => this.quickDrawing()], ['New Drawing…', () => this.openNew()]], x, y); }
 
   // undo / redo touched only drawings: redraw from the restored data (no rebuild)
   afterHistory() {
     if (!this.active) return;
     if (!this.drawing()) { this.cur = null; this.enter(); return; }
+    if (!(this.drawing().sheets || []).some((x) => x.id === this.cur.sid)) { this.cur.sid = ((this.drawing().sheets || [])[0] || {}).id; this.res = {}; this.ann = null; }   // 6D: the open sheet was undone away
     this.refresh();
   }
 }
 
+installAsm(DrawingMode);   // 6C parts list / balloons (asm.js)
 installDims(DrawingMode);   // 6B dimensions / annotations (dims.js)
+installSheets(DrawingMode);   // 6D quick drawing, sheets, print (sheets.js)
 
 export const DRAWING_ICON = '<svg class="ui-ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx=".5"/><path d="M9 13.5v-3h5.5M4 5h4v4H4z"/></svg>';

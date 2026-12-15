@@ -1186,8 +1186,8 @@ def resolve(project, drawing, sheet, vres, statuses=None, values=None, extra=Non
             hidden_keys.setdefault(a.get("view"), set()).add(a["key"])
     for a in anns:
         aid = a.get("id")
-        if not aid or (a.get("kind") == "centermark" and a.get("hidden")):
-            continue
+        if not aid or (a.get("kind") == "centermark" and a.get("hidden")) or a.get("kind") in ("balloon", "partslist"):
+            continue   # (6C: balloons / parts list are laid out by asm.py)
         try:
             out[aid] = _resolve_one(project, statuses, values, ctx, a, h)
         except Exception as exc:  # noqa: BLE001

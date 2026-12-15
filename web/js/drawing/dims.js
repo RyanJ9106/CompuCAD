@@ -15,7 +15,7 @@ import { api } from '../api.js';
 import { isDeleteKey } from '../platform.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const ANN_TOOLS = new Set(['dim', 'ordinate', 'callout', 'note', 'centermark', 'reattach']);
+const ANN_TOOLS = new Set(['dim', 'ordinate', 'callout', 'note', 'centermark', 'reattach', 'balloon']);
 const PV = '__pv';
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
 const len = (a) => Math.hypot(a[0], a[1]);
@@ -27,6 +27,7 @@ const HINTS = {
   callout: 'Hole callout: pick a hole edge, then click to place the text. Esc: done',
   note: 'Note: click an edge for a leader (or empty sheet for none), then where the text goes',
   centermark: 'Centre mark: pick a circle (mark) or two circles / lines (centre line). Esc: done',
+  balloon: 'Balloon: click a component in a view, then click where the balloon goes. Esc: done',
   reattach: 'Reattach: pick the new geometry for the orphaned annotation (Esc: cancel)',
 };
 const TOL_KINDS = [['none', 'None'], ['sym', '± Symmetric'], ['dev', 'Deviation'], ['limits', 'Limits'], ['fit', 'Fit class (ISO 286)']];
@@ -47,14 +48,14 @@ export const DimsMixin = {
     const seq = this._annSeq = (this._annSeq || 0) + 1;
     const cur = { ...this.cur };
     try {
-      const r = await api.post('/api/drawing/annotate', { project: this.project, drawing: cur.did, sheet: cur.sid });
+      const r = await api.post('/api/drawing/annotate', { project: this.project, drawing: cur.did, sheet: cur.sid, asm: this.tool === 'balloon' });
       if (seq !== this._annSeq || !this.active || !this.cur || this.cur.did !== cur.did) return;
       this.ann = r;
       // a label placed with `at` gets its associative placement `off` from the server (same undo step)
       let dirty = false;
       for (const a of this.annotations()) {
         const x = r.annotations[a.id];
-        if (x && x.off && a.at && (a.kind === 'dim' || a.kind === 'callout')) { a.off = x.off; delete a.at; dirty = true; }
+        if (x && x.off && a.at && (a.kind === 'dim' || a.kind === 'callout' || a.kind === 'balloon')) { a.off = x.off; delete a.at; dirty = true; }
       }
       if (dirty) this.app.scheduleSave();
     } catch (e) { this.app.toast('Annotations failed: ' + e.message, 'err'); }
@@ -156,6 +157,9 @@ export const DimsMixin = {
 
   // ---------------------------------------------------------------- tools
   runAnnot(name) {
+    if (name === 'drawing_partslist') { this.addPartsList(); return true; }
+    if (name === 'drawing_balloon') { this.startBalloon(); return true; }
+    if (name === 'drawing_autoballoon') { this.autoBalloon(); return true; }
     const t = { drawing_dim: 'dim', drawing_ordinate: 'ordinate', drawing_callout: 'callout', drawing_note: 'note', drawing_centermark: 'centermark' }[name];
     if (!t) return false;
     if (this.tool === t) { this.setTool(null); return true; }
@@ -259,6 +263,7 @@ export const DimsMixin = {
     st.picks = st.picks || [];
     const t = this.tool;
     if (t === 'reattach') { this.reattachPick(p); return; }
+    if (t === 'balloon') { this.balloonClick(p); return; }
     if (t === 'note') {
       if (!st.leader && !st.placed) {
         const h = this.pickGeo(p);
@@ -339,6 +344,7 @@ export const DimsMixin = {
       return true;
     }
     if (!this.isAnnTool() || !p) return false;
+    if (this.tool === 'balloon') return this.balloonMove(p);
     const st = this.toolState || {};
     this._cursor = p;
     // hover highlight of what a click would pick
@@ -430,7 +436,7 @@ export const DimsMixin = {
       if (a.kind === 'dim') items.push(['Edit dimension…', () => this.dimDialog(id)]);
       if (a.kind === 'callout') items.push(['Edit callout text…', () => this.calloutDialog(id)]);
       if (a.kind === 'note') items.push(['Edit note…', () => this.noteDialog(id)]);
-      if (a.kind !== 'note' || a.leader) items.push([r && r.status === 'orphaned' ? 'Reattach (orphaned)…' : 'Reattach…', () => this.startReattach(id)]);
+      if (a.kind !== 'balloon' && a.kind !== 'partslist' && (a.kind !== 'note' || a.leader)) items.push([r && r.status === 'orphaned' ? 'Reattach (orphaned)…' : 'Reattach…', () => this.startReattach(id)]);
       items.push(null, ['Delete', () => this.deleteAnnot(id), 'Delete']);
     }
     this.app.popMenu(items, e.clientX, e.clientY);
@@ -540,6 +546,7 @@ export const DimsMixin = {
       const rot = it.rot ? ` transform="rotate(${-it.rot} ${it.p[0]} ${Y(it.p[1])})"` : '';
       return `<text x="${it.p[0]}" y="${Y(it.p[1])}" font-size="${(it.h / 0.716).toFixed(3)}" text-anchor="${it.anchor || 'start'}"${rot}${it.color ? ` style="fill:${it.color};stroke:none"` : ''}>${esc(it.s)}</text>`;
     }
+    if (it.t === 'circle') return `<circle cx="${it.c[0]}" cy="${Y(it.c[1])}" r="${it.r}" stroke-width="${it.w}"${it.fill ? ` style="fill:${it.color || 'currentColor'}"` : (it.color ? ` style="stroke:${it.color};fill:none"` : '')}/>`;
     if (it.t === 'poly') return `<polygon class="a-fill" points="${it.p.map((q) => `${q[0]},${Y(q[1])}`).join(' ')}"${col}/>`;
     const da = it.dash === 'center' ? ' stroke-dasharray="8 1 1 1"' : '';
     if (it.t === 'geo' && it.g && it.g.t === 'arc') {

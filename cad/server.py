@@ -443,11 +443,19 @@ class DrawingReq(BaseModel):
     view: str = "front"
     projection: str = "first"
     name: str | None = None
+    component: str | None = None     # new drawing of one component, unplaced (6C)
+    balloon_view: str | None = None  # auto balloons: the view (6C)
 
 
 @app.post("/api/drawing/new")
 def api_drawing_new(req: DrawingReq):
-    return _guard(lambda: service.drawing_new(req.project, req.size, req.orientation, req.view, req.projection, req.name))
+    return _guard(lambda: service.drawing_new(req.project, req.size, req.orientation, req.view, req.projection, req.name, req.component))
+
+
+@app.post("/api/drawing/balloons")
+def api_drawing_balloons(req: DrawingReq):
+    """6C: auto-balloon one view: new balloons (no ids) for every component it shows that has none."""
+    return _guard(lambda: service.drawing_balloons(req.project, req.drawing, req.sheet, req.balloon_view))
 
 
 @app.post("/api/drawing/sheet")
@@ -465,12 +473,13 @@ class AnnotateReq(BaseModel):
     drawing: str | None = None
     sheet: str | None = None
     extra: list | None = None        # annotations not in the project yet (tool preview)
+    asm: bool = False                # 6C: also return the parts info (balloon tool)
 
 
 @app.post("/api/drawing/annotate")
 def api_drawing_annotate(req: AnnotateReq):
     """6B: the sheet's dimensions / centre marks / callouts / notes laid out on the (cached) views."""
-    return _guard(lambda: service.drawing_annotations(req.project, req.drawing, req.sheet, req.extra))
+    return _guard(lambda: service.drawing_annotations(req.project, req.drawing, req.sheet, req.extra, None, req.asm))
 
 
 @app.post("/api/drawing/export")
@@ -483,6 +492,53 @@ def api_drawing_export(req: DrawingReq):
         out.write_bytes(data)
         mime = {"pdf": "application/pdf", "svg": "image/svg+xml", "png": "image/png", "dxf": "application/dxf"}.get(fmt, "application/octet-stream")
         return Response(content=data, media_type=mime,
+                        headers={"Content-Disposition": f'attachment; filename="{fname}"', "X-Saved-Path": _rel(out)})
+    return _guard(run)
+
+
+class QuickReq(BaseModel):
+    project: dict
+    size: str | None = None
+    orientation: str | None = None
+    projection: str = "first"
+    name: str | None = None
+    view: str | None = None          # main view direction (default: chosen from the silhouettes)
+
+
+@app.post("/api/drawing/quick")
+def api_drawing_quick(req: QuickReq):
+    """6D Quick Drawing: {drawing, report} (the client adds the drawing, one undo step)."""
+    return _guard(lambda: service.drawing_quick(req.project, req.size, req.orientation, req.projection, req.name, req.view))
+
+
+class SheetOpReq(BaseModel):
+    project: dict
+    drawing: str
+    op: str                          # add | delete | rename | move | resize | transfer
+    args: dict | None = None
+
+
+@app.post("/api/drawing/sheetop")
+def api_drawing_sheetop(req: SheetOpReq):
+    """6D sheet edits: returns {drawing (edited copy), result}."""
+    return _guard(lambda: service.drawing_sheet_op(req.project, req.drawing, req.op, req.args))
+
+
+class Dxf2dReq(BaseModel):
+    project: dict
+    face: dict | None = None         # face item (tag / p / n ...): outline of a flat face
+    sketch: str | None = None        # sketch feature id: its non-construction curves
+
+
+@app.post("/api/export/dxf2d")
+def api_export_dxf2d(req: Dxf2dReq):
+    """6D flat DXF of a planar face or a sketch at 1:1 (laser cutter / CNC)."""
+    def run():
+        data, fname = service.export_dxf2d(req.project, req.face, req.sketch)
+        out = EXPORTS / "dxf" / fname
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(data)
+        return Response(content=data, media_type="application/dxf",
                         headers={"Content-Disposition": f'attachment; filename="{fname}"', "X-Saved-Path": _rel(out)})
     return _guard(run)
 

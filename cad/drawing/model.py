@@ -479,3 +479,27 @@ def new_drawing(project, size="A3", orientation="landscape", view_dir="front", b
             "annotations": [],
         }],
     }
+
+
+def make_component_drawing(drawing, source, title, projection="first", bbox=None):
+    """6C: turn a new drawing's sheet into the drawing of one component: its source (`components` + `unplaced`), the part's
+    name / material in the title block, and the standard views (right of the front view, top view below it in first angle
+    and above it in third angle)."""
+    sheet = drawing["sheets"][0]
+    v1 = sheet["views"][0]
+    v1["source"] = dict(source)
+    sheet["title"].update({k: v for k, v in (title or {}).items() if v})
+    drawing["name"] = (title or {}).get("title") or drawing.get("name")
+    # sheet positions of the other two views: right of the front view, the top view below it (above in third angle)
+    s = parse_scale(v1.get("scale"))
+    W, H, D = _extent(bbox, basis_of(v1, {}, projection)) if bbox else (100.0, 60.0, 40.0)
+    gap = 18.0
+    x, y = v1["at"]
+    right = [round(x + (W + D) * s / 2 + gap, 2), y]
+    third = projection == "third"
+    top = [x, round(y + (H + D) * s / 2 + gap if third else y - (H + D) * s / 2 - gap, 2)]
+    sheet["views"] += [
+        {"id": "v2", "kind": "projected", "parent": "v1", "side": "right", "at": right},
+        {"id": "v3", "kind": "projected", "parent": "v1", "side": "top" if third else "bottom", "at": top},
+    ]
+    return drawing

@@ -55,6 +55,8 @@ STEPS = [
     ("tests/drawing_test.py", [PY, "tests/drawing_test.py"], None),  # 6.0: drawing views, alignment, names, PDF / DXF export, cache, fallback
     ("tests/drawing_section_test.py", [PY, "tests/drawing_section_test.py"], None),  # 6A: section / detail views, hatch, arrows, export
     ("tests/drawing_dims_test.py", [PY, "tests/drawing_dims_test.py"], None),  # 6B: dimensions, callouts, centre marks, notes, orphans, DXF DIMENSION
+    ("tests/drawing_asm_test.py", [PY, "tests/drawing_asm_test.py"], None),  # 6C: parts list, balloons, auto-balloon, component views / drawing, instances, export
+    ("tests/drawing_quick_test.py", [PY, "tests/drawing_quick_test.py"], None),  # 6D: quick drawing, sheets, multi-page PDF, flat DXF of faces / sketches
 ]
 
 

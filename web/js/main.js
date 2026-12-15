@@ -8,7 +8,8 @@ import { icon } from './icons.js';
 import { placeTris, showDialogHandles } from './manipulators/registry.js';
 import { PRESELECT, preselection } from './preselect.js';
 import { pickSnapPoint } from './dialogs/snap.js';
-import { facePlaneSpec, setBodyEdgeSource, setPlacementSource, toComponentFrame } from './selection.js';
+import { facePlaneSpec, faceItem, setBodyEdgeSource, setPlacementSource, toComponentFrame } from './selection.js';
+import { exportFlatDxf } from './drawing/flatdxf.js';
 import { ComponentsPart } from './components.js';
 import { JointsPart } from './joints.js';
 import { MotionPart } from './assembly/motion.js';
@@ -865,7 +866,7 @@ class App {
       ['Delete', () => this.deleteFeature(f)],
       ...this.presetMenuItems(f),   // 5E: features a library preset inserted
     ];
-    if (f.type === 'sketch') items.splice(2, 0, [f.visible === false ? 'Show sketch' : 'Hide sketch', () => { f.visible = f.visible === false; this.refreshSketchDisplay(); this.renderBrowser(); this.scheduleSave(); }]);
+    if (f.type === 'sketch') items.splice(2, 0, [f.visible === false ? 'Show sketch' : 'Hide sketch', () => { f.visible = f.visible === false; this.refreshSketchDisplay(); this.renderBrowser(); this.scheduleSave(); }], ['Export Sketch as DXF', () => exportFlatDxf(this, { sketch: f.id })]);
     this.popMenu(items, e.clientX, e.clientY);
   }
 
@@ -1070,6 +1071,7 @@ class App {
     if (hit && hit.kind === 'edge') items.push(['Fillet', withSel('fillet'), 'F'], ['Chamfer', withSel('chamfer')], null);
     if (hit && hit.kind === 'face' && hit.info.t === 'plane') {
       items.push(['Create sketch on this face', () => this.createSketchOn(facePlaneSpec(hit))]);
+      items.push(['Export Face as DXF', () => exportFlatDxf(this, { face: faceItem(hit) })]);
       items.push(['Look at', () => { const n = new THREE.Vector3(...hit.info.n); const LM = this.bodyMatrix(hit.bodyId); if (LM) n.transformDirection(LM); this.viewer.animateTo(n, Math.abs(n.z) > 0.99 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1)); }]);
     }
     if (hit && hit.bodyId) {

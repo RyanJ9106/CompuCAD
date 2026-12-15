@@ -67,7 +67,8 @@ def _figure(items, w, h):
         g = it.get("g") if t == "geo" else None
         if t == "circle" or (g and g["t"] == "circle"):
             c, r = (it["c"], it["r"]) if t == "circle" else (g["c"], g["r"])
-            ax.add_patch(Circle(c, r, fill=False, lw=lw, ls=ls, ec=col, capstyle="round"))
+            filled = t == "circle" and it.get("fill")   # 6C: leader dots
+            ax.add_patch(Circle(c, r, fill=bool(filled), fc=col if filled else "none", lw=lw, ls=ls, ec=col, capstyle="round"))
         elif g and g["t"] == "arc":
             ax.add_patch(Arc(g["c"], 2 * g["r"], 2 * g["r"], theta1=g["a0"], theta2=g["a1"], lw=lw, ls=ls, ec=col, capstyle="round"))
         elif t == "poly":   # filled arrow heads (6B)
@@ -119,6 +120,17 @@ def to_pdf(items, w, h, title="Drawing"):
     return buf.getvalue()
 
 
+def to_pdf_pages(pages, title="Drawing"):
+    """One PDF with a page per sheet: pages = [(items, w, h)], each page has its own sheet size (6D)."""
+    from matplotlib.backends.backend_pdf import PdfPages
+    buf = io.BytesIO()
+    with _rc():
+        with PdfPages(buf, metadata={"Title": title, "Creator": "CompuCAD"}) as pdf:
+            for items, w, h in pages:
+                pdf.savefig(_figure(items, w, h))
+    return buf.getvalue()
+
+
 def to_png(items, w, h, dpi=150):
     with _rc():
         fig = _figure(items, w, h)
@@ -147,7 +159,8 @@ def to_svg(items, w, h):
             da += f' stroke="{it["color"]}"'
         if t == "circle" or (g and g["t"] == "circle"):
             c, r = (it["c"], it["r"]) if t == "circle" else (g["c"], g["r"])
-            out.append(f'<circle cx="{c[0]}" cy="{Y(c[1])}" r="{r}" stroke-width="{sw}"{da}/>')
+            fl = f' fill="{it.get("color", "black")}"' if t == "circle" and it.get("fill") else ""
+            out.append(f'<circle cx="{c[0]}" cy="{Y(c[1])}" r="{r}" stroke-width="{sw}"{da}{fl}/>')
         elif t == "poly":
             pts = " ".join(f"{p[0]},{Y(p[1])}" for p in it["p"])
             col = it.get("color", "black")
@@ -216,6 +229,9 @@ def to_dxf(items, w, h, factor=1.0):
         if t == "circle" or (g and g["t"] == "circle"):
             c, r = (it["c"], it["r"]) if t == "circle" else (g["c"], g["r"])
             msp.add_circle(F(c), r * factor, dxfattribs=attrs)
+            if t == "circle" and it.get("fill"):   # 6C: leader dots = a solid hatch
+                hp = msp.add_hatch(color=7, dxfattribs={"layer": layer})
+                hp.paths.add_edge_path().add_arc(F(c), r * factor, 0, 360)
         elif g and g["t"] == "arc":
             msp.add_arc(F(g["c"]), g["r"] * factor, g["a0"], g["a1"], dxfattribs=attrs)
         elif t in ("line", "geo"):
