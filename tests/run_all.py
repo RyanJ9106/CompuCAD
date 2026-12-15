@@ -58,6 +58,7 @@ STEPS = [
     ("tests/drawing_asm_test.py", [PY, "tests/drawing_asm_test.py"], None),  # 6C: parts list, balloons, auto-balloon, component views / drawing, instances, export
     ("tests/drawing_quick_test.py", [PY, "tests/drawing_quick_test.py"], None),  # 6D: quick drawing, sheets, multi-page PDF, flat DXF of faces / sketches
     ("tests/sim_test.py", [PY, "tests/sim_test.py"], None),  # 7.0: strength check: analytic cases, units, load cases by name, worker / cache / cancel, timings
+    ("tests/sim_print_test.py", [PY, "tests/sim_print_test.py"], None),  # 7B: layered stiffness, infill, material overrides, try orientations
 ]
 
 

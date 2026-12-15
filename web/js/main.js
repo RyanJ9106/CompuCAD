@@ -17,9 +17,10 @@ import { LinkedPart } from './assembly/linked.js';
 import { LibraryPart } from './assembly/library.js';
 import { PrintMode } from './print.js';
 import { DrawingMode } from './drawing/mode.js';
+import { SimMode } from './sim/mode.js';
 import { IS_MAC, isDeleteKey, isMultiSelect, keyLabel, localizeTitles, navMode } from './platform.js';
 import { fillIcons, ui } from './ui-icons.js';
-import { COMMAND_LABELS, COMMAND_PRESETS, CONSTRUCT_MODE_TOOLS, ID_PREFIXES, INSPECT_TOOLS, PRINT_TOOLS, DRAWING_TOOLS, MORE_TOOLS, SOLID_TOOLS, TYPE_NAMES } from './toolbar.js';
+import { COMMAND_LABELS, COMMAND_PRESETS, CONSTRUCT_MODE_TOOLS, ID_PREFIXES, INSPECT_TOOLS, PRINT_TOOLS, DRAWING_TOOLS, SIM_TOOLS, MORE_TOOLS, SOLID_TOOLS, TYPE_NAMES } from './toolbar.js';
 
 // every sketch-mode tool name (toolbar + ▾ menus) plus Finish; other commands picked mid-sketch are not sketch tools
 const SKETCH_TOOL_NAMES = new Set(['finish', ...SKETCH_TOOLS.flatMap((g) => [...g.tools, ...(g.more || [])].map((t) => t[0]))]);
@@ -46,6 +47,7 @@ class App {
     this.sketcher = new Sketcher(this);
     this.print = new PrintMode(this);   // PRINT tab (print.js)
     this.drawing = new DrawingMode(this);   // DRAWING tab (drawing/mode.js)
+    this.sim = new SimMode(this);   // SIMULATE tab (sim/mode.js)
     this.viewer.onPointer = (type, e) => (this.sketcher.active ? this.sketcher.onPointer(type, e) : (this.jointDragEvent(type, e) || this.jointPointer(type, e)));   // 5A: joint origin snap hover
     this.viewer.onPick = (hit, e) => this.handlePick(hit, e);
     this.viewer.onHover = (hit) => this.onHover(hit);
@@ -74,6 +76,7 @@ class App {
       this.viewer.fit();
       this.updateTitle();
       if (this.drawing.active) { this.drawing.cur = null; this.drawing.enter(); }
+      this.sim.reset(); if (this.sim.active) this.sim.enter();
     } catch (e) { this.toast('Open failed: ' + e.message, 'err'); }
   }
 
@@ -133,12 +136,13 @@ class App {
     this.project = JSON.parse(this.redoStack.pop());
     this.afterHistory(before !== this._modelKey(this.project));
   }
-  // the project without its drawings: a step that only changed a drawing needs no rebuild (Stage 6)
-  _modelKey(p) { return JSON.stringify({ ...p, drawings: undefined }); }
+  // the project without its drawings / load cases: a step that only changed those needs no rebuild (Stages 6, 7)
+  _modelKey(p) { return JSON.stringify({ ...p, drawings: undefined, simulations: undefined }); }
   afterHistory(modelChanged = true) {
     if (!modelChanged && !this.sketcher.active) {
       this.renderBrowser();
       this.drawing.afterHistory();
+      this.sim.afterHistory();
       this.scheduleSave();
       this.updateUndoButtons();
       return;
@@ -271,6 +275,7 @@ class App {
     this.updateWelcome();
     if (this.print && this.print.active) this.print.onPayload();
     if (this.drawing && this.drawing.active) this.drawing.onPayload();   // views follow the model (cache: unchanged views are free)
+    if (this.sim && this.sim.active) this.sim.onPayload();   // glyphs follow the faces; results may be out of date
     if (this.dialog) {
       const st = this.dialog.def.assembly ? this.assemblyDialogStatus() : p.features.find((f) => f.id === this.dialog.f.id);   // 5A joints (joints.js)
       this.dialog.setStatus(st);
@@ -393,6 +398,7 @@ class App {
   // ================================================================ picking
   handlePick(hit, e) {
     if (this.print.active) { this.print.onPick(hit, e); return; }
+    if (this.sim.active) { this.sim.onPick(hit, e); return; }   // SIMULATE: faces for supports / loads
     if (this.measure) { this.measurePick(hit); return; }   // measures where things are drawn
     if (this.compMove) return;   // the component triad owns the canvas (components.js)
     hit = toComponentFrame(hit);   // Stage 5.0: picks are stored in the picked component's frame (selection.js)
@@ -534,6 +540,7 @@ class App {
 
   onHover(hit) {
     if (this.print.active) { this.status(hit && this.print.picking ? 'Click to lay this face on the bed' : ''); return; }
+    if (this.sim.active) { this.status(''); this.sim.onHover(hit); return; }
     if (!hit) { this.status(''); return; }
     if (hit.kind === 'face') this.status(`Face (${hit.info.t})  area ${hit.info.a.toFixed(2)} mm²` + (hit.info.r ? `  ⌀${(2 * hit.info.r).toFixed(3)}` : ''));
     else if (hit.kind === 'edge') this.status(`Edge (${hit.info.t})  length ${hit.info.len.toFixed(3)} mm` + (hit.info.r ? `  R${hit.info.r.toFixed(3)} / ⌀${(2 * hit.info.r).toFixed(3)}` : ''));
@@ -566,10 +573,12 @@ class App {
       this.refreshToolbar();
       return;
     }
+    if (name.startsWith('sim_')) { if (!this.sim.active) this.setTab('simulate'); this.sim.run(name); return; }   // SIMULATE tab (sim/mode.js)
     if (name.startsWith('print_')) { if (!this.print.active) this.setTab('print'); this.print.run(name); return; }
     if (name.startsWith('drawing_')) { this.drawing.run(name); return; }   // DRAWING tab (drawing/mode.js)
     if (this.print.active && name !== 'params' && name !== 'palette') this.setTab('solid');
     if (this.drawing.active && name !== 'params' && name !== 'palette') this.setTab('solid');
+    if (this.sim.active && name !== 'params' && name !== 'palette') this.setTab('solid');
     if (name === 'params') { this.openParams(); return; }
     if (name === 'export') { this.openExport(); return; }
     if (name === 'measure') { this.toggleMeasure(); return; }
@@ -604,7 +613,7 @@ class App {
     if (this.dialog) this.closeDialog(false);
     if (this.measure) this.toggleMeasure();
     const wel = $('#welcome'); if (wel) wel.remove();
-    if (this.print.active) this.setTab('solid');
+    if (this.print.active || this.sim.active) this.setTab('solid');
     const def = FEATURES[type]; if (!def) return;
     if (def.assembly) { this.openAssemblyDialog(type, existing || null); return; }   // 5A joints / rigid groups (joints.js)
     let f, isNew = !existing;
@@ -739,18 +748,21 @@ class App {
 
   // ================================================================ UI: toolbar
   setTab(t) {
-    if (t === 'drawing' && this.sketcher.active) { this.finishSketch().then(() => this.setTab('drawing')); return; }
+    if ((t === 'drawing' || t === 'simulate') && this.sketcher.active) { this.finishSketch().then(() => this.setTab(t)); return; }
+    if (t === 'simulate' && !this.sim.active) { this.closeDialog(false, true); if (this.measure) this.toggleMeasure(); }
+    else if (t !== 'simulate' && this.sim.active) this.sim.exit();
     if (t === 'drawing' && !this.drawing.active) { this.closeDialog(false, true); if (this.measure) this.toggleMeasure(); }
     else if (t !== 'drawing' && this.drawing.active) this.drawing.exit();
     if (t === 'print' && !this.print.active) { this.closeDialog(false, true); if (this.measure) this.toggleMeasure(); this.print.enter(); }
     else if (t !== 'print' && this.print.active) this.print.exit();
     this.tab = t; this.renderToolbar();
     if (t === 'drawing' && !this.drawing.active) this.drawing.enter();
+    if (t === 'simulate' && !this.sim.active) this.sim.enter();
   }
 
   renderToolbar() {
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === this.tab));
-    const groups = this.tab === 'sketch' ? [...SKETCH_TOOLS, { group: 'FINISH', tools: [['finish', 'Finish Sketch']] }] : this.tab === 'inspect' ? INSPECT_TOOLS : this.tab === 'print' ? PRINT_TOOLS : this.tab === 'drawing' ? DRAWING_TOOLS : SOLID_TOOLS;
+    const groups = this.tab === 'sketch' ? [...SKETCH_TOOLS, { group: 'FINISH', tools: [['finish', 'Finish Sketch']] }] : this.tab === 'inspect' ? INSPECT_TOOLS : this.tab === 'print' ? PRINT_TOOLS : this.tab === 'drawing' ? DRAWING_TOOLS : this.tab === 'simulate' ? SIM_TOOLS : SOLID_TOOLS;
     const el = $('#tool-groups'); el.innerHTML = '';
     for (const g of groups) {
       const ge = document.createElement('div'); ge.className = 'tgroup';
@@ -776,7 +788,7 @@ class App {
   }
 
   refreshToolbar() {
-    let active = this.drawing.active && this.drawing.tool ? 'drawing_' + this.drawing.tool : this.print.active && this.print.picking ? 'print_flat' : this.sketcher.active ? this.sketcher.tool : this.dialog ? this.dialog.type : this.measure ? 'measure' : this.section ? 'section' : this.viewer.overhang ? 'overhang' : null;
+    let active = this.drawing.active && this.drawing.tool ? 'drawing_' + this.drawing.tool : this.sim.active ? this.sim.tool : this.print.active && this.print.picking ? 'print_flat' : this.sketcher.active ? this.sketcher.tool : this.dialog ? this.dialog.type : this.measure ? 'measure' : this.section ? 'section' : this.viewer.overhang ? 'overhang' : null;
     if (this.dialog && CONSTRUCT_MODE_TOOLS[active]) active = CONSTRUCT_MODE_TOOLS[active][this.dialog.f.mode] || active;
     document.querySelectorAll('.tbtn').forEach((b) => b.classList.toggle('active', b.dataset.tool === active || (!!b.dataset.more && b.dataset.more.split(' ').includes(active)) || (b.dataset.tool === 'com' && !!this.showCOM) || (b.dataset.tool === 'interference' && !!this._interf) || (b.dataset.tool === 'library' && !!document.querySelector('#lib-panel'))));
   }
@@ -883,7 +895,7 @@ class App {
   // ================================================================ browser tree
   renderBrowser() {
     const el = $('#browser-tree');
-    const open = this._treeOpen = this._treeOpen || { origin: false, components: true, joints: true, bodies: true, sketches: true, planes: true, drawings: true };
+    const open = this._treeOpen = this._treeOpen || { origin: false, components: true, joints: true, bodies: true, sketches: true, planes: true, drawings: true, simulations: true };
     const node = (html, cls = '') => { const d = document.createElement('div'); d.className = 'tnode ' + cls; d.innerHTML = html; return d; };
     const eye = (on) => `<span class="eye ${on ? '' : 'off'}" title="${on ? 'Hide' : 'Show'}">${ui(on ? 'eye' : 'eyeOff')}</span>`;
     const badge = (st) => (st === 'error' ? `<span class="tbadge err" title="Error">${ui('warn')}</span>` : st === 'warning' ? `<span class="tbadge warn" title="Warning">${ui('warn')}</span>` : '');
@@ -956,6 +968,14 @@ class App {
       const hdr = [...el.querySelectorAll('.tsection')].pop();
       hdr.dataset.section = 'drawings';
       hdr.oncontextmenu = (e) => { e.preventDefault(); this.drawing.folderMenu(e.clientX, e.clientY); };
+    }
+    // simulations (Stage 7A, sim/mode.js): click opens the SIMULATE tab; right-click the folder for New Load Case
+    if (this.sim.sims().length || this.sim.active) {
+      const rows = this.sim.browserRows(node);
+      section('simulations', 'Simulations', rows.length, 'folder', rows);
+      const hdr = [...el.querySelectorAll('.tsection')].pop();
+      hdr.dataset.section = 'simulations';
+      hdr.oncontextmenu = (e) => { e.preventDefault(); this.sim.folderMenu(e.clientX, e.clientY); };
     }
     // parameters quick view
     const params = Object.entries(this.project.parameters || {});
@@ -1058,6 +1078,7 @@ class App {
       return;
     }
     if (this.dialog) { this.popMenu([['OK', () => this.closeDialog(true)], ['Cancel', () => this.closeDialog(false)]], e.clientX, e.clientY); return; }
+    if (this.sim.active) { this.sim.contextMenu(hit, e); return; }
     hit = toComponentFrame(hit);   // Stage 5.0: the commands below store it
     const items = [];
     const withSel = (tool) => () => { this.selection = [hit]; this.openFeatureDialog(tool); };
@@ -1226,11 +1247,13 @@ class App {
       <div class="field" style="margin-top:8px"><label>Show bed</label><input type="checkbox" id="pf-show" ${this.prefs.showBed ? 'checked' : ''}></div>
       <div class="field" style="margin-top:8px"><label>Sketch grid snap</label><div class="row"><input type="checkbox" id="pf-snap" ${this.prefs.gridSnap ? 'checked' : ''}><input type="text" id="pf-step" value="${this.prefs.gridStep}" style="width:60px"> mm</div></div>
       <div class="field" style="margin-top:8px"><label>Stop component drags at contact</label><input type="checkbox" id="pf-dcol" ${this.prefs.dragCollide !== false ? 'checked' : ''}></div>
+      <div class="field" style="margin-top:8px"><label>Load unit (strength check)</label><select id="pf-simu"><option value="kg">kg (g below 1 kg), N in brackets</option><option value="N">N, kg in brackets</option><option value="lb">lb, N in brackets</option></select></div>
       <div class="field" style="margin-top:8px"><label>Navigation</label><select id="pf-nav">
         <option value="auto">Automatic (${IS_MAC ? 'trackpad on this Mac' : 'mouse on this PC'})</option>
         <option value="mouse">Mouse: wheel zooms, right-drag orbits, middle-drag pans</option>
         <option value="trackpad">Trackpad: swipe pans, Shift+swipe orbits, pinch zooms</option></select></div>`;
     body.querySelector('#pf-nav').value = this.prefs.nav || 'auto';
+    body.querySelector('#pf-simu').value = this.prefs.simUnit || 'kg';
     body.querySelector('#pf-preset').onchange = (e) => { if (e.target.value) { const [w, d] = e.target.value.split(','); body.querySelector('#pf-bw').value = w; body.querySelector('#pf-bd').value = d; } };
     this.modal('Preferences', body, [['Cancel', () => true], ['OK', () => {
       this.prefs.bed = [+body.querySelector('#pf-bw').value || 256, +body.querySelector('#pf-bd').value || 256];
@@ -1239,8 +1262,10 @@ class App {
       this.prefs.gridStep = +body.querySelector('#pf-step').value || 1;
       this.prefs.nav = body.querySelector('#pf-nav').value;
       this.prefs.dragCollide = body.querySelector('#pf-dcol').checked;
+      this.prefs.simUnit = body.querySelector('#pf-simu').value;
       this.viewer.setBed(...this.prefs.bed); this.viewer.bed.visible = this.prefs.showBed;
       this.savePrefs(); this.renderProps();
+      if (this.sim.active) this.sim.redraw();
     }, 'primary']]);
   }
 
@@ -1502,6 +1527,7 @@ class App {
     if (e.key === '/' && !this.sketcher.active) { e.preventDefault(); this.openPalette(); return; }
     if (this.print.active && !this.dialog && this.print.onKey(e)) { e.preventDefault(); return; }
     if (this.drawing.active && !this.dialog && this.drawing.onKey(e)) { e.preventDefault(); return; }
+    if (this.sim.active && !this.dialog && this.sim.onKey(e)) { e.preventDefault(); return; }
     if (this.sketcher.active && this.sketcher.onKey(e)) { this.refreshToolbar(); return; }
     if (e.key === 'Escape') {
       if (this.libDialog) { this.closePresetDialog(false); return; }   // 5E preset dialog

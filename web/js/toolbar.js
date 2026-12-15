@@ -117,12 +117,23 @@ export const COMMANDS = [
   { name: 'drawing_print', group: 'EXPORT', title: 'Print the sheet: opens the PDF (true scale) in a new tab', label: 'Drawing: Print Sheet' },
   { name: 'drawing_svg', group: 'EXPORT', title: 'Export SVG', label: 'Drawing: Export SVG', more: true },
   { name: 'drawing_png', group: 'EXPORT', title: 'Export PNG image', label: 'Drawing: Export PNG', more: true },
+  // SIMULATE tab (web/js/sim/mode.js, Stage 7A): strength check load cases; never part of the timeline
+  { name: 'sim_new', group: 'STUDY', title: 'New Load Case: the part, its material and how it is printed', label: 'Simulate: New Load Case' },
+  { name: 'sim_settings', group: 'STUDY', title: 'Load case settings: part, material, print layers, mesh, safety target', label: 'Simulate: Load Case Settings' },
+  { name: 'sim_fixed', group: 'SUPPORTS', title: 'Fixed support: click the faces that are held (screwed, glued, clamped)', label: 'Simulate: Fixed Support' },
+  { name: 'sim_pin', group: 'SUPPORTS', title: 'Pin support: click hole or shaft faces (held in place, free to turn)', label: 'Simulate: Pin Support' },
+  { name: 'sim_force', group: 'LOADS', title: 'Force: click the faces the load acts on (5 kg, 20 N, ...)', label: 'Simulate: Force / Weight' },
+  { name: 'sim_pressure', group: 'LOADS', title: 'Pressure: click the faces under pressure (2 bar, 0.1 MPa)', label: 'Simulate: Pressure' },
+  { name: 'sim_torque', group: 'LOADS', title: 'Torque: click a shaft or hole face (1.5 N*m about its axis)', label: 'Simulate: Torque' },
+  { name: 'sim_gravity', group: 'LOADS', title: 'Gravity: the part\'s own weight', label: 'Simulate: Gravity' },
+  { name: 'sim_run', group: 'SOLVE', title: 'Run the check: how much load the part holds before it breaks (estimate)', label: 'Simulate: Run' },
 ];
 
 export const SOLID_GROUPS = ['CREATE', 'MODIFY', 'ASSEMBLE', 'PATTERN', 'CONSTRUCT', 'ADVANCED', 'MAKE', 'SEARCH'];
 export const INSPECT_GROUPS = ['INSPECT'];
 export const PRINT_GROUPS = ['SETUP', 'ORIENT', 'CHECK', 'OUTPUT'];
 export const DRAWING_GROUPS = ['SHEET', 'VIEWS', 'ANNOTATE', 'EXPORT'];
+export const SIM_GROUPS = ['STUDY', 'SUPPORTS', 'LOADS', 'SOLVE'];
 
 // toolbar groups in the [{group, tools: [[name, title, icon?], ...]}] shape used by renderToolbar
 const toolGroups = (groups) => groups.map((group) => ({
@@ -132,6 +143,7 @@ export const SOLID_TOOLS = toolGroups(SOLID_GROUPS);
 export const INSPECT_TOOLS = toolGroups(INSPECT_GROUPS);
 export const PRINT_TOOLS = toolGroups(PRINT_GROUPS);
 export const DRAWING_TOOLS = toolGroups(DRAWING_GROUPS);
+export const SIM_TOOLS = toolGroups(SIM_GROUPS);
 // tools listed here only appear in the group's ▾ dropdown (keeps the toolbar compact)
 export const MORE_TOOLS = new Set(COMMANDS.filter((c) => c.more).map((c) => c.name));
 export const COMMAND_PRESETS = Object.fromEntries(COMMANDS.filter((c) => c.preset).map((c) => [c.name, c.preset]));

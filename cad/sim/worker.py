@@ -57,6 +57,8 @@ def run_job(job, progress=None):
     _quiet_netgen()
     from . import fea, loads as L, mesh as M
     prog = progress or (lambda f, m: None)
+    if job.get("orient"):
+        return run_orient(job, prog)
     t0 = time.perf_counter()
     ms = {}
     prog(0.02, "Meshing")
@@ -86,11 +88,100 @@ def run_job(job, progress=None):
     return res
 
 
-def _solve(job, mesh, prog, ms, f0, f1):
+def element_scale(job, mesh):
+    """Walls + infill (7B, approximate): (per-element stiffness factor (ne,), per-node strength factor (n,)) or None for a
+    solid part. An element deeper than `walls x line width` below the surface is infill core (stiffness rho^n,
+    strength rho^(n+0.3), see materials.infill_factors); the factor blends over one element size at the wall boundary.
+    The homogenised core is isotropic apart from the material's own layer anisotropy; top / bottom skins are not modelled."""
+    from . import materials
+    pr = job.get("print") or {}
+    infill = float(pr.get("infill", 100.0))
+    if infill >= 99.99:
+        return None
+    from scipy.spatial import cKDTree
+    kE, kS = materials.infill_factors(infill, pr.get("pattern"))
+    X, T = mesh.X, mesh.T
+    pts = np.concatenate([X[mesh.S.ravel()], X[mesh.S[:, :3]].mean(1)])
+    tree = cKDTree(pts)
+    V = X[T[:, :4]]
+    cen = V.mean(1)
+    vol = np.abs(np.linalg.det(V[:, 1:] - V[:, :1])) / 6.0
+    r = 0.5 * (6.0 * vol / math.pi) ** (1.0 / 3.0)
+    d, _ = tree.query(cen)
+    f = np.clip((float(pr.get("wallT", 0.8)) - d) / np.maximum(2 * r, 1e-9) + 0.5, 0.0, 1.0)
+    se = f + (1 - f) * kE
+    ss = f + (1 - f) * kS
+    acc = np.zeros(len(X))
+    cnt = np.zeros(len(X))
+    np.add.at(acc, T.ravel(), np.repeat(ss, T.shape[1]))
+    np.add.at(cnt, T.ravel(), 1.0)
+    return se, acc / np.maximum(cnt, 1)
+
+
+def run_orient(job, prog):
+    """"Try orientations": one mesh, one solve per candidate layer direction (job["orient"], see loads._orient_options).
+    Returns {orient: True, options: [...ranked best first], best, current, summary: {text}}. The ranking is the safety factor
+    (the load at which the part breaks); options within 3 % of the best are ordered by print cost (fewer supports first),
+    and ones that do not fit the bed come last."""
+    from . import materials, mesh as M
+    t0 = time.perf_counter()
+    opts = [dict(o) for o in job["orient"]]
+    level = job.get("level") or "draft"
+    prog(0.02, "Meshing")
+    mesh, warns = M.mesh_brep(job["brep"], job["nfaces"], job["diag"], "normal" if level == "fine" else level, job.get("size"),
+                              job.get("refine") or (), progress=prog)
+    scale = element_scale(job, mesh)
+    mat = job["material"]
+    load = _load_of(job)
+    ms = {}
+    for i, o in enumerate(opts):
+        f0 = 0.1 + 0.88 * i / len(opts)
+        f1 = 0.1 + 0.88 * (i + 1) / len(opts)
+        prog(f0, f"Orientation {i + 1} of {len(opts)}")
+        jb = dict(job, layer=o["layer"], C=materials.stiffness(mat, o["layer"], True).tolist())
+        sol = _solve(jb, mesh, lambda f, m, _p=prog: _p(f, m), ms, f0, f1, scale)
+        bn, sf = sol["bn"], sol["sf"]
+        k = int(np.argmin(sf[bn]))
+        sfmin = float(sf[bn][k])
+        mode = "across layers" if sol["sf_z"][bn][k] < sol["sf_vm"][bn][k] else "in-layer"
+        dmag = np.linalg.norm(sol["u"][bn], axis=1)
+        o.update(sf=round(sfmin, 4) if math.isfinite(sfmin) else None, mode=mode,
+                 maxLoad=_max_load(job, load, sfmin if math.isfinite(sfmin) else None),
+                 deflection=round(float(dmag.max()), 5), maxStress=round(float(sol["vm"][bn].max()), 3),
+                 at=[round(float(x), 3) for x in sol["sf_p"]])
+    big = lambda o: o["sf"] if o["sf"] is not None else 1e9  # noqa: E731
+    best = max((big(o) for o in opts if o["fits"]), default=max(big(o) for o in opts))
+    ranked = sorted(opts, key=lambda o: (not o["fits"], 0 if big(o) >= 0.97 * best else 1,
+                                         o["cost"] if (big(o) >= 0.97 * best and o["cost"] is not None) else 0, -big(o)))
+    for r, o in enumerate(ranked):
+        o["rank"] = r
+    cur = next((o for o in ranked if o.get("current")), None)
+    top = ranked[0]
+    sft = lambda o: "inf" if o["sf"] is None else f"{o['sf']:.2g}"  # noqa: E731
+    text = f"Best: layers along {top['layer']} with safety factor {sft(top)}" + (
+        f" (max load {top['maxLoad']['text']})" if top.get("maxLoad", {}).get("text") else "")
+    if cur is not None:
+        text += f"; the current orientation has {sft(cur)}"
+    ms["total"] = round((time.perf_counter() - t0) * 1000)
+    prog(1.0, "Done")
+    return {"ok": True, "orient": True, "options": ranked, "best": 0, "current": (ranked.index(cur) if cur is not None else None),
+            "summary": {"estimate": True, "text": text, "load": load, "target": job.get("target"),
+                        "material": {k: mat.get(k) for k in ("name", "E", "Ez", "nu", "strength", "strengthZ", "source")}},
+            "mesh": dict(mesh.info), "warnings": warns, "ms": ms, "key": job.get("key"), "modelKey": job.get("modelKey"),
+            "sim": job.get("sim"), "level": level, "printKey": job.get("printKey"), "bodies": job.get("bodies")}
+
+
+def _solve(job, mesh, prog, ms, f0, f1, scale="auto"):
     from . import fea, loads as L, materials
     X, T = mesh.X, mesh.T
     ndof = 3 * len(X)
     C = np.asarray(job["C"], float)
+    if isinstance(scale, str):
+        scale = element_scale(job, mesh)
+    ssn = 1.0
+    if scale is not None:
+        C = scale[0][:, None, None] * C[None]
+        ssn = scale[1]
     t = time.perf_counter()
     prog(f0, f"Stiffness ({len(T)} elements)")
     K = fea.assemble_stiffness(X, T, C, progress=lambda f: prog(f0 + (f1 - f0) * 0.3 * f, "Stiffness"))
@@ -113,8 +204,8 @@ def _solve(job, mesh, prog, ms, f0, f1):
     mat = job["material"]
     S, SZ = float(mat["strength"]), float(mat["strengthZ"])
     with np.errstate(divide="ignore", invalid="ignore"):
-        sf_vm = np.where(vm > 1e-12, S / vm, np.inf)
-        sf_z = np.where(layer > 1e-12, SZ / layer, np.inf) if mat.get("layered") else np.full(len(vm), np.inf)
+        sf_vm = np.where(vm > 1e-12, S * ssn / vm, np.inf)
+        sf_z = np.where(layer > 1e-12, SZ * ssn / layer, np.inf) if mat.get("layered") else np.full(len(vm), np.inf)
     sf = np.minimum(sf_vm, sf_z)
     # summary values are read on the boundary nodes (where they peak and where the user sees them)
     bn = np.unique(mesh.S.ravel())
@@ -128,7 +219,7 @@ def _solve(job, mesh, prog, ms, f0, f1):
         f_pen = surf.load(ndof, np.broadcast_to(1e3 * float(mat["E"]) / mesh.h * val * d, surf.P.shape))
         reac[lid] = (f_pen - Kp @ u).reshape(-1, 3).sum(0)
     return {"u": u.reshape(-1, 3), "sig": sig, "vm": vm, "layer": layer, "sf": sf, "sf_vm": sf_vm, "sf_z": sf_z,
-            "sf_p": X[i_sf].tolist(), "reactions": {k: np.asarray(v).tolist() for k, v in reac.items()},
+            "sf_p": X[i_sf].tolist(), "bn": bn, "scale": scale, "reactions": {k: np.asarray(v).tolist() for k, v in reac.items()},
             "solver": info, "applied": F.reshape(-1, 3).sum(0).tolist()}
 
 
@@ -188,6 +279,31 @@ def _concave_at(mesh, i, sg, angle=20.0):
     return False
 
 
+def _max_load(job, load, factor):
+    """The load at which the part breaks (linear: applied x safety factor) as {text, N, kg, pressure?, torque?}."""
+    max_load = {}
+    if factor is not None:
+        if load:
+            n = load["N"] * factor
+            max_load = {"N": round(n, 3), "kg": round(n / G0, 4), "text": fmt_force(n, True)}
+        pres = [l for l in job["loads"] if l["kind"] == "pressure"]
+        if pres:
+            p = max(abs(l["value"]) for l in pres) * factor
+            max_load["pressure"] = {"MPa": round(p, 4), "bar": round(p * 10, 3), "text": f"{p * 10:.3g} bar ({p:.3g} MPa)"}
+        tq = [l for l in job["loads"] if l["kind"] == "torque"]
+        if tq:
+            t = max(abs(l["value"]) for l in tq) * factor
+            max_load["torque"] = {"Nmm": round(t, 3), "Nm": round(t / 1000, 5), "text": f"{t / 1000:.3g} N*m"}
+    return max_load
+
+
+def _load_of(job):
+    if job.get("loadMag"):
+        n = float(job["loadMag"])
+        return {"N": round(n, 4), "kg": round(n / G0, 5), "text": fmt_force(n, True)}
+    return {}
+
+
 def summarize(job, mesh, sol, warns):
     from . import fea
     X = mesh.X
@@ -227,19 +343,7 @@ def summarize(job, mesh, sol, warns):
     if job.get("loadMag"):
         n = float(job["loadMag"])
         load = {"N": round(n, 4), "kg": round(n / G0, 5), "text": fmt_force(n, True)}
-    max_load = {}
-    if factor is not None:
-        if load:
-            n = load["N"] * factor
-            max_load = {"N": round(n, 3), "kg": round(n / G0, 4), "text": fmt_force(n, True)}
-        pres = [l for l in job["loads"] if l["kind"] == "pressure"]
-        if pres:
-            p = max(abs(l["value"]) for l in pres) * factor
-            max_load["pressure"] = {"MPa": round(p, 4), "bar": round(p * 10, 3), "text": f"{p * 10:.3g} bar ({p:.3g} MPa)"}
-        tq = [l for l in job["loads"] if l["kind"] == "torque"]
-        if tq:
-            t = max(abs(l["value"]) for l in tq) * factor
-            max_load["torque"] = {"Nmm": round(t, 3), "Nm": round(t / 1000, 5), "text": f"{t / 1000:.3g} N*m"}
+    max_load = _max_load(job, load, factor)
     verdict = "ok" if sfmin >= target else ("low" if sfmin >= 1 else "fail")
     where = _loc(job, mesh, i_sf, node_face)
     if max_load.get("text"):
@@ -254,15 +358,30 @@ def summarize(job, mesh, sol, warns):
     text = (f"{head} before it breaks; safety factor {sft} at the applied load (estimate)"
             + (f"; weakest at {where['tag']}" if where.get("tag") else ""))
     mode = "across layers" if (mat.get("layered") and sol["sf_z"][i_sf] < sol["sf_vm"][i_sf]) else "in-layer"
+    if mode == "across layers":
+        text += " (limited by the layer adhesion: print it in another orientation)"
+    pc = job.get("print") or {}
+    approx = float(pc.get("infill", 100.0)) < 99.99
+    if approx:
+        text += f"; infill {pc['infill']:g} % is a homogenised core (approximate)"
+    fin = lambda a: (round(float(np.min(a)), 4) if np.isfinite(np.min(a)) else None)  # noqa: E731
+    printinfo = {"layered": bool(mat.get("layered")), "anisotropic": bool(pc.get("aniso")), "layerDir": job["layer"],
+                 "layerSource": pc.get("layerSource"), "infill": pc.get("infill", 100.0), "walls": pc.get("walls"),
+                 "wallThickness": pc.get("wallT"), "pattern": pc.get("pattern"), "approximate": approx,
+                 "Ez": mat.get("Ez"),
+                 "note": ("Walls at full stiffness, core as a reduced-stiffness solid (Gibson-Ashby power law): an "
+                          "approximation, not a slicer simulation" if approx else None)}
     summary = {
         "estimate": True,
         "maxStress": {"value": round(float(vm[i_vm]), 4), "unit": "MPa", **_loc(job, mesh, i_vm, node_face)},
         "maxDeflection": {"value": round(float(dmag[i_d]), 5), "unit": "mm", "vector": [round(float(x), 6) for x in u[i_d]],
                           **_loc(job, mesh, i_d, node_face)},
         "minSafety": {"value": round(sfmin, 4) if math.isfinite(sfmin) else None, "mode": mode, **where},
+        "minSafetyInLayer": fin(sol["sf_vm"][bn]), "minSafetyAcrossLayers": fin(sol["sf_z"][bn]) if mat.get("layered") else None,
+        "print": printinfo,
         "maxLayerStress": {"value": round(float(layer[i_lz]), 4), "unit": "MPa", "dir": job["layer"], **_loc(job, mesh, i_lz, node_face)},
         "load": load, "maxLoad": max_load, "target": target, "verdict": verdict, "text": text,
-        "material": {k: mat.get(k) for k in ("name", "E", "nu", "strength", "strengthZ", "density", "source")},
+        "material": {k: mat.get(k) for k in ("name", "E", "Ez", "nu", "strength", "strengthZ", "density", "source")},
         "reactions": sol["reactions"], "applied": [round(x, 6) for x in sol["applied"]],
     }
     r4 = lambda a: np.round(np.asarray(a, float), 4)  # noqa: E731
@@ -274,6 +393,7 @@ def summarize(job, mesh, sol, warns):
                           "p1": r4(fea.principal(sol["sig"][bn])[:, 0]).tolist(), "p3": r4(fea.principal(sol["sig"][bn])[:, 2]).tolist()}}
     return {"ok": True, "summary": summary, "surface": surface, "mesh": dict(mesh.info), "warnings": warnings,
             "solver": sol["solver"], "key": job.get("key"), "modelKey": job.get("modelKey"), "sim": job.get("sim"),
+            "bodies": job.get("bodies"), "bodyKeys": job.get("bodyKeys"),
             "level": job.get("level")}
 
 
@@ -475,10 +595,14 @@ def _finish(rec, job, limit):
             rec.update(status="error", error=f"{exc.__class__.__name__}: {exc}", message=str(exc))
 
 
-def start(job, limit=None, wait=False):
-    """Register and start a job; returns the registry record (a cache hit is done at once)."""
-    rec = _new_rec(job)
+def start(job, limit=None, wait=False, peek=False):
+    """Register and start a job; returns the registry record (a cache hit is done at once). `peek`: only look in the
+    cache; without a hit nothing runs and the record has status "none" (the UI shows a stored result on opening)."""
     hit = _CACHE.get(job["key"])
+    if peek and hit is None:
+        return {"id": None, "status": "none", "progress": 0.0, "message": "Not run yet", "sim": job.get("sim"),
+                "key": job.get("key"), "modelKey": job.get("modelKey"), "t0": time.time()}
+    rec = _new_rec(job)
     if hit is not None:
         _CACHE.move_to_end(job["key"])
         STATS["hits"] += 1

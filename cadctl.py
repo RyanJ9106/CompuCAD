@@ -794,7 +794,8 @@ def cmd_simulate(a):
     _, proj = _load(a.project)
     t0 = _time.perf_counter()
     try:
-        st = service.sim_run(proj, a.sim, a.level, a.size, a.limit, wait=True)
+        run = service.sim_orient if a.orient else service.sim_run
+        st = run(proj, a.sim, a.level, a.size, a.limit, wait=True)
     except SimError as exc:
         print("error:", exc)
         return 1
@@ -807,6 +808,18 @@ def cmd_simulate(a):
         return 1
     r = st["result"]
     sm, mi = r["summary"], r["mesh"]
+    if r.get("orient"):
+        print(f"Try orientations ({sm['material']['name']}; {mi['level']}: {mi['ne']} elements): {sm['text']}")
+        for o in r["options"]:
+            sf = "inf" if o["sf"] is None else f"{o['sf']:.3g}"
+            ml = (o.get("maxLoad") or {}).get("text") or ""
+            print(f"  #{o['rank'] + 1} layers along [{', '.join(f'{x:.2f}' for x in o['layer'])}]  safety {sf} ({o['mode']})  "
+                  f"max load {ml}  deflection {o['deflection']:.3g} mm  support {o['support']:.0f}"
+                  + ("  [current]" if o.get("current") else "") + ("" if o["fits"] else "  [does not fit the bed]"))
+        print(f"  time: wall {wall:.2f} s")
+        if a.apply:
+            _write_orient(a, r)
+        return 0
     loc = lambda d: (d.get("tag") or (f"face {d['face']}" if d.get("face") is not None else "")) + " (" + ", ".join(f"{x:.2f}" for x in d["p"]) + ")"  # noqa: E731
     mat = sm["material"]
     print(f"Load case {r.get('sim')} ({mat['name']} E {mat['E']:g} MPa, strength {mat['strength']:g} / {mat['strengthZ']:g} across layers, "
@@ -816,6 +829,11 @@ def cmd_simulate(a):
     if sm["load"]:
         print(f"  applied load {sm['load']['text']}")
     ms = sm["minSafety"]
+    pi = sm.get("print") or {}
+    if pi.get("layered"):
+        print(f"  layers: {'transversely isotropic' if pi['anisotropic'] else 'isotropic stiffness'}, direction "
+              f"[{', '.join(f'{x:.2f}' for x in pi['layerDir'])}] ({pi['layerSource']}); in-layer safety {sm.get('minSafetyInLayer')}, "
+              f"across layers {sm.get('minSafetyAcrossLayers')}" + (f"; infill {pi['infill']:g} % (approximate)" if pi['approximate'] else ""))
     print(f"  min safety factor {ms['value'] if ms['value'] is not None else 'inf'} ({ms['mode']}) at {loc(ms)}")
     print(f"  max stress {sm['maxStress']['value']:.4g} MPa (von Mises) at {loc(sm['maxStress'])}")
     print(f"  max across-layer stress {sm['maxLayerStress']['value']:.4g} MPa at {loc(sm['maxLayerStress'])}")
@@ -833,6 +851,16 @@ def cmd_simulate(a):
         _sim_png(r, a.png, a.field)
         print("wrote", a.png)
     return 0
+
+
+def _write_orient(a, r):
+    """--apply: write the best orientation into print.bodies[key].rot of the project file (one body)."""
+    path, proj = _load(a.project)
+    best = r["options"][0]
+    proj.setdefault("print", {}).setdefault("bodies", {}).setdefault(r["printKey"], {})["rot"] = best["rot"]
+    from cad.service import save_project
+    save_project(path, proj)
+    print("applied orientation #1 to", path)
 
 
 def _sim_png(r, out, field="vm"):
@@ -936,6 +964,8 @@ def main():
     m.add_argument("--png", help="write a colour map picture"); m.add_argument("--field", default="vm",
                    choices=["vm", "sf", "dispMag", "layer"], help="field for --png")
     m.add_argument("--json", help="write the full result (summary + surface fields)")
+    m.add_argument("--orient", action="store_true", help="try the PRINT tab's candidate orientations, best first (7B)")
+    m.add_argument("--apply", action="store_true", help="with --orient: write the best orientation into the project's print block")
     m.add_argument("--in-process", action="store_true", help="solve in this process (no worker, no time limit)")
     a = ap.parse_args()
     fn = {"simulate": cmd_simulate, "build": cmd_build, "export": cmd_export, "render": cmd_render, "sketch": cmd_sketch, "open": cmd_open, "new": cmd_new,

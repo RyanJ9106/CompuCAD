@@ -1083,7 +1083,7 @@ def drawing_sheet_op(project: dict, drawing: str, op: str, args: dict | None = N
 
 
 # ------------------------------------------------------------------ strength check (Stage 7, cad/sim/)
-def sim_job(project: dict, sim=None, level=None, size=None) -> dict:
+def sim_job(project: dict, sim=None, level=None, size=None, orient=False) -> dict:
     """Solver job of a load case (`sim` = id / name of a `simulations` entry, or the entry itself): the model is
     rebuilt (cache hits) and the faces resolved under GEOM_LOCK; meshing / solving happen later in the worker."""
     from .sim import check_deps, loads as sl
@@ -1091,15 +1091,34 @@ def sim_job(project: dict, sim=None, level=None, size=None) -> dict:
     s = sim if isinstance(sim, dict) else sl.find(project, sim)
     with GEOM_LOCK:
         state, _statuses, values, _e = rebuild(project)
-        return sl.prepare(project, s, state, values, level, size)
+        return sl.prepare(project, s, state, values, level, size, orient)
 
 
-def sim_run(project: dict, sim=None, level=None, size=None, limit=None, wait=False) -> dict:
-    """Start a load case: {id, status, progress, message, ...} (+ result when cached / wait)."""
+def sim_run(project: dict, sim=None, level=None, size=None, limit=None, wait=False, peek=False) -> dict:
+    """Start a load case: {id, status, progress, message, ...} (+ result when cached / wait). `peek`: cached result
+    or {status: "none"}, never a run."""
     from .sim import worker
     job = sim_job(project, sim, level, size)
+    rec = worker.start(job, limit, wait, peek)
+    if rec["id"] is None:
+        return {k: v for k, v in rec.items() if k != "t0"}
+    return worker.status(rec["id"])
+
+
+def sim_orient(project: dict, sim=None, level=None, size=None, limit=None, wait=False) -> dict:
+    """"Try orientations" (7B): the load case run for the PRINT tab's candidate orientations of its body. Same job protocol as
+    sim_run; the result is {orient: True, options: [{rot, layer, sf, maxLoad, deflection, mode, fits, support, current, rank}...
+    best first], best, current, printKey} (writing `options[i].rot` to `print.bodies[printKey].rot` applies one)."""
+    from .sim import worker
+    job = sim_job(project, sim, level, size, orient=True)
     rec = worker.start(job, limit, wait)
     return worker.status(rec["id"])
+
+
+def sim_materials(project: dict | None = None) -> dict:
+    """Material table for the load case dialog: typical values + the project's overrides (`project["materials"]`)."""
+    from .sim import materials
+    return {"materials": materials.public_table(project), "infillPatterns": sorted(materials.INFILL_EXPONENT)}
 
 
 def sim_status(job_id: str, full=True) -> dict:

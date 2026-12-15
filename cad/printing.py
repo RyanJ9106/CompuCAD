@@ -232,6 +232,13 @@ def auto_orient(shape, pr):
 
 def orient_mesh(V, T, P, faces, pr):
     """auto_orient on a mesh (V, T, planar flags P) with candidate faces [(area, normal)] (print-in-place groups)."""
+    best = orient_candidates(V, T, P, faces, pr)[0]
+    return best[1], best[2]
+
+
+def orient_candidates(V, T, P, faces, pr):
+    """Every candidate print orientation [(cost, R, metrics)], cheapest first (7B "try orientations" ranks them by
+    strength instead; `orient_mesh` takes the first)."""
     cands = []
     # planar faces facing down -> on the bed (largest first)
     faces = sorted(faces, key=lambda x: -x[0])
@@ -249,7 +256,7 @@ def orient_mesh(V, T, P, faces, pr):
         if not any(np.dot(ax, s) > 0.9999 for s in seen):
             cands.append(rot_from_to(ax, [0, 0, -1]))
     bed = pr["bed"]
-    best = None
+    out = []
     for k, R0 in enumerate(cands):
         R = best_spin(V @ R0.T) @ R0
         m = orient_metrics(V, T, R, pr, P)
@@ -267,9 +274,9 @@ def orient_mesh(V, T, P, faces, pr):
         if not _fits(m["size"], bed):
             cost += 1e9
         cost += k * 1e-6  # deterministic tie-break: bigger faces first
-        if best is None or cost < best[0]:
-            best = (cost, R, m)
-    return best[1], best[2]
+        out.append((cost, R, m))
+    out.sort(key=lambda c: c[0])
+    return out
 
 
 def group_mesh(project, state, g, tol=0.2, ang=0.5, planar=False):

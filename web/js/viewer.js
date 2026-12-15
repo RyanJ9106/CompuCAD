@@ -13,6 +13,7 @@ import { PickingPart } from './viewer/picking.js';
 import { PreviewPart } from './viewer/preview.js';
 import { JointsViewPart } from './viewer/joints.js';
 import { MotionViewPart } from './viewer/motion.js';
+import { SimViewPart } from './viewer/sim.js';
 import { ViewCube } from './viewer/viewcube.js';
 
 export {
@@ -163,3 +164,4 @@ mixin(Viewer, ConstructionPart); // construction planes / axes / points (2H)
 mixin(Viewer, CosmeticPart); // cosmetic threads (2E)
 mixin(Viewer, JointsViewPart); // joint glyphs and joint-origin triads (5A)
 mixin(Viewer, MotionViewPart); // interference overlap / collision contact overlays (5B)
+mixin(Viewer, SimViewPart); // strength check glyphs, colour map, probe (7A)

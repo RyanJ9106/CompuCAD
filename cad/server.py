@@ -553,6 +553,7 @@ class SimReq(BaseModel):
     level: str | None = None          # draft | normal | fine (default: the load case's mesh.level)
     size: float | None = None         # element size mm (overrides the level)
     limit: float | None = None        # time limit s (default FORGE_SIM_LIMIT / 180)
+    peek: bool = False                # only a cached result (status "none" without one); never starts a run
 
 
 class SimJobReq(BaseModel):
@@ -574,7 +575,24 @@ def _sim(fn):
 def api_sim_run(req: SimReq):
     """Start a load case in the solver worker: {id, status: queued|running|done|error|cancelled, progress, message, ...}
     (a cached result comes back done at once, with `result`)."""
-    return _sim(lambda: service.sim_run(req.project, req.sim, req.level, req.size, req.limit))
+    return _sim(lambda: service.sim_run(req.project, req.sim, req.level, req.size, req.limit, peek=req.peek))
+
+
+@app.post("/api/sim/orient")
+def api_sim_orient(req: SimReq):
+    """Try orientations (7B): runs the load case for the PRINT tab's candidate orientations of its body; poll
+    /api/sim/status: result.options best first (`rot` = what to write to print.bodies[result.printKey].rot)."""
+    return _sim(lambda: service.sim_orient(req.project, req.sim, req.level, req.size, req.limit))
+
+
+class SimMatReq(BaseModel):
+    project: dict | None = None
+
+
+@app.post("/api/sim/materials")
+def api_sim_materials(req: SimMatReq):
+    """Material table (typical values, each with `source`) merged with the project's `materials` overrides."""
+    return _sim(lambda: service.sim_materials(req.project))
 
 
 @app.get("/api/sim/status")

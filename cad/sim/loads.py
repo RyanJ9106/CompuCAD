@@ -150,7 +150,7 @@ def _unit(v, what):
     return (v / n).tolist()
 
 
-def prepare(project, sim, state, values, level=None, size=None):
+def prepare(project, sim, state, values, level=None, size=None, orient=False):
     """Job dict for the worker (see module doc). Raises SimError with a plain message."""
     import cadquery as cq
     from .. import occurrences as occ_mod
@@ -178,17 +178,33 @@ def prepare(project, sim, state, values, level=None, size=None):
     Rinv = M[:3, :3].T
     down = (Rinv @ np.array([0.0, 0.0, -1.0])).tolist()
 
-    mat = materials.get(sim.get("material"), project.get("material"))
-    C = materials.stiffness(mat).tolist()
+    mat = materials.get(sim.get("material"), project.get("material"), project)
     pr = sim.get("print") or {}
     ld = pr.get("layerDir", "Z")
+    print_key = bodies[0].get("origId") or ids[0]
+    rot = (((project.get("print") or {}).get("bodies") or {}).get(print_key) or {}).get("rot")
     if ld == "print":
-        rot = ((project.get("print") or {}).get("bodies") or {}).get(bodies[0].get("origId") or ids[0], {}).get("rot")
         layer = (np.asarray(rot, float).reshape(3, 3).T @ np.array([0.0, 0.0, 1.0])).tolist() if rot else [0.0, 0.0, 1.0]
+        layer_src = "print" if rot else "Z (no print orientation set)"
     elif isinstance(ld, (list, tuple)):
         layer = _unit([float(evaluate(c, values)) for c in ld], "Layer direction")
+        layer_src = "vector"
     else:
         layer = {"X": [1.0, 0, 0], "Y": [0, 1.0, 0]}.get(str(ld).upper(), [0.0, 0.0, 1.0])
+        layer_src = str(ld).upper() if str(ld).upper() in ("X", "Y") else "Z"
+    # 7B: layered (transversely isotropic) stiffness only when the load case asks for the print orientation / a vector
+    # (or print.stiffness = "layered"); old load cases (no print block, or a plain "Z") stay isotropic as in 7.0.
+    stiff = str(pr.get("stiffness") or "").lower()
+    aniso = bool(mat.get("layered")) and (stiff == "layered" or (stiff != "iso" and (
+        (ld == "print" and bool(rot)) or isinstance(ld, (list, tuple)))))
+    C = materials.stiffness(mat, layer, aniso).tolist()
+    infill = float(evaluate(pr["infill"], values)) if pr.get("infill") not in (None, "") else 100.0
+    if pr.get("solid") or not mat.get("layered"):
+        infill = 100.0
+    walls = float(evaluate(pr["walls"], values)) if pr.get("walls") not in (None, "") else 2.0
+    pcfg = {"aniso": aniso, "layerSource": layer_src, "infill": infill, "walls": walls, "pattern": pr.get("pattern") or None,
+            "lineWidth": round(float(((project.get("print") or {}).get("printer") or {}).get("nozzle") or 0.4) * 1.1, 4)}
+    pcfg["wallT"] = round(walls * pcfg["lineWidth"], 4)
 
     ctx = Ctx(values)
 
@@ -347,14 +363,56 @@ def prepare(project, sim, state, values, level=None, size=None):
     body_keys = [b.get("key") or b["id"] for b in bodies]
     job = {"sim": sim.get("id"), "name": sim.get("name") or sim.get("id"), "bodies": ids, "nfaces": nfaces,
            "diag": diag, "bbox": [bb.xmin, bb.ymin, bb.zmin, bb.xmax, bb.ymax, bb.zmax], "volume": vol,
-           "level": level, "size": size, "material": mat, "C": C, "layer": layer, "supports": supports, "loads": loads,
+           "level": level, "size": size, "material": mat, "C": C, "layer": layer, "print": pcfg, "printKey": print_key, "supports": supports, "loads": loads,
            "refine": sorted(set(refine)), "tags": tags, "target": target, "massUnits": mass_units,
            "loadMag": load_mag, "totalForce": total_force.tolist(), "down": down}
     job["modelKey"] = hashlib.sha1(json.dumps(body_keys).encode()).hexdigest()[:16]
     job["key"] = hashlib.sha1(json.dumps({k: v for k, v in job.items() if k not in ("name",)}, sort_keys=True,
                                          default=str).encode()).hexdigest()
+    job["bodyKeys"] = body_keys        # after the cache key: the UI compares them with the payload ("out of date")
     job["brep"] = _brep(shape)
+    if orient:
+        job["orient"] = _orient_options(project, shape, mat, bodies, print_key)
+        job["key"] = hashlib.sha1((job["key"] + json.dumps(job["orient"], sort_keys=True)).encode()).hexdigest()
     return job
+
+
+def _orient_options(project, shape, mat, bodies, print_key, limit=8):
+    """Candidate print orientations of the body for "try orientations": the PRINT tab's candidates (printing.py), one per
+    layer axis (an axis and its opposite give the same layered material: the cheaper print wins), at most `limit`."""
+    from .. import printing
+    if len(bodies) != 1:
+        raise SimError("Try orientations works on one body: pick a single body for the load case")
+    if not mat.get("layered"):
+        raise SimError(f"{mat['name']} is not a layered (printed) material: print orientation does not change its strength")
+    pr = printing.printer_of(project)
+    V, T, P = printing.body_mesh(shape, planar=True)
+    cands = printing.orient_candidates(V, T, P, printing._planar_normals(shape), pr)
+    cur = printing.rot_of(project, print_key)
+    out, axes = [], []
+    for cost, R, m in cands:
+        d = R.T @ np.array([0.0, 0.0, 1.0])
+        if any(abs(float(d @ a)) > 0.9999 for a in axes):
+            continue
+        axes.append(d)
+        out.append({"rot": printing.clean_rot(R), "layer": [round(float(x), 6) for x in d], "cost": round(float(cost), 4),
+                    "fits": bool(printing._fits(m["size"], pr["bed"])), "support": round(m["support"], 2),
+                    "overhang": round(m["overhang"], 2), "contact": round(m["contact"], 2), "height": round(m["height"], 3)})
+        if len(out) >= limit:
+            break
+    cd = cur.T @ np.array([0.0, 0.0, 1.0])
+    cur_rot = ((project.get("print") or {}).get("bodies") or {}).get(print_key, {}).get("rot")
+    if not any(abs(float(cd @ np.array(o["layer"]))) > 0.9999 for o in out):
+        m = printing.orient_metrics(V, T, cur, pr, P)
+        out.append({"rot": printing.clean_rot(cur), "layer": [round(float(x), 6) for x in cd], "cost": None,
+                    "fits": bool(printing._fits(m["size"], pr["bed"])), "support": round(m["support"], 2),
+                    "overhang": round(m["overhang"], 2), "contact": round(m["contact"], 2), "height": round(m["height"], 3),
+                    "current": True})
+    for o in out:
+        o["current"] = bool(abs(float(cd @ np.array(o["layer"]))) > 0.9999)
+        if o["current"] and cur_rot:
+            o["rot"] = printing.clean_rot(cur)
+    return out
 
 
 def _brep(shape):
