@@ -1,0 +1,469 @@
+"""Load cases: from the project's `simulations` entry to a solver job (app side), and from the job to nodal loads /
+supports on the mesh (worker side).
+
+App side (`prepare`, needs the rebuilt state; caller holds service.GEOM_LOCK): picks the body / component, fuses several
+bodies into one solid, resolves every support / load face by its name (`tag`) + F2 signature with `refs.resolve_faces`
+(so a load case follows parameter changes like any feature), maps the faces to their index in the meshed solid
+(TopExp order; after a fuse by geometry), evaluates values with units (`params.quantity`: "5 kg", "2 bar", "1.5 N*m"),
+turns directions into vectors in the body's own (component) frame ("down" = world -Z through the component placement)
+and writes the solid as BREP. The job is a plain picklable dict; nothing here touches the model or the timeline.
+
+Worker side (`apply`, numpy only): supports and loads onto the Tet10 mesh:
+  fixed   all three displacements of every node on the faces = 0 (exact)
+  pin     cylindrical faces: radial + axial displacement held (stiff penalty springs), turning about the axis free
+  slider  displacement normal to the faces held (penalty), sliding along them free
+  force   total force spread evenly over the faces' area; dir "normal" (into the face) | vector | "down" (default for
+          weights given in g / kg / lb)
+  pressure  p on the faces, + pushes into the face
+  torque  T about an axis (default: the axis of the first cylindrical load face), shear traction growing with the
+          distance from the axis (sum of moments = T exactly)
+  gravity body force rho * g along "down" (or `dir`)
+  displacement  prescribed movement of the faces along `dir` (default into the face): exact when `dir` is a world axis,
+          else a stiff penalty along `dir` only; the force it needs is reported (`reaction`)
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+
+import numpy as np
+
+from . import SimError
+
+SUPPORT_KINDS = ("fixed", "pin", "slider")
+LOAD_KINDS = ("force", "pressure", "torque", "gravity", "displacement")
+
+
+# =========================================================================== app side
+def find(project, sim_id=None):
+    sims = project.get("simulations") or []
+    if not sims:
+        raise SimError("The project has no load cases (simulations)")
+    if sim_id is None:
+        return sims[0]
+    for s in sims:
+        if s.get("id") == sim_id or s.get("name") == sim_id:
+            return s
+    raise SimError(f"Load case '{sim_id}' not found (have: {', '.join(str(s.get('id')) for s in sims)})")
+
+
+def _bodies_of(project, sim, state):
+    from ..core import assembly
+    ids = sim.get("bodies")
+    if isinstance(ids, str):
+        ids = [ids]
+    if sim.get("component") is not None and not ids:
+        cid = sim["component"]
+        bmap = assembly.body_components(project, state)
+        ids = [b["id"] for b in state.bodies if bmap.get(b["id"], "") == cid]
+        if not ids:
+            raise SimError(f"Component '{cid}' has no bodies")
+    if not ids:
+        vis = [b["id"] for b in state.bodies if (project.get("bodies", {}).get(b["id"], {}).get("visible", True) is not False)]
+        if len(vis) != 1:
+            raise SimError("Pick the body (or component) to check: the model has " + str(len(vis)) + " visible bodies")
+        ids = vis
+    out = []
+    for i in ids:
+        b = state.body(i)
+        if b is None:
+            b = next((x for x in state.bodies if x.get("name") == i), None)
+        if b is None:
+            raise SimError(f"Body '{i}' not found")
+        out.append(b)
+    return out
+
+
+def _solid(shape):
+    import cadquery as cq
+    sols = shape.Solids() if hasattr(shape, "Solids") else []
+    if len(sols) == 1:
+        return sols[0]
+    if not sols:
+        raise SimError("The body is not a solid")
+    raise SimError(f"The bodies form {len(sols)} separate solids: a load case needs one connected part (bodies must touch)")
+
+
+def _face_map(shape):
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopExp import TopExp
+    from OCP.TopTools import TopTools_IndexedMapOfShape
+    m = TopTools_IndexedMapOfShape()
+    TopExp.MapShapes_s(shape.wrapped, TopAbs_FACE, m)
+    return m
+
+
+def _faces_on(fmap, face, tol=1e-4):
+    """Indices of the faces of a fused solid that lie on `face` (same surface, inside it)."""
+    import cadquery as cq
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    out = []
+    for i in range(1, fmap.Extent() + 1):
+        g = cq.Face(fmap.FindKey(i))
+        if g.geomType() != face.geomType():
+            continue
+        c = g.Center()
+        v = cq.Vertex.makeVertex(c.x, c.y, c.z)
+        d = BRepExtrema_DistShapeShape(v.wrapped, face.wrapped)
+        if d.IsDone() and d.Value() < tol:
+            # centre of mass of a curved face may lie off it: also probe a point on the face itself
+            out.append(i - 1)
+            continue
+        try:
+            p = g.positionAt(0.5, 0.5) if hasattr(g, "positionAt") else None
+        except Exception:  # noqa: BLE001
+            p = None
+        if p is not None:
+            d = BRepExtrema_DistShapeShape(cq.Vertex.makeVertex(p.x, p.y, p.z).wrapped, face.wrapped)
+            if d.IsDone() and d.Value() < tol:
+                out.append(i - 1)
+    return out
+
+
+def _cyl_axis(face):
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder
+    s = BRepAdaptor_Surface(face.wrapped)
+    if s.GetType() == GeomAbs_Cylinder:
+        ax = s.Cylinder().Axis()
+    elif s.GetType() == GeomAbs_Cone:
+        ax = s.Cone().Axis()
+    else:
+        return None
+    p, d = ax.Location(), ax.Direction()
+    return [p.X(), p.Y(), p.Z()], [d.X(), d.Y(), d.Z()]
+
+
+def _planar_normal(face):
+    if face.geomType() != "PLANE":
+        return None
+    n = face.normalAt(face.Center())
+    return [n.x, n.y, n.z]
+
+
+def _unit(v, what):
+    v = np.asarray(v, float)
+    n = float(np.linalg.norm(v))
+    if not np.all(np.isfinite(v)) or n < 1e-12:
+        raise SimError(f"{what}: the direction is zero")
+    return (v / n).tolist()
+
+
+def prepare(project, sim, state, values, level=None, size=None):
+    """Job dict for the worker (see module doc). Raises SimError with a plain message."""
+    import cadquery as cq
+    from .. import occurrences as occ_mod
+    from ..core import naming, refs
+    from ..core.state import Ctx, FeatureError
+    from ..params import ExpressionError, evaluate, quantity
+    from . import materials
+
+    sim = sim or {}
+    bodies = _bodies_of(project, sim, state)
+    ids = [b["id"] for b in bodies]
+    shapes = [_solid(b["shape"]) for b in bodies]
+    fused = len(shapes) > 1
+    shape = _solid(shapes[0].fuse(*shapes[1:]).clean()) if fused else shapes[0]
+    fmap = _face_map(shape)
+    nfaces = fmap.Extent()
+    tags = None if fused else naming.primary_tags(bodies[0])
+    bb = shape.BoundingBox()
+    diag = math.sqrt(bb.xlen ** 2 + bb.ylen ** 2 + bb.zlen ** 2)
+    vol = shape.Volume()
+
+    # placement of the body (component frame -> assembly) for "down"
+    occs = occ_mod.occurrences(project, state, values, only=ids)
+    M = np.asarray(occs[0]["M"], float) if occs else np.eye(4)
+    Rinv = M[:3, :3].T
+    down = (Rinv @ np.array([0.0, 0.0, -1.0])).tolist()
+
+    mat = materials.get(sim.get("material"), project.get("material"))
+    C = materials.stiffness(mat).tolist()
+    pr = sim.get("print") or {}
+    ld = pr.get("layerDir", "Z")
+    if ld == "print":
+        rot = ((project.get("print") or {}).get("bodies") or {}).get(bodies[0].get("origId") or ids[0], {}).get("rot")
+        layer = (np.asarray(rot, float).reshape(3, 3).T @ np.array([0.0, 0.0, 1.0])).tolist() if rot else [0.0, 0.0, 1.0]
+    elif isinstance(ld, (list, tuple)):
+        layer = _unit([float(evaluate(c, values)) for c in ld], "Layer direction")
+    else:
+        layer = {"X": [1.0, 0, 0], "Y": [0, 1.0, 0]}.get(str(ld).upper(), [0.0, 0.0, 1.0])
+
+    ctx = Ctx(values)
+
+    def faces_of(entry, what):
+        spec = entry.get("faces")
+        if spec is None or spec == [] or (isinstance(spec, dict) and not spec.get("items") and not spec.get("selector")):
+            raise SimError(f"{what}: pick the faces")
+        try:
+            res = refs.resolve_faces(state, spec)
+        except FeatureError as exc:
+            raise SimError(f"{what}: {exc}") from exc
+        idx, fl = [], []
+        for bid, fs in res.items():
+            if bid not in ids:
+                raise SimError(f"{what}: a picked face is on body '{bid}', not on the part being checked")
+            for f in fs:
+                k = fmap.FindIndex(f.wrapped) - 1 if not fused else -1
+                got = [k] if k >= 0 else _faces_on(fmap, f)
+                if not got:
+                    raise SimError(f"{what}: a picked face is not on the checked solid")
+                for g in got:
+                    if g not in idx:
+                        idx.append(g)
+                        fl.append(cq.Face(fmap.FindKey(g + 1)))
+        return idx, fl
+
+    def direction(spec, what, default):
+        spec = default if spec in (None, "") else spec
+        if isinstance(spec, str):
+            s = spec.strip()
+            if s.lower() == "normal":
+                return "normal"
+            if s.lower() == "down":
+                return down
+            if s.lower() == "up":
+                return [-x for x in down]
+            ax = {"X": (1, 0, 0), "Y": (0, 1, 0), "Z": (0, 0, 1), "-X": (-1, 0, 0), "-Y": (0, -1, 0), "-Z": (0, 0, -1)}
+            if s.upper() in ax:
+                return list(map(float, ax[s.upper()]))
+            raise SimError(f"{what}: unknown direction '{spec}'")
+        if isinstance(spec, (list, tuple)):
+            try:
+                return _unit([float(evaluate(c, values)) for c in spec], what)
+            except ExpressionError as exc:
+                raise SimError(f"{what}: {exc}") from exc
+        if isinstance(spec, dict):
+            try:
+                _o, d = refs._axis_from_spec(state, ctx, spec)
+            except FeatureError as exc:
+                raise SimError(f"{what}: {exc}") from exc
+            return _unit([d.x, d.y, d.z], what)
+        raise SimError(f"{what}: bad direction")
+
+    def qty(v, what, kinds, default_kind):
+        if v is None or v == "":
+            raise SimError(f"{what}: missing value")
+        try:
+            val, kind = quantity(v, values)
+        except ExpressionError as exc:
+            raise SimError(f"{what}: {exc}") from exc
+        kind = kind or default_kind
+        if kind not in kinds:
+            raise SimError(f"{what}: '{v}' is a {kind}, expected {' or '.join(kinds)}")
+        return val, kind
+
+    supports, loads, refine = [], [], []
+    for i, s in enumerate(sim.get("supports") or []):
+        kind = s.get("kind", "fixed")
+        what = f"Support '{s.get('name') or s.get('id') or i + 1}'"
+        if s.get("suppressed"):
+            continue
+        if kind not in SUPPORT_KINDS:
+            raise SimError(f"{what}: unknown kind '{kind}' (use {', '.join(SUPPORT_KINDS)})")
+        idx, fl = faces_of(s, what)
+        e = {"id": s.get("id"), "kind": kind, "faces": idx}
+        if kind == "pin":
+            axes = [_cyl_axis(f) for f in fl]
+            if any(a is None for a in axes):
+                raise SimError(f"{what}: a pin support needs cylindrical faces (a hole or a shaft)")
+            e["axis"] = axes[0]
+        supports.append(e)
+        refine += idx
+    if not supports:
+        raise SimError("Add a support: the part must be held somewhere (Fixed, Pin or Slider on a face)")
+
+    total_force = np.zeros(3)
+    load_mag = 0.0
+    mass_units = False
+    for i, l in enumerate(sim.get("loads") or []):
+        kind = l.get("kind", "force")
+        what = f"Load '{l.get('name') or l.get('id') or i + 1}'"
+        if l.get("suppressed"):
+            continue
+        if kind not in LOAD_KINDS:
+            raise SimError(f"{what}: unknown kind '{kind}' (use {', '.join(LOAD_KINDS)})")
+        e = {"id": l.get("id"), "kind": kind}
+        if kind == "gravity":
+            try:
+                g = float(evaluate(l.get("g", 9.81), values))
+            except ExpressionError as exc:
+                raise SimError(f"{what}: {exc}") from exc
+            e["g"] = g
+            e["dir"] = direction(l.get("dir"), what, "down")
+            if e["dir"] == "normal":
+                raise SimError(f"{what}: gravity needs a direction, not 'normal'")
+            e["b"] = (np.asarray(e["dir"]) * mat["density"] * 1e-6 * g).tolist()
+            total_force += np.asarray(e["b"]) * vol
+            loads.append(e)
+            continue
+        idx, fl = faces_of(l, what)
+        e["faces"] = idx
+        refine += idx
+        if kind == "force":
+            val, k = qty(l.get("value"), what, ("force", "mass"), "force")
+            mass_units = mass_units or k == "mass"
+            e["value"] = val
+            e["unit"] = k
+            e["dir"] = direction(l.get("dir"), what, "down" if k == "mass" else "normal")
+            if e["dir"] != "normal":
+                total_force += val * np.asarray(e["dir"])
+            load_mag += abs(val)
+        elif kind == "pressure":
+            e["value"], _k = qty(l.get("value"), what, ("pressure",), "pressure")
+        elif kind == "torque":
+            e["value"], _k = qty(l.get("value"), what, ("torque",), "torque")
+            if l.get("axis") not in (None, ""):
+                try:
+                    o, d = refs._axis_from_spec(state, ctx, l["axis"])
+                except FeatureError as exc:
+                    raise SimError(f"{what}: {exc}") from exc
+                e["axis"] = [[o.x, o.y, o.z], _unit([d.x, d.y, d.z], what)]
+            else:
+                ax = next((a for a in (_cyl_axis(f) for f in fl) if a), None)
+                if ax is None:
+                    raise SimError(f"{what}: give the torque axis (no cylindrical face picked)")
+                e["axis"] = [ax[0], _unit(ax[1], what)]
+        elif kind == "displacement":
+            e["value"], _k = qty(l.get("value"), what, ("length",), "length")
+            d = direction(l.get("dir"), what, "normal")
+            if d == "normal":
+                ns = [_planar_normal(f) for f in fl]
+                if any(n is None for n in ns) or any(np.dot(ns[0], n) < 0.999 for n in ns):
+                    raise SimError(f"{what}: give a direction (the faces are not one flat face)")
+                d = [-x for x in ns[0]]
+            e["dir"] = d
+        loads.append(e)
+    if not loads:
+        raise SimError("Add a load (force, weight, pressure, torque, gravity or displacement)")
+
+    level = level or (sim.get("mesh") or {}).get("level") or "draft"
+    if size is None:
+        sz = (sim.get("mesh") or {}).get("size")
+        size = float(evaluate(sz, values)) if sz not in (None, "") else None
+    target = float(evaluate(sim.get("safetyTarget", 2), values))
+
+    body_keys = [b.get("key") or b["id"] for b in bodies]
+    job = {"sim": sim.get("id"), "name": sim.get("name") or sim.get("id"), "bodies": ids, "nfaces": nfaces,
+           "diag": diag, "bbox": [bb.xmin, bb.ymin, bb.zmin, bb.xmax, bb.ymax, bb.zmax], "volume": vol,
+           "level": level, "size": size, "material": mat, "C": C, "layer": layer, "supports": supports, "loads": loads,
+           "refine": sorted(set(refine)), "tags": tags, "target": target, "massUnits": mass_units,
+           "loadMag": load_mag, "totalForce": total_force.tolist(), "down": down}
+    job["modelKey"] = hashlib.sha1(json.dumps(body_keys).encode()).hexdigest()[:16]
+    job["key"] = hashlib.sha1(json.dumps({k: v for k, v in job.items() if k not in ("name",)}, sort_keys=True,
+                                         default=str).encode()).hexdigest()
+    job["brep"] = _brep(shape)
+    return job
+
+
+def _brep(shape):
+    import os
+    import tempfile
+    from OCP.BRepTools import BRepTools
+    fd, fn = tempfile.mkstemp(suffix=".brep", prefix="simjob_")
+    os.close(fd)
+    try:
+        BRepTools.Write_s(shape.wrapped, fn)
+        with open(fn, "rb") as fh:
+            return fh.read()
+    finally:
+        try:
+            os.remove(fn)
+        except OSError:
+            pass
+
+
+# =========================================================================== worker side
+def apply(job, mesh, K, ndof, progress=None):
+    """Supports + loads on the mesh: (K with penalty terms, F, fixed dofs, fixed values, groups) where groups =
+    {id: dofs} of the exact constraints (reactions) and penalty records for the reaction of displacement loads."""
+    import scipy.sparse as sp
+    from . import fea
+    X, T, S, SF = mesh.X, mesh.T, mesh.S, mesh.SF
+    sg = fea.outward_signs(X, T, S)
+    E = float(job["material"]["E"])
+    kpen = 1e3 * E / mesh.h
+    F = np.zeros(ndof)
+    fixed = {}
+    groups = {}
+    extra = None
+    nfaces = int(job["nfaces"])
+
+    def tris(faces):
+        m = np.isin(SF, np.asarray(faces, dtype=np.int64))
+        if not m.any():
+            raise SimError("A load / support face has no mesh triangles")
+        return m
+
+    def nodes_of(m):
+        return np.unique(S[m].ravel())
+
+    for s in job["supports"]:
+        m = tris(s["faces"])
+        if s["kind"] == "fixed":
+            nd = nodes_of(m)
+            d = (3 * nd[:, None] + np.arange(3)).ravel()
+            for x in d:
+                fixed[int(x)] = 0.0
+            groups[s["id"]] = d
+            continue
+        surf = fea.Surface(X, S[m], sg[m])
+        if s["kind"] == "slider":
+            n = surf.n
+            P = np.einsum("eqi,eqj->eqij", n, n)
+        else:  # pin
+            o, a = np.asarray(s["axis"][0], float), np.asarray(s["axis"][1], float)
+            a = a / np.linalg.norm(a)
+            r = surf.P - o
+            r = r - np.einsum("eqi,i->eq", r, a)[..., None] * a
+            er = r / np.maximum(np.linalg.norm(r, axis=-1), 1e-12)[..., None]
+            P = np.einsum("eqi,eqj->eqij", er, er) + np.einsum("i,j->ij", a, a)[None, None]
+        Kp = surf.penalty(ndof, P, kpen)
+        extra = Kp if extra is None else extra + Kp
+
+    disp_pen = []
+    for l in job["loads"]:
+        if l["kind"] == "gravity":
+            F += fea.body_force(X, T, np.asarray(l["b"], float))
+            continue
+        m = tris(l["faces"])
+        surf = fea.Surface(X, S[m], sg[m])
+        if l["kind"] == "force":
+            A = surf.area()
+            if l["dir"] == "normal":
+                t = -(l["value"] / A) * surf.n
+            else:
+                t = np.broadcast_to((l["value"] / A) * np.asarray(l["dir"], float), surf.P.shape)
+            F += surf.load(ndof, t)
+        elif l["kind"] == "pressure":
+            F += surf.load(ndof, -l["value"] * surf.n)
+        elif l["kind"] == "torque":
+            o, a = np.asarray(l["axis"][0], float), np.asarray(l["axis"][1], float)
+            r = surf.P - o
+            r = r - np.einsum("eqi,i->eq", r, a)[..., None] * a
+            J = float(np.sum(surf.w * np.einsum("eqi,eqi->eq", r, r)))
+            if J <= 1e-12:
+                raise SimError("Torque: the load faces lie on the axis")
+            t = l["value"] / J * np.cross(a, r)
+            F += surf.load(ndof, t)
+        elif l["kind"] == "displacement":
+            d = np.asarray(l["dir"], float)
+            ax = int(np.argmax(np.abs(d)))
+            if abs(abs(d[ax]) - 1.0) < 1e-9:
+                nd = nodes_of(m)
+                dd = 3 * nd + ax
+                for x in dd:
+                    fixed[int(x)] = float(l["value"] * np.sign(d[ax]))
+                groups[l["id"]] = dd
+            else:
+                P = np.broadcast_to(np.einsum("i,j->ij", d, d), surf.P.shape + (3,))
+                Kp = surf.penalty(ndof, P, kpen)
+                extra = Kp if extra is None else extra + Kp
+                F += surf.load(ndof, np.broadcast_to(kpen * l["value"] * d, surf.P.shape))
+                disp_pen.append((l["id"], Kp, surf, d, l["value"]))
+    if extra is not None:
+        K = K + extra
+    fd = np.fromiter(fixed.keys(), dtype=np.int64, count=len(fixed))
+    fv = np.fromiter(fixed.values(), dtype=float, count=len(fixed))
+    return K, F, fd, fv, groups, disp_pen, sg

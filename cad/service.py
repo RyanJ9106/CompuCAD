@@ -1080,3 +1080,33 @@ def drawing_sheet_op(project: dict, drawing: str, op: str, args: dict | None = N
     else:
         raise ValueError(f"Unknown sheet operation '{op}'")
     return {"drawing": d, "result": out}
+
+
+# ------------------------------------------------------------------ strength check (Stage 7, cad/sim/)
+def sim_job(project: dict, sim=None, level=None, size=None) -> dict:
+    """Solver job of a load case (`sim` = id / name of a `simulations` entry, or the entry itself): the model is
+    rebuilt (cache hits) and the faces resolved under GEOM_LOCK; meshing / solving happen later in the worker."""
+    from .sim import check_deps, loads as sl
+    check_deps()
+    s = sim if isinstance(sim, dict) else sl.find(project, sim)
+    with GEOM_LOCK:
+        state, _statuses, values, _e = rebuild(project)
+        return sl.prepare(project, s, state, values, level, size)
+
+
+def sim_run(project: dict, sim=None, level=None, size=None, limit=None, wait=False) -> dict:
+    """Start a load case: {id, status, progress, message, ...} (+ result when cached / wait)."""
+    from .sim import worker
+    job = sim_job(project, sim, level, size)
+    rec = worker.start(job, limit, wait)
+    return worker.status(rec["id"])
+
+
+def sim_status(job_id: str, full=True) -> dict:
+    from .sim import worker
+    return worker.status(job_id, full)
+
+
+def sim_cancel(job_id: str) -> dict:
+    from .sim import worker
+    return worker.cancel(job_id)

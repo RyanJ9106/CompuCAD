@@ -7,6 +7,7 @@
   python cadctl.py open    projects/Part.cadproj.json          # switch the running app to this project
   python cadctl.py new     "Part name"                         # create an empty project
   python cadctl.py test    tests/regress [-k pattern] [-v]     # rebuild projects, check their "expect" blocks
+  python cadctl.py simulate projects/Part.cadproj.json --sim sim1 [--level draft|normal|fine] [--png out.png]
 """
 from __future__ import annotations
 
@@ -782,6 +783,125 @@ def cmd_new(a):
     return 0
 
 
+# --------------------------------------------------------------------------- strength check (Stage 7)
+def cmd_simulate(a):
+    import time as _time
+    from cad import service
+    from cad.sim import SimError
+    if a.in_process:
+        import os
+        os.environ["FORGE_SIM_WORKER"] = "0"
+    _, proj = _load(a.project)
+    t0 = _time.perf_counter()
+    try:
+        st = service.sim_run(proj, a.sim, a.level, a.size, a.limit, wait=True)
+    except SimError as exc:
+        print("error:", exc)
+        return 1
+    finally:
+        from cad.sim import worker
+        worker.shutdown()
+    wall = _time.perf_counter() - t0
+    if st["status"] != "done":
+        print(f"{st['status']}: {st.get('error') or st.get('message')}")
+        return 1
+    r = st["result"]
+    sm, mi = r["summary"], r["mesh"]
+    loc = lambda d: (d.get("tag") or (f"face {d['face']}" if d.get("face") is not None else "")) + " (" + ", ".join(f"{x:.2f}" for x in d["p"]) + ")"  # noqa: E731
+    mat = sm["material"]
+    print(f"Load case {r.get('sim')} ({mat['name']} E {mat['E']:g} MPa, strength {mat['strength']:g} / {mat['strengthZ']:g} across layers, "
+          f"{mat['source']}; {mi['level']}: {mi['ne']} elements, {mi['nn']} nodes, h {mi['h']} mm)")
+    print("  " + sm["text"][0].upper() + sm["text"][1:])
+    print(f"  verdict: {sm['verdict']} (target safety factor {sm['target']:g})")
+    if sm["load"]:
+        print(f"  applied load {sm['load']['text']}")
+    ms = sm["minSafety"]
+    print(f"  min safety factor {ms['value'] if ms['value'] is not None else 'inf'} ({ms['mode']}) at {loc(ms)}")
+    print(f"  max stress {sm['maxStress']['value']:.4g} MPa (von Mises) at {loc(sm['maxStress'])}")
+    print(f"  max across-layer stress {sm['maxLayerStress']['value']:.4g} MPa at {loc(sm['maxLayerStress'])}")
+    print(f"  max deflection {sm['maxDeflection']['value']:.4g} mm at {loc(sm['maxDeflection'])}")
+    for k, v in (sm.get("reactions") or {}).items():
+        print(f"  reaction {k}: [" + ", ".join(f"{x:.4g}" for x in v) + "] N")
+    for w in r.get("warnings") or []:
+        print("  warning:", w["message"])
+    t = r.get("ms") or {}
+    print("  time: " + ", ".join(f"{k} {v} ms" for k, v in t.items()) + f"; wall {wall:.2f} s" + (" (cached)" if r.get("cached") else ""))
+    if a.json:
+        Path(a.json).write_text(json.dumps(r), encoding="utf-8")
+        print("wrote", a.json)
+    if a.png:
+        _sim_png(r, a.png, a.field)
+        print("wrote", a.png)
+    return 0
+
+
+def _sim_png(r, out, field="vm"):
+    """VTK picture of the result colour map on the (undeformed) part, iso view, with a legend."""
+    import numpy as np
+    import vtk
+    s = r["surface"]
+    P = np.asarray(s["p"], float).reshape(-1, 3)
+    tri = np.asarray(s["tri"], np.int64).reshape(-1, 3)
+    vals = np.asarray(s["fields"][field], float)
+    if field == "sf":
+        vals = np.minimum(vals, 10.0)
+    pts = vtk.vtkPoints()
+    for p in P:
+        pts.InsertNextPoint(*map(float, p))
+    polys = vtk.vtkCellArray()
+    for t in tri:
+        polys.InsertNextCell(3)
+        for k in t:
+            polys.InsertCellPoint(int(k))
+    arr = vtk.vtkFloatArray()
+    for v in vals:
+        arr.InsertNextValue(float(v))
+    pd = vtk.vtkPolyData()
+    pd.SetPoints(pts)
+    pd.SetPolys(polys)
+    pd.GetPointData().SetScalars(arr)
+    lut = vtk.vtkLookupTable()
+    lut.SetHueRange(0.667, 0.0) if field != "sf" else lut.SetHueRange(0.0, 0.333)
+    lut.Build()
+    mp = vtk.vtkPolyDataMapper()
+    mp.SetInputData(pd)
+    mp.SetLookupTable(lut)
+    mp.SetScalarRange(float(vals.min()), float(vals.max()))
+    act = vtk.vtkActor()
+    act.SetMapper(mp)
+    bar = vtk.vtkScalarBarActor()
+    bar.SetLookupTable(lut)
+    bar.SetTitle({"vm": "von Mises MPa", "sf": "safety factor", "dispMag": "deflection mm", "layer": "across layers MPa"}.get(field, field))
+    bar.SetNumberOfLabels(6)
+    ren = vtk.vtkRenderer()
+    ren.SetBackground(0.17, 0.19, 0.23)
+    ren.AddActor(act)
+    ren.AddViewProp(bar)
+    cam = ren.GetActiveCamera()
+    cam.SetFocalPoint(0, 0, 0)
+    cam.SetPosition(1, -1.2, 0.9)
+    cam.SetViewUp(0, 0, 1)
+    ren.ResetCamera()
+    txt = vtk.vtkTextActor()
+    txt.SetInput(r["summary"]["text"][:110])
+    txt.GetTextProperty().SetFontSize(14)
+    txt.SetPosition(10, 10)
+    ren.AddViewProp(txt)
+    rw = vtk.vtkRenderWindow()
+    rw.SetOffScreenRendering(1)
+    rw.SetSize(1200, 900)
+    rw.AddRenderer(ren)
+    rw.Render()
+    w2i = vtk.vtkWindowToImageFilter()
+    w2i.SetInput(rw)
+    w2i.Update()
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    wr = vtk.vtkPNGWriter()
+    wr.SetFileName(str(out))
+    wr.SetInputConnection(w2i.GetOutputPort())
+    wr.Write()
+
+
 def main():
     for stream in (sys.stdout, sys.stderr):  # messages contain '−', '⌀', '…': don't crash on a cp1252 console
         try:
@@ -808,8 +928,17 @@ def main():
     t.add_argument("-v", "--verbose", action="store_true", help="show mismatch details for XFAIL too, and actual body stats")
     t.add_argument("--strict", action="store_true", help="XPASS counts as a failure (an xfail marker is stale)")
     t.add_argument("--timeout", type=float, default=120.0, help="abort the run if one file takes longer than this (s)")
+    m = sub.add_parser("simulate", help="strength check of a load case (simulations entry)")
+    m.add_argument("project"); m.add_argument("--sim", help="load case id or name (default: the first)")
+    m.add_argument("--level", choices=["draft", "normal", "fine"], help="mesh level (default: the load case's, else draft)")
+    m.add_argument("--size", type=float, help="element size in mm (overrides the level's)")
+    m.add_argument("--limit", type=float, help="time limit in s (default FORGE_SIM_LIMIT or 180)")
+    m.add_argument("--png", help="write a colour map picture"); m.add_argument("--field", default="vm",
+                   choices=["vm", "sf", "dispMag", "layer"], help="field for --png")
+    m.add_argument("--json", help="write the full result (summary + surface fields)")
+    m.add_argument("--in-process", action="store_true", help="solve in this process (no worker, no time limit)")
     a = ap.parse_args()
-    fn = {"build": cmd_build, "export": cmd_export, "render": cmd_render, "sketch": cmd_sketch, "open": cmd_open, "new": cmd_new,
+    fn = {"simulate": cmd_simulate, "build": cmd_build, "export": cmd_export, "render": cmd_render, "sketch": cmd_sketch, "open": cmd_open, "new": cmd_new,
           "test": cmd_test}[a.cmd]
     sys.exit(fn(a))
 

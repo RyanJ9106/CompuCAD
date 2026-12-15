@@ -545,6 +545,49 @@ def api_export_dxf2d(req: Dxf2dReq):
 
 # ------------------------------------------------------------------ live link
 
+# ------------------------------------------------------------------ strength check (Stage 7, cad/sim/)
+
+class SimReq(BaseModel):
+    project: dict
+    sim: str | dict | None = None     # load case id / name, or the load case itself (not saved yet)
+    level: str | None = None          # draft | normal | fine (default: the load case's mesh.level)
+    size: float | None = None         # element size mm (overrides the level)
+    limit: float | None = None        # time limit s (default FORGE_SIM_LIMIT / 180)
+
+
+class SimJobReq(BaseModel):
+    id: str
+
+
+def _sim(fn):
+    """Load case problems (no support, lost face, missing solver libraries) -> 400 {error, simError: true}."""
+    def run():
+        from .sim import SimError
+        try:
+            return fn()
+        except SimError as exc:
+            return JSONResponse({"error": str(exc), "simError": True}, status_code=400)
+    return _guard(run)
+
+
+@app.post("/api/sim/run")
+def api_sim_run(req: SimReq):
+    """Start a load case in the solver worker: {id, status: queued|running|done|error|cancelled, progress, message, ...}
+    (a cached result comes back done at once, with `result`)."""
+    return _sim(lambda: service.sim_run(req.project, req.sim, req.level, req.size, req.limit))
+
+
+@app.get("/api/sim/status")
+def api_sim_status(id: str, surface: bool = True):
+    """Progress of a job; when done `result` = {summary, surface (fields per boundary node), mesh, warnings, ms, ...}."""
+    return _sim(lambda: service.sim_status(id, surface))
+
+
+@app.post("/api/sim/cancel")
+def api_sim_cancel(req: SimJobReq):
+    return _sim(lambda: service.sim_cancel(req.id))
+
+
 @app.websocket("/ws")
 async def ws_endpoint(ws: WebSocket):
     await ws.accept()

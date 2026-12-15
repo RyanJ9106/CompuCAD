@@ -4,6 +4,12 @@ Any numeric field in a project may be a number or an expression string such as
 "width/2 + 3", "thickness*2", "sqrt(2)*10", "30 deg" (angles are degrees by default).
 Units: lengths are millimetres. A trailing "mm" is accepted and ignored; "in" and "cm"
 are converted to mm.
+
+Strength check units (Stage 7.0), converted to N / MPa / N*mm: force N, kN; weight (a mass hanging on the part,
+force = m x G0 = 9.81 m/s2) g, kg, lb; pressure MPa, kPa, Pa, bar, psi; torque N*m, Nm, N*mm, Nmm. A unit is only
+recognised directly after a number or a closing bracket ("5 kg", "2.5bar", "(w/2) N"), never on its own: a parameter
+named g, N or lb keeps working ("2*g", "g + 1"), and no expression that was valid before changes its value (a number
+followed by a name was a syntax error). `quantity()` also tells which kind of unit an expression used.
 """
 from __future__ import annotations
 
@@ -33,8 +39,16 @@ _FUNCS = {
 }
 _CONSTS = {"pi": math.pi, "PI": math.pi, "e": math.e}
 
-_UNIT_RE = re.compile(r"(\d|\))\s*(mm|cm|in|deg|°)\b")
-_UNIT_SCALE = {"mm": "", "deg": "", "°": "", "cm": "*10", "in": "*25.4"}
+G0 = 9.81   # m/s2: a load of 1 kg = 9.81 N
+_UNIT_RE = re.compile(r"(\d|\))\s*(N\*mm|N\*m|Nmm|Nm|kN|N|MPa|kPa|Pa|bar|psi|kg|g|lb|mm|cm|in|deg|°)(?!\w)")
+_UNIT_SCALE = {"mm": "", "deg": "", "°": "", "cm": "*10", "in": "*25.4",
+               "N": "*1", "kN": "*1000", "kg": f"*{G0!r}", "g": f"*{G0 / 1000.0!r}", "lb": f"*{0.45359237 * G0!r}",
+               "MPa": "*1", "kPa": "*0.001", "Pa": "*1e-6", "bar": "*0.1", "psi": "*0.006894757293168361",
+               "N*m": "*1000", "Nm": "*1000", "N*mm": "*1", "Nmm": "*1"}
+UNIT_KIND = {"N": "force", "kN": "force", "kg": "mass", "g": "mass", "lb": "mass",
+             "MPa": "pressure", "kPa": "pressure", "Pa": "pressure", "bar": "pressure", "psi": "pressure",
+             "N*m": "torque", "Nm": "torque", "N*mm": "torque", "Nmm": "torque",
+             "mm": "length", "cm": "length", "in": "length", "deg": "angle", "°": "angle"}
 
 
 class ExpressionError(ValueError):
@@ -44,6 +58,17 @@ class ExpressionError(ValueError):
 def _preprocess(expr: str) -> str:
     expr = expr.replace("°", "deg")
     return _UNIT_RE.sub(lambda m: m.group(1) + _UNIT_SCALE[m.group(2)], expr)
+
+
+def quantity(value, names: dict | None = None):
+    """(value in N / MPa / N*mm / mm, kind): kind = "force" | "mass" | "pressure" | "torque" | "length" | "angle" |
+    None (a plain number). A mass comes back as its weight in N (x G0). Mixing kinds is an error."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value), None
+    kinds = {UNIT_KIND[m.group(2)] for m in _UNIT_RE.finditer(str(value or ""))}
+    if len(kinds) > 1:
+        raise ExpressionError(f"'{value}' mixes units of different kinds ({', '.join(sorted(kinds))})")
+    return evaluate(value, names), (kinds.pop() if kinds else None)
 
 
 def _eval_node(node, names):

@@ -1,0 +1,31 @@
+{
+  "format": "cadproj", "version": 1, "name": "Sim Bracket", "units": "mm", "material": "PETG",
+  "parameters": {"w": {"expr": "30", "comment": "width"}, "t": {"expr": "4"}, "d": {"expr": "40"}, "h": {"expr": "40"}},
+  "features": [
+    {"id": "sk1", "type": "sketch", "name": "Profile", "plane": "YZ",
+     "points": {"p1": [0, 0], "p2": [40, 0], "p3": [40, 4], "p4": [4, 4], "p5": [4, 40], "p6": [0, 40]},
+     "entities": [
+       {"id": "l1", "type": "line", "p1": "p1", "p2": "p2"}, {"id": "l2", "type": "line", "p1": "p2", "p2": "p3"},
+       {"id": "l3", "type": "line", "p1": "p3", "p2": "p4"}, {"id": "l4", "type": "line", "p1": "p4", "p2": "p5"},
+       {"id": "l5", "type": "line", "p1": "p5", "p2": "p6"}, {"id": "l6", "type": "line", "p1": "p6", "p2": "p1"}],
+     "constraints": [
+       {"type": "coincident", "a": "p1", "b": "O"},
+       {"type": "horizontal", "e": "l1"}, {"type": "vertical", "e": "l2"}, {"type": "horizontal", "e": "l3"},
+       {"type": "vertical", "e": "l4"}, {"type": "horizontal", "e": "l5"}, {"type": "vertical", "e": "l6"},
+       {"type": "length", "e": "l1", "value": "d"}, {"type": "length", "e": "l2", "value": "t"},
+       {"type": "length", "e": "l5", "value": "t"}, {"type": "length", "e": "l6", "value": "h"}]},
+    {"id": "ex1", "type": "extrude", "name": "Bracket", "sketch": "sk1", "profiles": "auto", "extent": "distance",
+     "distance": "w", "operation": "new"},
+    {"id": "fi1", "type": "fillet", "name": "Inner corner", "radius": 3,
+     "edges": {"items": [{"ft": ["ex1/side/l3", "ex1/side/l4"], "m": [15, 4, 4], "t": "line"}]}}
+  ],
+  "bodies": {"ex1": {"name": "Bracket"}},
+  "simulations": [
+    {"id": "sim1", "name": "Shelf load", "bodies": ["ex1"], "material": "PETG",
+     "print": {"layerDir": "Z"},
+     "supports": [{"id": "s1", "kind": "fixed", "faces": {"items": [{"tag": "ex1/side/l6", "p": [15, 0, 20], "n": [-0, -1, 0]}]}}],
+     "loads": [{"id": "l1", "kind": "force", "value": "2 kg",
+                "faces": {"items": [{"tag": "ex1/side/l3", "p": [15, 25, 4], "n": [0, 0, 1]}]}}],
+     "mesh": {"level": "draft"}, "safetyTarget": 2}
+  ]
+}

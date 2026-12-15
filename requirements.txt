@@ -2,3 +2,5 @@ cadquery>=2.4
 fastapi
 uvicorn[standard]
 numpy
+netgen-mesher
+scikit-fem

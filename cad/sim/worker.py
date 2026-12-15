@@ -1,0 +1,523 @@
+"""Running load cases: the solve pipeline, a worker process with progress / cancel / time limit, a result cache and the
+job registry behind the API (`POST /api/sim/run`, `GET /api/sim/status`, `POST /api/sim/cancel`) and `cadctl simulate`.
+
+`run_job(job, progress)` (no OCP / cadquery needed: the worker meshes the BREP with netgen's own OCCT) = mesh ->
+stiffness -> supports / loads -> sparse solve -> nodal stresses -> summary + surface fields. Level "fine" adds a second
+pass refined around the weakest spot of the first one.
+
+The worker process (`python -m cad.sim.worker`, pickles with a 4-byte length over stdin / a private copy of stdout; the
+real stdout is sent to nul so netgen's console output can't break the stream) is started on the first run and reused;
+Cancel and the time limit (env FORGE_SIM_LIMIT seconds, default 180; per call `limit`) kill it (a fresh one starts on the
+next run). FORGE_SIM_WORKER=0 runs in the app process (no cancel / limit). One run at a time; later runs wait ("queued").
+Results are cached per job key (body shape keys + resolved load case + mesh level / size): reopening is instant.
+"""
+from __future__ import annotations
+
+import math
+import os
+import pickle
+import queue
+import struct
+import subprocess
+import sys
+import threading
+import time
+import uuid
+from collections import OrderedDict
+from pathlib import Path
+
+import numpy as np
+
+from . import SimError
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+G0 = 9.81
+
+
+def time_limit():
+    try:
+        return float(os.environ.get("FORGE_SIM_LIMIT", "180"))
+    except ValueError:
+        return 180.0
+
+
+# =========================================================================== the solve pipeline
+def _quiet_netgen():
+    try:
+        import netgen.meshing as nm
+        nm.SetMessageImportance(0)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def run_job(job, progress=None):
+    """Solve one job (see loads.prepare). Returns the result dict (summary, surface, mesh, warnings, ms)."""
+    from . import check_deps
+    check_deps()
+    _quiet_netgen()
+    from . import fea, loads as L, mesh as M
+    prog = progress or (lambda f, m: None)
+    t0 = time.perf_counter()
+    ms = {}
+    prog(0.02, "Meshing")
+    level = job.get("level") or "draft"
+    mesh, warns = M.mesh_brep(job["brep"], job["nfaces"], job["diag"], level, job.get("size"), job.get("refine") or (),
+                              progress=prog)
+    ms["mesh"] = round((time.perf_counter() - t0) * 1000)
+    sol = _solve(job, mesh, prog, ms, 0.25, 0.85)
+    if level == "fine":
+        # second pass: refine around the weakest spot of the first one
+        p = sol["sf_p"]
+        restrict = [(p, mesh.h / 6.0)]
+        prog(0.5, "Refining at the weakest spot")
+        t1 = time.perf_counter()
+        mesh2, w2 = M.mesh_brep(job["brep"], job["nfaces"], job["diag"], level, job.get("size"), job.get("refine") or (),
+                                restrict=restrict, progress=prog)
+        ms["mesh2"] = round((time.perf_counter() - t1) * 1000)
+        sol2 = _solve(job, mesh2, prog, ms, 0.6, 0.9)
+        mesh, sol, warns = mesh2, sol2, warns + w2
+    prog(0.92, "Results")
+    t2 = time.perf_counter()
+    res = summarize(job, mesh, sol, warns)
+    ms["post"] = round((time.perf_counter() - t2) * 1000)
+    ms["total"] = round((time.perf_counter() - t0) * 1000)
+    res["ms"] = ms
+    prog(1.0, "Done")
+    return res
+
+
+def _solve(job, mesh, prog, ms, f0, f1):
+    from . import fea, loads as L, materials
+    X, T = mesh.X, mesh.T
+    ndof = 3 * len(X)
+    C = np.asarray(job["C"], float)
+    t = time.perf_counter()
+    prog(f0, f"Stiffness ({len(T)} elements)")
+    K = fea.assemble_stiffness(X, T, C, progress=lambda f: prog(f0 + (f1 - f0) * 0.3 * f, "Stiffness"))
+    K, F, fd, fv, groups, disp_pen, sg = L.apply(job, mesh, K, ndof)
+    ms["assemble"] = ms.get("assemble", 0) + round((time.perf_counter() - t) * 1000)
+    t = time.perf_counter()
+    prog(f0 + (f1 - f0) * 0.4, f"Solving ({ndof} unknowns)")
+    u, R, info = fea.solve(K, F, fd, fv, lambda f: prog(f0 + (f1 - f0) * (0.4 + 0.45 * f), f"Solving ({ndof} unknowns)"), X=X, T=T,
+                         rtol=1e-6 if job.get("level") == "draft" else 1e-8)   # draft: looser CG tolerance (stresses to ~0.1 %)
+    ms["solve"] = ms.get("solve", 0) + round((time.perf_counter() - t) * 1000)
+    if float(np.abs(u).max()) > 10.0 * float(job["diag"]):   # a free rigid motion that round-off kept finite
+        from . import fea as _f
+        raise _f._not_held()
+    t = time.perf_counter()
+    prog(f0 + (f1 - f0) * 0.9, "Stresses")
+    sig = fea.nodal_stress(X, T, C, u)
+    ms["stress"] = ms.get("stress", 0) + round((time.perf_counter() - t) * 1000)
+    vm = fea.von_mises(sig)
+    layer = fea.normal_stress(sig, job["layer"])
+    mat = job["material"]
+    S, SZ = float(mat["strength"]), float(mat["strengthZ"])
+    with np.errstate(divide="ignore", invalid="ignore"):
+        sf_vm = np.where(vm > 1e-12, S / vm, np.inf)
+        sf_z = np.where(layer > 1e-12, SZ / layer, np.inf) if mat.get("layered") else np.full(len(vm), np.inf)
+    sf = np.minimum(sf_vm, sf_z)
+    # summary values are read on the boundary nodes (where they peak and where the user sees them)
+    bn = np.unique(mesh.S.ravel())
+    i_sf = bn[int(np.argmin(sf[bn]))]
+    reac = {}   # force each exact support / displacement load puts on the part (N, sums to minus the loads)
+    for gid, d in groups.items():
+        v = np.zeros(3)
+        np.add.at(v, d % 3, R[d])
+        reac[gid] = v
+    for lid, Kp, surf, d, val in disp_pen:
+        f_pen = surf.load(ndof, np.broadcast_to(1e3 * float(mat["E"]) / mesh.h * val * d, surf.P.shape))
+        reac[lid] = (f_pen - Kp @ u).reshape(-1, 3).sum(0)
+    return {"u": u.reshape(-1, 3), "sig": sig, "vm": vm, "layer": layer, "sf": sf, "sf_vm": sf_vm, "sf_z": sf_z,
+            "sf_p": X[i_sf].tolist(), "reactions": {k: np.asarray(v).tolist() for k, v in reac.items()},
+            "solver": info, "applied": F.reshape(-1, 3).sum(0).tolist()}
+
+
+# =========================================================================== summary + surface fields
+def fmt_force(newton, mass_first=True):
+    """'12.4 kg (122 N)' / '450 g (4.4 N)'."""
+    kg = newton / G0
+    n = f"{newton:.3g} N" if abs(newton) < 1000 else f"{newton:.0f} N"
+    if not mass_first:
+        return n
+    m = f"{kg * 1000:.3g} g" if abs(kg) < 1 else f"{kg:.3g} kg"
+    return f"{m} ({n})"
+
+
+def _loc(job, mesh, i, node_face):
+    p = mesh.X[i].tolist()
+    f = int(node_face[i]) if node_face[i] >= 0 else None
+    tags = job.get("tags")
+    tag = tags[f] if (tags and f is not None and f < len(tags)) else None
+    return {"p": [round(x, 4) for x in p], "face": f, "tag": tag}
+
+
+def _surface(mesh, sg):
+    """Linear triangles (4 per Tri6) over the boundary nodes, outward winding."""
+    S = mesh.S
+    bn = np.unique(S.ravel())
+    remap = -np.ones(len(mesh.X), dtype=np.int64)
+    remap[bn] = np.arange(len(bn))
+    s = remap[S]
+    v0, v1, v2, m12, m02, m01 = s.T
+    tris = np.stack([np.stack([v0, m01, m02], 1), np.stack([m01, v1, m12], 1), np.stack([m02, m12, v2], 1),
+                     np.stack([m01, m12, m02], 1)], 1)       # (ns, 4, 3)
+    flip = sg < 0
+    tris[flip] = tris[flip][:, :, ::-1]
+    face = np.repeat(mesh.SF, 4)
+    return bn, tris.reshape(-1, 3), face
+
+
+def _concave_at(mesh, i, sg, angle=20.0):
+    """True when node i sits on a sharp inside (concave) edge of the boundary mesh."""
+    S, X = mesh.S, mesh.X
+    m = np.any(S[:, :6] == i, axis=1)
+    idx = np.flatnonzero(m)
+    if len(idx) < 2:
+        return False
+    v = X[S[idx, :3]]
+    n = np.cross(v[:, 1] - v[:, 0], v[:, 2] - v[:, 0]) * sg[idx][:, None]
+    n /= np.maximum(np.linalg.norm(n, axis=1), 1e-300)[:, None]
+    c = v.mean(1)
+    cosmax = math.cos(math.radians(angle))
+    for a in range(len(idx)):
+        for b in range(a + 1, len(idx)):
+            if mesh.SF[idx[a]] == mesh.SF[idx[b]] or float(n[a] @ n[b]) > cosmax:
+                continue
+            if float((c[b] - c[a]) @ n[a]) > 1e-9 * mesh.h and float((c[a] - c[b]) @ n[b]) > 1e-9 * mesh.h:
+                return True
+    return False
+
+
+def summarize(job, mesh, sol, warns):
+    from . import fea
+    X = mesh.X
+    u, vm, layer, sf = sol["u"], sol["vm"], sol["layer"], sol["sf"]
+    sg = fea.outward_signs(X, mesh.T, mesh.S)
+    bn, tris, face = _surface(mesh, sg)
+    node_face = -np.ones(len(X), dtype=np.int64)
+    node_face[mesh.S.ravel()] = np.repeat(mesh.SF, 6)
+    dmag = np.linalg.norm(u, axis=1)
+    i_vm = bn[int(np.argmax(vm[bn]))]
+    i_d = bn[int(np.argmax(dmag[bn]))]
+    i_sf = bn[int(np.argmin(sf[bn]))]
+    i_lz = bn[int(np.argmax(layer[bn]))]
+    sfmin = float(sf[i_sf])
+    mat = job["material"]
+    target = float(job.get("target") or 2.0)
+    warnings = list(warns)
+    size = float(job["diag"])
+    if float(dmag[i_d]) > 0.05 * size:
+        warnings.append({"kind": "large_deflection", "message": f"Large deflection: {dmag[i_d]:.3g} mm is more than 5 % of the "
+                         f"part size ({size:.3g} mm); a linear check is not reliable this far (real parts stiffen or buckle)"})
+    if sfmin < 1:
+        warnings.append({"kind": "yield", "message": "The stress passes the material strength: the part would break or bend "
+                         "permanently; linear results beyond that point are not trustworthy"})
+    if _concave_at(mesh, i_sf, sg) or _concave_at(mesh, i_vm, sg):
+        warnings.append({"kind": "singularity", "message": "The peak stress sits on a sharp inside corner: the stress "
+                         "there keeps rising with a finer mesh (a mesh artefact). Read the stress a little away from the corner, "
+                         "or round the corner with a fillet"})
+    fixed_faces = {f for s in job["supports"] if s["kind"] == "fixed" for f in s["faces"]}
+    on_fixed = lambda i: bool(np.any(np.isin(mesh.SF[np.any(mesh.S == i, axis=1)], list(fixed_faces))))  # noqa: E731
+    if fixed_faces and on_fixed(i_sf):
+        warnings.append({"kind": "support_peak", "message": "The weakest spot is on the edge of a fixed support: a fixed "
+                         "face is stiffer than a real clamp, so the stress right there is overstated; read it a little away"})
+    # loads: total applied and the load at which it breaks (linear: x safety factor)
+    factor = sfmin if math.isfinite(sfmin) else None
+    load = {}
+    if job.get("loadMag"):
+        n = float(job["loadMag"])
+        load = {"N": round(n, 4), "kg": round(n / G0, 5), "text": fmt_force(n, True)}
+    max_load = {}
+    if factor is not None:
+        if load:
+            n = load["N"] * factor
+            max_load = {"N": round(n, 3), "kg": round(n / G0, 4), "text": fmt_force(n, True)}
+        pres = [l for l in job["loads"] if l["kind"] == "pressure"]
+        if pres:
+            p = max(abs(l["value"]) for l in pres) * factor
+            max_load["pressure"] = {"MPa": round(p, 4), "bar": round(p * 10, 3), "text": f"{p * 10:.3g} bar ({p:.3g} MPa)"}
+        tq = [l for l in job["loads"] if l["kind"] == "torque"]
+        if tq:
+            t = max(abs(l["value"]) for l in tq) * factor
+            max_load["torque"] = {"Nmm": round(t, 3), "Nm": round(t / 1000, 5), "text": f"{t / 1000:.3g} N*m"}
+    verdict = "ok" if sfmin >= target else ("low" if sfmin >= 1 else "fail")
+    where = _loc(job, mesh, i_sf, node_face)
+    if max_load.get("text"):
+        head = f"holds {max_load['text']}"
+    elif max_load.get("pressure"):
+        head = f"holds {max_load['pressure']['text']}"
+    elif max_load.get("torque"):
+        head = f"holds {max_load['torque']['text']}"
+    else:
+        head = "holds the load"
+    sft = f"{sfmin:.2g}" if sfmin < 10 else (f"{sfmin:.0f}" if math.isfinite(sfmin) else "inf")
+    text = (f"{head} before it breaks; safety factor {sft} at the applied load (estimate)"
+            + (f"; weakest at {where['tag']}" if where.get("tag") else ""))
+    mode = "across layers" if (mat.get("layered") and sol["sf_z"][i_sf] < sol["sf_vm"][i_sf]) else "in-layer"
+    summary = {
+        "estimate": True,
+        "maxStress": {"value": round(float(vm[i_vm]), 4), "unit": "MPa", **_loc(job, mesh, i_vm, node_face)},
+        "maxDeflection": {"value": round(float(dmag[i_d]), 5), "unit": "mm", "vector": [round(float(x), 6) for x in u[i_d]],
+                          **_loc(job, mesh, i_d, node_face)},
+        "minSafety": {"value": round(sfmin, 4) if math.isfinite(sfmin) else None, "mode": mode, **where},
+        "maxLayerStress": {"value": round(float(layer[i_lz]), 4), "unit": "MPa", "dir": job["layer"], **_loc(job, mesh, i_lz, node_face)},
+        "load": load, "maxLoad": max_load, "target": target, "verdict": verdict, "text": text,
+        "material": {k: mat.get(k) for k in ("name", "E", "nu", "strength", "strengthZ", "density", "source")},
+        "reactions": sol["reactions"], "applied": [round(x, 6) for x in sol["applied"]],
+    }
+    r4 = lambda a: np.round(np.asarray(a, float), 4)  # noqa: E731
+    sfb = sf[bn]
+    surface = {"nodes": int(len(bn)), "p": r4(X[bn]).ravel().tolist(), "tri": tris.ravel().astype(int).tolist(),
+               "face": face.astype(int).tolist(),
+               "fields": {"vm": r4(vm[bn]).tolist(), "disp": np.round(u[bn], 6).ravel().tolist(), "dispMag": np.round(dmag[bn], 6).tolist(),
+                          "layer": r4(layer[bn]).tolist(), "sf": np.round(np.where(np.isfinite(sfb), np.minimum(sfb, 1e6), 1e6), 4).tolist(),
+                          "p1": r4(fea.principal(sol["sig"][bn])[:, 0]).tolist(), "p3": r4(fea.principal(sol["sig"][bn])[:, 2]).tolist()}}
+    return {"ok": True, "summary": summary, "surface": surface, "mesh": dict(mesh.info), "warnings": warnings,
+            "solver": sol["solver"], "key": job.get("key"), "modelKey": job.get("modelKey"), "sim": job.get("sim"),
+            "level": job.get("level")}
+
+
+# =========================================================================== worker process
+def _read_msg(f):
+    h = f.read(4)
+    if len(h) < 4:
+        return None
+    (n,) = struct.unpack("<I", h)
+    return pickle.loads(f.read(n))
+
+
+def _write_msg(f, obj):
+    b = pickle.dumps(obj, protocol=pickle.HIGHEST_PROTOCOL)
+    f.write(struct.pack("<I", len(b)) + b)
+    f.flush()
+
+
+def worker_main():
+    out = os.fdopen(os.dup(1), "wb")
+    nul = os.open(os.devnull, os.O_WRONLY)
+    os.dup2(nul, 1)
+    sys.stdout = open(os.devnull, "w")
+    inp = sys.stdin.buffer
+    try:
+        from . import check_deps
+        check_deps()
+        import netgen.occ  # noqa: F401  (warm up the imports)
+        import scipy.sparse.linalg  # noqa: F401
+        import skfem  # noqa: F401
+        _write_msg(out, {"ready": True})
+    except SimError as exc:
+        _write_msg(out, {"ready": True, "depError": str(exc)})
+    while True:
+        msg = _read_msg(inp)
+        if msg is None:
+            break
+        try:
+            res = run_job(msg["job"], lambda f, m: _write_msg(out, {"progress": round(float(f), 3), "msg": m}))
+            _write_msg(out, {"ok": True, "result": res})
+        except SimError as exc:
+            _write_msg(out, {"ok": False, "error": str(exc)})
+        except MemoryError:
+            _write_msg(out, {"ok": False, "error": "Out of memory: use a coarser mesh level or a larger element size"})
+        except Exception as exc:  # noqa: BLE001
+            import traceback
+            _write_msg(out, {"ok": False, "error": f"{exc.__class__.__name__}: {exc}", "trace": traceback.format_exc(limit=6)})
+
+
+class _Proc:
+    def __init__(self):
+        env = dict(os.environ)
+        env["PYTHONPATH"] = str(ROOT) + os.pathsep + env.get("PYTHONPATH", "")
+        flags = 0x08000000 if sys.platform == "win32" else 0
+        self.proc = subprocess.Popen([sys.executable, "-m", "cad.sim.worker"], stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=str(ROOT), env=env,
+                                     creationflags=flags)
+        self.q: "queue.Queue" = queue.Queue()
+        threading.Thread(target=self._read, daemon=True).start()
+        self.ready = None
+
+    def _read(self):
+        try:
+            while True:
+                m = _read_msg(self.proc.stdout)
+                if m is None:
+                    break
+                self.q.put(m)
+        except Exception:  # noqa: BLE001
+            pass
+        self.q.put(None)
+
+    def wait_ready(self, timeout):
+        try:
+            m = self.q.get(timeout=timeout)
+        except queue.Empty:
+            return None
+        self.ready = m
+        return m
+
+    def send(self, msg):
+        _write_msg(self.proc.stdin, msg)
+
+    def alive(self):
+        return self.proc.poll() is None
+
+    def kill(self):
+        try:
+            if sys.platform == "win32":
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(self.proc.pid)], capture_output=True,
+                               creationflags=0x08000000, timeout=10)
+            self.proc.kill()
+            self.proc.wait(timeout=5)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+_PROC = None
+_RUN_LOCK = threading.Lock()
+_CACHE: "OrderedDict[str, dict]" = OrderedDict()
+_CACHE_MAX = 40
+_JOBS: "OrderedDict[str, dict]" = OrderedDict()
+STATS = {"hits": 0, "misses": 0, "killed": 0}
+
+
+def _proc():
+    global _PROC
+    if _PROC is not None and not _PROC.alive():
+        _PROC = None
+    if _PROC is None:
+        p = _Proc()
+        r = p.wait_ready(90)
+        if r is None:
+            p.kill()
+            raise SimError("The solver process did not start")
+        if r.get("depError"):
+            p.kill()
+            raise SimError(r["depError"])
+        _PROC = p
+    return _PROC
+
+
+def _drop_proc():
+    global _PROC
+    if _PROC is not None:
+        _PROC.kill()
+        STATS["killed"] += 1
+    _PROC = None
+
+
+def shutdown():
+    _drop_proc()
+
+
+def _execute(rec, job, limit):
+    """Run a job for registry entry `rec` (updates progress / status in place). Returns the result or raises."""
+    if os.environ.get("FORGE_SIM_WORKER", "1") == "0":
+        def prog(f, m):
+            if rec.get("cancel"):
+                raise SimError("Cancelled")
+            rec.update(progress=f, message=m)
+        return run_job(job, prog)
+    p = _proc()
+    rec["pid"] = p.proc.pid
+    p.send({"job": job})
+    deadline = time.monotonic() + limit if limit and limit > 0 else None
+    while True:
+        if rec.get("cancel"):
+            _drop_proc()
+            raise SimError("Cancelled")
+        wait = 0.1
+        if deadline is not None and time.monotonic() > deadline:
+            _drop_proc()
+            raise SimError(f"The check took longer than {limit:.0f} s and was stopped: use the Draft level or a larger "
+                           "element size (mesh.size), or simplify the part")
+        try:
+            m = p.q.get(timeout=wait)
+        except queue.Empty:
+            continue
+        if m is None:
+            _drop_proc()
+            raise SimError("The solver process stopped unexpectedly (out of memory?): try a coarser mesh")
+        if "progress" in m:
+            rec.update(progress=m["progress"], message=m["msg"])
+            continue
+        if m.get("ok"):
+            return m["result"]
+        raise SimError(m.get("error") or "The check failed")
+
+
+def _new_rec(job):
+    jid = uuid.uuid4().hex[:12]
+    rec = {"id": jid, "status": "queued", "progress": 0.0, "message": "Waiting", "sim": job.get("sim"),
+           "key": job.get("key"), "modelKey": job.get("modelKey"), "level": job.get("level"), "t0": time.time()}
+    _JOBS[jid] = rec
+    while len(_JOBS) > 50:
+        _JOBS.popitem(last=False)
+    return rec
+
+
+def _finish(rec, job, limit):
+    with _RUN_LOCK:
+        if rec.get("cancel"):
+            rec.update(status="cancelled", message="Cancelled")
+            return
+        rec.update(status="running", message="Starting")
+        t0 = time.perf_counter()
+        try:
+            res = _execute(rec, job, limit)
+            res = dict(res, cached=False, wallMs=round((time.perf_counter() - t0) * 1000))
+            _CACHE[job["key"]] = res
+            while len(_CACHE) > _CACHE_MAX:
+                _CACHE.popitem(last=False)
+            rec.update(status="done", progress=1.0, message="Done", result=res)
+        except SimError as exc:
+            st = "cancelled" if str(exc) == "Cancelled" else "error"
+            rec.update(status=st, error=str(exc), message=str(exc))
+        except Exception as exc:  # noqa: BLE001
+            rec.update(status="error", error=f"{exc.__class__.__name__}: {exc}", message=str(exc))
+
+
+def start(job, limit=None, wait=False):
+    """Register and start a job; returns the registry record (a cache hit is done at once)."""
+    rec = _new_rec(job)
+    hit = _CACHE.get(job["key"])
+    if hit is not None:
+        _CACHE.move_to_end(job["key"])
+        STATS["hits"] += 1
+        rec.update(status="done", progress=1.0, message="Done (cached)", result=dict(hit, cached=True))
+        return rec
+    STATS["misses"] += 1
+    limit = time_limit() if limit is None else limit
+    if wait:
+        _finish(rec, job, limit)
+    else:
+        threading.Thread(target=_finish, args=(rec, job, limit), daemon=True).start()
+    return rec
+
+
+def status(jid, full=True):
+    rec = _JOBS.get(jid)
+    if rec is None:
+        raise SimError(f"Unknown job '{jid}'")
+    out = {k: v for k, v in rec.items() if k not in ("result", "cancel") and not k.startswith("_")}
+    out["elapsed"] = round(time.time() - rec["t0"], 2)
+    if rec.get("result") is not None:
+        out["result"] = rec["result"] if full else {k: v for k, v in rec["result"].items() if k != "surface"}
+    return out
+
+
+def cancel(jid):
+    rec = _JOBS.get(jid)
+    if rec is None:
+        raise SimError(f"Unknown job '{jid}'")
+    if rec["status"] in ("queued", "running"):
+        rec["cancel"] = True
+        if rec["status"] == "queued":
+            rec.update(status="cancelled", message="Cancelled")
+    return {"id": jid, "status": rec["status"]}
+
+
+def clear_cache():
+    _CACHE.clear()
+
+
+if __name__ == "__main__":
+    worker_main()
