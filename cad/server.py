@@ -585,6 +585,50 @@ def api_sim_orient(req: SimReq):
     return _sim(lambda: service.sim_orient(req.project, req.sim, req.level, req.size, req.limit))
 
 
+class SweepReq(BaseModel):
+    project: dict
+    sim: str | dict | None = None
+    param: str
+    vfrom: float
+    vto: float
+    steps: int = 6
+    level: str | None = None          # default draft (a sweep is many runs)
+    metric: str = "sf"
+    confirm: bool = True              # one more run at the interpolated threshold value
+    target: float | None = None       # safety target (default the load case's)
+    limit: float | None = None
+
+
+@app.post("/api/sim/sweep")
+def api_sim_sweep(req: SweepReq):
+    """Parameter sweep (7C): one job, poll /api/sim/status (`points` so far, `step`/`steps`, result.threshold / result.text);
+    /api/sim/cancel stops it. The project is never changed."""
+    return _sim(lambda: service.sim_sweep(req.project, req.sim, req.param, req.vfrom, req.vto, req.steps, req.level, None,
+                                          req.limit, confirm=req.confirm, metric=req.metric, target=req.target))
+
+
+class SimReportReq(BaseModel):
+    project: dict
+    sim: str | dict | None = None
+    level: str | None = None
+    size: float | None = None
+    field: str | None = None          # colour map in the picture: vm | sf | dispMag | layer | strain
+    limit: float | None = None
+
+
+@app.post("/api/sim/report")
+def api_sim_report(req: SimReportReq):
+    """One-page PDF report of a load case (picture, answer, inputs); also saved under exports/sim/."""
+    def run():
+        data, fname = service.sim_report(req.project, req.sim, req.level, req.size, req.field, req.limit)
+        out = EXPORTS / "sim" / fname
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(data)
+        return Response(content=data, media_type="application/pdf",
+                        headers={"Content-Disposition": f'attachment; filename="{fname}"', "X-Saved-Path": _rel(out)})
+    return _sim(run)
+
+
 class SimMatReq(BaseModel):
     project: dict | None = None
 

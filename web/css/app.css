@@ -673,3 +673,24 @@ body.sketching .tbtn.more { width: 14px; }
 .sim-setup .sm-inl select { min-width: 0; flex: 1; }
 .sim-setup .sm-matinfo { margin-top: -4px; font-size: 11.5px; }
 #sim-panel .pp-foot { position: sticky; bottom: 0; background: rgba(28, 33, 40, .98); border-radius: 0 0 10px 10px; }
+
+/* strength check 7C: sweep chart, compare table, what-if buttons */
+#sim-panel .sm-whatif { gap: 4px; }
+#sim-panel .sm-whatif .btn { flex: 1; padding: 0 4px; font-size: 11.5px; }
+#sim-panel .sm-sweep { display: flex; flex-direction: column; gap: 5px; padding: 6px 8px; border-radius: 8px; background: var(--bg3); }
+#sim-panel .sm-sweep-h { display: flex; align-items: center; gap: 5px; color: var(--text2); }
+#sim-panel .sm-sweep-h .sm-x { margin-left: auto; }
+#sim-panel .sm-chart { width: 100%; height: auto; display: block; }
+#sim-panel .sm-sweep-text { color: var(--text); line-height: 1.35; }
+#sim-panel .sm-useval { height: 28px; }
+#sim-panel .sm-sweepmaps button { font-size: 11px; }
+#sim-panel .sm-inner { gap: 6px; color: var(--text2); cursor: pointer; }
+#sim-panel .sm-inner input { flex: none; width: auto; height: auto; }
+.sim-compare .cmp-pick { display: flex; gap: 8px; margin-bottom: 8px; }
+.sim-compare .cmp-pick select { flex: 1; min-width: 0; }
+.sm-cmp { width: 100%; border-collapse: collapse; }
+.sm-cmp th { text-align: left; font-weight: 500; color: var(--text2); padding: 5px 8px 5px 0; width: 28%; }
+.sm-cmp td { padding: 5px 8px; border-bottom: 1px solid var(--bg4); }
+.sm-cmp td.better { background: rgba(76, 195, 138, .16); color: #8fe3b6; font-weight: 600; border-radius: 4px; }
+.sim-sweepdlg .sweep-run .sweep-msg { color: var(--text2); margin-top: 6px; }
+.sim-sweepdlg .hidden { display: none; }

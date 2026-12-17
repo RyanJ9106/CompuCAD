@@ -511,6 +511,29 @@ def nodal_stress(X, T, C, u):
     return acc / np.maximum(cnt, 1)[:, None]
 
 
+def nodal_strain(X, T, u):
+    """Voigt strain (n, 6; engineering shear) averaged at the nodes like `nodal_stress` (snap-fit check)."""
+    n = len(X)
+    Xe = X[T]
+    ue = u.reshape(-1, 3)[T].reshape(len(T), 30)
+    acc = np.zeros((n, 6))
+    cnt = np.zeros(n)
+    for j in range(10):
+        _N, dN = shape10(NODES10[j])
+        G, _det = grads(Xe, dN)
+        eps = np.einsum("eij,ej->ei", bmatrix(G), ue)
+        np.add.at(acc, T[:, j], eps)
+        np.add.at(cnt, T[:, j], 1.0)
+    return acc / np.maximum(cnt, 1)[:, None]
+
+
+def principal_strain(e):
+    """Principal strains (n, 3), descending, from Voigt strain with engineering shear."""
+    h = np.asarray(e, float).copy()
+    h[:, 3:] *= 0.5
+    return principal(h)
+
+
 def von_mises(s):
     sx, sy, sz, tyz, txz, txy = s.T
     return np.sqrt(0.5 * ((sx - sy) ** 2 + (sy - sz) ** 2 + (sz - sx) ** 2) + 3 * (tyz ** 2 + txz ** 2 + txy ** 2))

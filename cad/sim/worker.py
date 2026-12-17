@@ -171,6 +171,10 @@ def run_orient(job, prog):
             "sim": job.get("sim"), "level": level, "printKey": job.get("printKey"), "bodies": job.get("bodies")}
 
 
+def _wants_strain(job):
+    return job.get("study") == "snap" or any(l["kind"] == "displacement" for l in job["loads"])
+
+
 def _solve(job, mesh, prog, ms, f0, f1, scale="auto"):
     from . import fea, loads as L, materials
     X, T = mesh.X, mesh.T
@@ -201,6 +205,10 @@ def _solve(job, mesh, prog, ms, f0, f1, scale="auto"):
     ms["stress"] = ms.get("stress", 0) + round((time.perf_counter() - t) * 1000)
     vm = fea.von_mises(sig)
     layer = fea.normal_stress(sig, job["layer"])
+    strain = None
+    if _wants_strain(job):    # 7C snap-fit check: largest principal strain (either sign) per node
+        pe = fea.principal_strain(fea.nodal_strain(X, T, u))
+        strain = np.maximum(np.abs(pe[:, 0]), np.abs(pe[:, 2]))
     mat = job["material"]
     S, SZ = float(mat["strength"]), float(mat["strengthZ"])
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -218,7 +226,7 @@ def _solve(job, mesh, prog, ms, f0, f1, scale="auto"):
     for lid, Kp, surf, d, val in disp_pen:
         f_pen = surf.load(ndof, np.broadcast_to(1e3 * float(mat["E"]) / mesh.h * val * d, surf.P.shape))
         reac[lid] = (f_pen - Kp @ u).reshape(-1, 3).sum(0)
-    return {"u": u.reshape(-1, 3), "sig": sig, "vm": vm, "layer": layer, "sf": sf, "sf_vm": sf_vm, "sf_z": sf_z,
+    return {"strain": strain, "u": u.reshape(-1, 3), "sig": sig, "vm": vm, "layer": layer, "sf": sf, "sf_vm": sf_vm, "sf_z": sf_z,
             "sf_p": X[i_sf].tolist(), "bn": bn, "scale": scale, "reactions": {k: np.asarray(v).tolist() for k, v in reac.items()},
             "solver": info, "applied": F.reshape(-1, 3).sum(0).tolist()}
 
@@ -297,6 +305,60 @@ def _max_load(job, load, factor):
     return max_load
 
 
+def _burst(job, max_load):
+    """Burst pressure of a closed part / pocket: the applied pressure x the safety factor (linear), when pressure is the load."""
+    pres = [l for l in job["loads"] if l["kind"] == "pressure"]
+    if not pres or not max_load.get("pressure"):
+        return None
+    if not (len(pres) == len(job["loads"]) or job.get("study") == "burst"):
+        return None
+    pr = max_load["pressure"]
+    ap = max(abs(l["value"]) for l in pres)
+    return {"bar": pr["bar"], "MPa": pr["MPa"], "text": f"Bursts at about {pr['text']}",
+            "applied": {"bar": round(ap * 10, 4), "MPa": round(ap, 5)}}
+
+
+def _snap(job, mesh, sol, sg, bn, node_face, mat):
+    """Snap-fit check (a prescribed displacement): the largest principal strain on the surface away from the pushed faces
+    and away from sharp inside corners (a mesh artefact), against the material's allowed strain, and the force needed."""
+    strain = sol.get("strain")
+    disp = [l for l in job["loads"] if l["kind"] == "displacement"]
+    if strain is None or not disp:
+        return None
+    pushed = {f for l in disp for f in l["faces"]}
+    skip = np.zeros(len(mesh.X), dtype=bool)
+    if pushed:
+        skip[np.unique(mesh.S[np.isin(mesh.SF, list(pushed))].ravel())] = True
+    sb = np.where(skip[bn], -1.0, strain[bn])
+    order = np.argsort(-sb)
+    pick = None
+    for k in order[:300]:
+        if sb[k] <= 0:
+            break
+        if not _concave_at(mesh, bn[k], sg):
+            pick = int(bn[k])
+            break
+    if pick is None:
+        pick = int(bn[order[0]])
+    peak = float(strain[pick])
+    allowed = float(mat.get("strain") or 0.02)
+    pct = 100.0 * peak / allowed
+    f = np.zeros(3)
+    for l in disp:
+        f += np.asarray(sol["reactions"].get(l["id"], [0, 0, 0]), float)
+    newton = float(np.linalg.norm(f))
+    dval = max(abs(float(l["value"])) for l in disp)
+    where = _loc(job, mesh, pick, node_face)
+    verdict = "ok" if pct <= 80 else ("low" if pct <= 100 else "fail")
+    head = "OK" if pct <= 100 else "will crack"
+    text = (f"snap fit {head}: root strain {100 * peak:.2f} % is {pct:.0f} % of the {100 * allowed:.1f} % {mat.get('name', '')} "
+            f"allows; needs {fmt_force(newton, True)} to deflect {dval:.3g} mm"
+            + (f"; highest at {where['tag']}" if where.get("tag") else ""))
+    return {"strain": round(peak, 6), "strainPercent": round(100 * peak, 4), "allowed": allowed, "percent": round(pct, 2),
+            "ok": pct <= 100, "verdict": verdict, "deflection": dval, "p": where["p"], "face": where["face"], "tag": where.get("tag"),
+            "force": {"N": round(newton, 4), "kg": round(newton / G0, 5), "text": fmt_force(newton, True)}, "text": text}
+
+
 def _load_of(job):
     if job.get("loadMag"):
         n = float(job["loadMag"])
@@ -346,6 +408,8 @@ def summarize(job, mesh, sol, warns):
     max_load = _max_load(job, load, factor)
     verdict = "ok" if sfmin >= target else ("low" if sfmin >= 1 else "fail")
     where = _loc(job, mesh, i_sf, node_face)
+    burst = _burst(job, max_load)
+    snap = _snap(job, mesh, sol, sg, bn, node_face, mat)
     if max_load.get("text"):
         head = f"holds {max_load['text']}"
     elif max_load.get("pressure"):
@@ -357,6 +421,9 @@ def summarize(job, mesh, sol, warns):
     sft = f"{sfmin:.2g}" if sfmin < 10 else (f"{sfmin:.0f}" if math.isfinite(sfmin) else "inf")
     text = (f"{head} before it breaks; safety factor {sft} at the applied load (estimate)"
             + (f"; weakest at {where['tag']}" if where.get("tag") else ""))
+    if burst:   # 7C: closed part / pocket under pressure: the pressure at which the safety factor reaches 1
+        text = (f"{burst['text'][0].lower() + burst['text'][1:]}; safety factor {sft} at the applied {burst['applied']['bar']:.3g} bar (estimate)"
+                + (f"; weakest at {where['tag']}" if where.get("tag") else ""))
     mode = "across layers" if (mat.get("layered") and sol["sf_z"][i_sf] < sol["sf_vm"][i_sf]) else "in-layer"
     if mode == "across layers":
         text += " (limited by the layer adhesion: print it in another orientation)"
@@ -371,6 +438,9 @@ def summarize(job, mesh, sol, warns):
                  "Ez": mat.get("Ez"),
                  "note": ("Walls at full stiffness, core as a reduced-stiffness solid (Gibson-Ashby power law): an "
                           "approximation, not a slicer simulation" if approx else None)}
+    if snap:
+        text = snap["text"]
+        verdict = snap["verdict"]
     summary = {
         "estimate": True,
         "maxStress": {"value": round(float(vm[i_vm]), 4), "unit": "MPa", **_loc(job, mesh, i_vm, node_face)},
@@ -383,6 +453,8 @@ def summarize(job, mesh, sol, warns):
         "load": load, "maxLoad": max_load, "target": target, "verdict": verdict, "text": text,
         "material": {k: mat.get(k) for k in ("name", "E", "Ez", "nu", "strength", "strengthZ", "density", "source")},
         "reactions": sol["reactions"], "applied": [round(x, 6) for x in sol["applied"]],
+        "mass": {"g": round(float(job["volume"]) * float(mat.get("density") or 1.0) / 1000.0, 3), "solid": True},
+        "burst": burst, "snap": snap,
     }
     r4 = lambda a: np.round(np.asarray(a, float), 4)  # noqa: E731
     sfb = sf[bn]
@@ -391,6 +463,8 @@ def summarize(job, mesh, sol, warns):
                "fields": {"vm": r4(vm[bn]).tolist(), "disp": np.round(u[bn], 6).ravel().tolist(), "dispMag": np.round(dmag[bn], 6).tolist(),
                           "layer": r4(layer[bn]).tolist(), "sf": np.round(np.where(np.isfinite(sfb), np.minimum(sfb, 1e6), 1e6), 4).tolist(),
                           "p1": r4(fea.principal(sol["sig"][bn])[:, 0]).tolist(), "p3": r4(fea.principal(sol["sig"][bn])[:, 2]).tolist()}}
+    if sol.get("strain") is not None:
+        surface["fields"]["strain"] = np.round(100.0 * sol["strain"][bn], 5).tolist()   # percent
     return {"ok": True, "summary": summary, "surface": surface, "mesh": dict(mesh.info), "warnings": warnings,
             "solver": sol["solver"], "key": job.get("key"), "modelKey": job.get("modelKey"), "sim": job.get("sim"),
             "bodies": job.get("bodies"), "bodyKeys": job.get("bodyKeys"),
@@ -614,6 +688,136 @@ def start(job, limit=None, wait=False, peek=False):
         _finish(rec, job, limit)
     else:
         threading.Thread(target=_finish, args=(rec, job, limit), daemon=True).start()
+    return rec
+
+
+# =========================================================================== parameter sweeps (7C)
+_SWEEP_CACHE: "OrderedDict[str, dict]" = OrderedDict()
+MAX_CHECKS = 3     # confirming runs after a sweep (each failed one moves the threshold and is run again)
+
+
+class _SubRec(dict):
+    """The registry record of one sweep step: progress maps into the sweep's bar, Cancel comes from the sweep."""
+
+    def __init__(self, parent, i, n, label):
+        super().__init__()
+        self.parent, self.i, self.n, self.label = parent, i, n, label
+
+    def get(self, k, d=None):
+        return self.parent.get("cancel", d) if k == "cancel" else super().get(k, d)
+
+    def update(self, *a, **kw):
+        kw.update(*a)
+        if "progress" in kw:
+            self.parent["progress"] = round((self.i + float(kw["progress"])) / self.n, 3)
+        if "message" in kw:
+            self.parent["message"] = f"{self.label}: {kw['message']}"
+        if "pid" in kw:
+            self.parent["pid"] = kw["pid"]
+
+
+def _sweep_step(rec, i, n, label, value, make_job, limit, points):
+    from . import sweep as SW
+    try:
+        job = make_job(value)
+    except SimError as exc:
+        pt = {"value": value, "error": str(exc)}
+        if points is not None:
+            points.append(pt)
+            rec["points"] = list(points)
+        return pt, None
+    hit = _SWEEP_CACHE.get(job["key"])
+    if hit is not None:
+        _SWEEP_CACHE.move_to_end(job["key"])
+        pt = dict(hit, value=value)
+    else:
+        full = _CACHE.get(job["key"])
+        try:
+            if full is None:
+                full = _execute(_SubRec(rec, i, n, label), job, limit)
+                full = dict(full, cached=False)
+            pt = SW.point_of(value, full)
+            _SWEEP_CACHE[job["key"]] = {k: v for k, v in pt.items() if k != "value"}
+            while len(_SWEEP_CACHE) > 400:
+                _SWEEP_CACHE.popitem(last=False)
+        except SimError as exc:
+            if str(exc) == "Cancelled":
+                raise
+            pt = {"value": value, "error": str(exc)}
+    if points is not None:
+        points.append(pt)
+        rec["points"] = list(points)
+    rec["progress"] = round((i + 1) / n, 3)
+    return pt, job
+
+
+def _finish_sweep(rec, spec, make_job, limit):
+    from . import sweep as SW
+    with _RUN_LOCK:
+        if rec.get("cancel"):
+            rec.update(status="cancelled", message="Cancelled")
+            return
+        rec.update(status="running", message="Starting")
+        t0 = time.perf_counter()
+        try:
+            vals = spec["values"]
+            n = len(vals) + (MAX_CHECKS if spec.get("confirm") else 0)
+            points = []
+            target = None
+            for i, v in enumerate(vals):
+                if rec.get("cancel"):
+                    raise SimError("Cancelled")
+                _pt, job = _sweep_step(rec, i, n, f"Step {i + 1} of {len(vals)}, {spec['param']} = {v:.4g}", v, make_job, limit, points)
+                if job is not None and target is None:
+                    target = job.get("target")
+            target = float(spec.get("target") or target or 2.0)
+            th = SW.threshold(points, target)
+            checks = []
+            if th is not None and spec.get("confirm") and th["interpolated"]:
+                # real runs at the interpolated value (a coarse mesh makes the curve jump a little): each failed check is
+                # added to the curve and the crossing is interpolated again, at most MAX_CHECKS runs
+                for k in range(MAX_CHECKS):
+                    if rec.get("cancel"):
+                        raise SimError("Cancelled")
+                    pt, _j = _sweep_step(rec, len(vals) + k, n, f"Checking {spec['param']} = {th['value']:.4g}", th["value"], make_job, limit, None)
+                    if "error" in pt:
+                        break
+                    pt["check"] = True
+                    checks.append(pt)
+                    ok = pt["sf"] is None or pt["sf"] >= target * 0.995
+                    conf = {"sf": pt["sf"], "ok": bool(ok)}
+                    if ok:
+                        th["confirmed"] = conf
+                        break
+                    th2 = SW.threshold(sorted(points + checks, key=lambda q: q["value"]), target)
+                    if th2 is None or k == MAX_CHECKS - 1:
+                        th["confirmed"] = conf
+                        break
+                    th = th2
+                points = sorted(points + checks, key=lambda q: q["value"])
+            res = {"ok": True, "sweep": True, "sim": spec.get("sim"), "param": spec["param"], "from": vals[0], "to": vals[-1],
+                   "steps": len(vals), "level": spec.get("level"), "metric": spec.get("metric") or "sf", "target": target,
+                   "points": points, "threshold": th, "text": SW.sweep_text(spec["param"], th, target),
+                   "wallMs": round((time.perf_counter() - t0) * 1000)}
+            rec.update(status="done", progress=1.0, message="Done", result=res)
+        except SimError as exc:
+            st = "cancelled" if str(exc) == "Cancelled" else "error"
+            rec.update(status=st, error=str(exc), message=str(exc))
+        except Exception as exc:  # noqa: BLE001
+            rec.update(status="error", error=f"{exc.__class__.__name__}: {exc}", message=str(exc))
+
+
+def start_sweep(spec, make_job, limit=None, wait=False):
+    """One job for the whole sweep. `spec` {sim, param, values, confirm, target?, level, metric}; `make_job(value)` builds
+    the solver job of one step (service.sim_sweep: the model rebuilt with the parameter copy). Status carries `step`
+    progress and the `points` finished so far; the result is {sweep: True, points, threshold, text, ...}."""
+    rec = _new_rec({"sim": spec.get("sim"), "key": "sweep:" + str(uuid.uuid4().hex[:8]), "modelKey": None, "level": spec.get("level")})
+    rec.update(kind="sweep", steps=len(spec["values"]), points=[])
+    limit = time_limit() if limit is None else limit
+    if wait:
+        _finish_sweep(rec, spec, make_job, limit)
+    else:
+        threading.Thread(target=_finish_sweep, args=(rec, spec, make_job, limit), daemon=True).start()
     return rec
 
 

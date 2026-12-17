@@ -121,6 +121,18 @@ def _faces_on(fmap, face, tol=1e-4):
     return out
 
 
+def _inner_faces(shape, fmap):
+    """Indices (in `fmap`) of the faces that bound internal voids of a solid: every face outside its outer shell."""
+    from OCP.BRepClass3d import BRepClass3d
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopExp import TopExp
+    from OCP.TopTools import TopTools_IndexedMapOfShape
+    outer = BRepClass3d.OuterShell_s(shape.wrapped)
+    om = TopTools_IndexedMapOfShape()
+    TopExp.MapShapes_s(outer, TopAbs_FACE, om)
+    return [i - 1 for i in range(1, fmap.Extent() + 1) if om.FindIndex(fmap.FindKey(i)) == 0]
+
+
 def _cyl_axis(face):
     from OCP.BRepAdaptor import BRepAdaptor_Surface
     from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder
@@ -210,8 +222,15 @@ def prepare(project, sim, state, values, level=None, size=None, orient=False):
 
     def faces_of(entry, what):
         spec = entry.get("faces")
-        if spec is None or spec == [] or (isinstance(spec, dict) and not spec.get("items") and not spec.get("selector")):
+        if spec is None or spec == [] or (isinstance(spec, dict) and not spec.get("items") and not spec.get("selector")
+                                          and not spec.get("inner")):
             raise SimError(f"{what}: pick the faces")
+        if isinstance(spec, dict) and spec.get("inner"):      # 7C: every face of the internal voids (closed vessel)
+            idx = _inner_faces(shape, fmap)
+            if not idx:
+                raise SimError(f"{what}: the part has no closed inner void (a hollow body); pick the faces of the pocket "
+                               "or bore instead")
+            return idx, [cq.Face(fmap.FindKey(g + 1)) for g in idx]
         try:
             res = refs.resolve_faces(state, spec)
         except FeatureError as exc:
@@ -364,7 +383,7 @@ def prepare(project, sim, state, values, level=None, size=None, orient=False):
     job = {"sim": sim.get("id"), "name": sim.get("name") or sim.get("id"), "bodies": ids, "nfaces": nfaces,
            "diag": diag, "bbox": [bb.xmin, bb.ymin, bb.zmin, bb.xmax, bb.ymax, bb.zmax], "volume": vol,
            "level": level, "size": size, "material": mat, "C": C, "layer": layer, "print": pcfg, "printKey": print_key, "supports": supports, "loads": loads,
-           "refine": sorted(set(refine)), "tags": tags, "target": target, "massUnits": mass_units,
+           "refine": sorted(set(refine)), "tags": tags, "study": sim.get("study") or None, "target": target, "massUnits": mass_units,
            "loadMag": load_mag, "totalForce": total_force.tolist(), "down": down}
     job["modelKey"] = hashlib.sha1(json.dumps(body_keys).encode()).hexdigest()[:16]
     job["key"] = hashlib.sha1(json.dumps({k: v for k, v in job.items() if k not in ("name",)}, sort_keys=True,

@@ -794,6 +794,8 @@ def cmd_simulate(a):
     _, proj = _load(a.project)
     t0 = _time.perf_counter()
     try:
+        if a.sweep:
+            return _simulate_sweep(a, proj)
         run = service.sim_orient if a.orient else service.sim_run
         st = run(proj, a.sim, a.level, a.size, a.limit, wait=True)
     except SimError as exc:
@@ -834,6 +836,12 @@ def cmd_simulate(a):
         print(f"  layers: {'transversely isotropic' if pi['anisotropic'] else 'isotropic stiffness'}, direction "
               f"[{', '.join(f'{x:.2f}' for x in pi['layerDir'])}] ({pi['layerSource']}); in-layer safety {sm.get('minSafetyInLayer')}, "
               f"across layers {sm.get('minSafetyAcrossLayers')}" + (f"; infill {pi['infill']:g} % (approximate)" if pi['approximate'] else ""))
+    if sm.get("burst"):
+        print(f"  {sm['burst']['text']} (applied {sm['burst']['applied']['bar']:.3g} bar)")
+    if sm.get("snap"):
+        sn = sm["snap"]
+        print(f"  snap fit: root strain {sn['strainPercent']:.2f} % = {sn['percent']:.0f} % of the {100 * sn['allowed']:.1f} % allowed -> "
+              f"{'OK' if sn['ok'] else 'will crack'}; force {sn['force']['text']} for {sn['deflection']:g} mm at {loc(sn)}")
     print(f"  min safety factor {ms['value'] if ms['value'] is not None else 'inf'} ({ms['mode']}) at {loc(ms)}")
     print(f"  max stress {sm['maxStress']['value']:.4g} MPa (von Mises) at {loc(sm['maxStress'])}")
     print(f"  max across-layer stress {sm['maxLayerStress']['value']:.4g} MPa at {loc(sm['maxLayerStress'])}")
@@ -850,6 +858,39 @@ def cmd_simulate(a):
     if a.png:
         _sim_png(r, a.png, a.field)
         print("wrote", a.png)
+    if a.report:
+        from cad.sim import loads as _sl, report as _rep
+        sim = _sl.find(proj, a.sim)
+        Path(a.report).parent.mkdir(parents=True, exist_ok=True)
+        Path(a.report).write_bytes(_rep.build_pdf(proj, sim, r, field=a.field if a.field != "vm" or not (sm.get("snap") or sm.get("burst")) else None))
+        print("wrote", a.report)
+    return 0
+
+
+def _simulate_sweep(a, proj):
+    import time as _time
+    from cad import service
+    parts = a.sweep.split(":")
+    if len(parts) not in (3, 4):
+        print("error: --sweep PARAM:FROM:TO[:STEPS]")
+        return 1
+    t0 = _time.perf_counter()
+    st = service.sim_sweep(proj, a.sim, parts[0], float(parts[1]), float(parts[2]), int(parts[3]) if len(parts) > 3 else 6,
+                           a.level, a.size, a.limit, wait=True)
+    if st["status"] != "done":
+        print(f"{st['status']}: {st.get('error') or st.get('message')}")
+        return 1
+    r = st["result"]
+    print(f"Sweep of {r['param']} {r['from']:g} .. {r['to']:g} ({r['steps']} steps, {r['level']}), safety target {r['target']:g}")
+    for p in r["points"]:
+        if p.get("error"):
+            print(f"  {p['value']:10.4g}  error: {p['error']}")
+            continue
+        ml = (p.get("maxLoad") or {})
+        print(f"  {p['value']:10.4g}  safety {p['sf'] if p['sf'] is None else format(p['sf'], '.3g'):>8}  max load {ml.get('text') or ml.get('pressure', {}).get('text') or '-'}"
+              f"  deflection {p['deflection']:.3g} mm  mass {p.get('mass')} g")
+    print("  " + r["text"])
+    print(f"  wall {_time.perf_counter() - t0:.1f} s")
     return 0
 
 
@@ -962,7 +1003,9 @@ def main():
     m.add_argument("--size", type=float, help="element size in mm (overrides the level's)")
     m.add_argument("--limit", type=float, help="time limit in s (default FORGE_SIM_LIMIT or 180)")
     m.add_argument("--png", help="write a colour map picture"); m.add_argument("--field", default="vm",
-                   choices=["vm", "sf", "dispMag", "layer"], help="field for --png")
+                   choices=["vm", "sf", "dispMag", "layer", "strain"], help="field for --png / --report")
+    m.add_argument("--report", help="write the one-page PDF report (picture, answer, inputs) (7C)")
+    m.add_argument("--sweep", metavar="PARAM:FROM:TO[:STEPS]", help="run the load case over a range of one parameter (7C); the project is not changed")
     m.add_argument("--json", help="write the full result (summary + surface fields)")
     m.add_argument("--orient", action="store_true", help="try the PRINT tab's candidate orientations, best first (7B)")
     m.add_argument("--apply", action="store_true", help="with --orient: write the best orientation into the project's print block")

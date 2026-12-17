@@ -176,6 +176,14 @@ export class SimViewPart {
           }
         }
       }
+      if (gl.type === 'pressure' && gl.inner && gl.center) {   // all inner faces: arrows pushing outwards from the middle
+        const c = W(new THREE.Vector3(...gl.center));
+        for (const d of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
+          const dv = Wn(new THREE.Vector3(...d));
+          grp.add(arrowMesh(c.clone().addScaledVector(dv, size * 0.1), c.clone().addScaledVector(dv, size * 0.55), gl.color, size));
+        }
+        labelAt = c.clone();
+      }
       if (gl.type === 'gravity' && gl.center) {
         const c = W(new THREE.Vector3(...gl.center));
         const dir = new THREE.Vector3(...(gl.dir && gl.dir !== 'normal' ? gl.dir : [0, 0, -1])).normalize();

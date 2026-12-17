@@ -166,6 +166,10 @@ export const ICONS = {
   sim_pressure: S(`<path d="M3 19h18" stroke="${B}"/><path d="M7 5v9M5 12l2 2 2-2M12 5v9M10 12l2 2 2-2M17 5v9M15 12l2 2 2-2" stroke="${R}"/>`),
   sim_torque: S(`<path d="M12 9v12" stroke="${B}"/><path d="M5 9a7 3 0 1 0 7-3" stroke="${P}"/><path d="M12 6l-2.5-2M12 6l-2.5 2" stroke="${P}"/>`),
   sim_gravity: S(`<path d="M7 4h10l-2 6H9z" stroke="${B}"/><path d="M12 12v8M9 17l3 3 3-3" stroke="${Y}"/>`),
+  sim_deflect: S(`<path d="M3 20h18" stroke="${W}"/><path d="M5 20v-3h12" stroke="${B}"/><path d="M17 17q3-1 3-5" stroke="${B}" stroke-dasharray="2 2"/><path d="M20 6v6M17.5 9.5L20 12l2.5-2.5" stroke="${O}"/>`),
+  sim_sweep: S(`<path d="M4 20V4M4 20h16" stroke="${W}"/><path d="M6 16l4-3 4-5 5-3" stroke="${B}"/><circle cx="10" cy="13" r="1.3" stroke="${O}"/><circle cx="14" cy="8" r="1.3" stroke="${O}"/><path d="M4 11h16" stroke="${Y}" stroke-dasharray="2 2"/>`),
+  sim_compare: S(`<path d="M5 5v14M12 5v14M19 5v14" stroke="${W}"/><path d="M5 15h0M5 11h4M12 8h4M12 14h5" stroke="${B}"/><path d="M5 8l3-2M19 12l-3 2" stroke="${G}"/>`),
+  sim_report: S(`<path d="M6 3h8l4 4v14H6z" stroke="${W}"/><path d="M14 3v4h4" stroke="${W}"/><path d="M9 12h6M9 15h6M9 18h4" stroke="${B}"/>`),
   sim_run: S(`<path d="M7 4l12 8-12 8z" stroke="${G}" fill="${G}33"/>`),
 };
 

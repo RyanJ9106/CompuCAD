@@ -1115,6 +1115,45 @@ def sim_orient(project: dict, sim=None, level=None, size=None, limit=None, wait=
     return worker.status(rec["id"])
 
 
+def sim_sweep(project: dict, sim=None, param=None, vfrom=None, vto=None, steps=6, level=None, size=None, limit=None, wait=False,
+              confirm=True, metric="sf", target=None) -> dict:
+    """Parameter sweep (7C): the load case run for `steps` values of project parameter `param` between `vfrom` and `vto`
+    (one job: progress per step, Cancel; the project passed in is never changed, every step uses a copy). The status record
+    carries `points` as they finish; the result is {sweep: True, points, threshold, text, ...} (cad/sim/sweep.py)."""
+    import copy
+    from .sim import SimError, check_deps, loads as sl, sweep as sw, worker
+    check_deps()
+    s = sim if isinstance(sim, dict) else sl.find(project, sim)
+    params = project.get("parameters") or {}
+    if param not in params:
+        raise SimError(f"Unknown parameter '{param}' (have: {', '.join(params) or 'none'})")
+    vals = sw.values_of(vfrom, vto, steps)
+
+    def make_job(v):
+        q = copy.deepcopy(project)
+        q["parameters"][param] = dict(q["parameters"][param], expr=f"{v:.10g}")
+        return sim_job(q, s, level or "draft", size)
+    spec = {"sim": s.get("id"), "param": param, "values": vals, "confirm": bool(confirm), "level": level or "draft",
+            "metric": metric or "sf", "target": target}
+    rec = worker.start_sweep(spec, make_job, limit, wait)
+    return worker.status(rec["id"])
+
+
+def sim_report(project: dict, sim=None, level=None, size=None, field=None, limit=None) -> tuple:
+    """(PDF bytes, file name) of the one-page report of a load case: runs it (a cached result is used as it is)."""
+    from .sim import SimError, loads as sl, report, worker
+    s = sim if isinstance(sim, dict) else sl.find(project, sim)
+    job = sim_job(project, s, level, size)
+    rec = worker.start(job, limit, wait=True)
+    st = worker.status(rec["id"])
+    if st["status"] != "done":
+        raise SimError(st.get("error") or st.get("message") or "The check did not finish")
+    pdf = report.build_pdf(project, s, st["result"], field=field)
+    nm = (_safe_name(f"{project.get('name') or 'part'} - {s.get('name') or s.get('id')} strength").encode("ascii", "ignore").decode()
+          or "strength check")
+    return pdf, f"{nm}.pdf"
+
+
 def sim_materials(project: dict | None = None) -> dict:
     """Material table for the load case dialog: typical values + the project's overrides (`project["materials"]`)."""
     from .sim import materials

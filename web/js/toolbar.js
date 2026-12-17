@@ -126,6 +126,10 @@ export const COMMANDS = [
   { name: 'sim_pressure', group: 'LOADS', title: 'Pressure: click the faces under pressure (2 bar, 0.1 MPa)', label: 'Simulate: Pressure' },
   { name: 'sim_torque', group: 'LOADS', title: 'Torque: click a shaft or hole face (1.5 N*m about its axis)', label: 'Simulate: Torque' },
   { name: 'sim_gravity', group: 'LOADS', title: 'Gravity: the part\'s own weight', label: 'Simulate: Gravity' },
+  { name: 'sim_deflect', group: 'LOADS', title: 'Deflect (snap fit): click the faces that are pushed a set distance; reads the strain at the root and the force needed', label: 'Simulate: Deflection (Snap Fit)' },
+  { name: 'sim_sweep', group: 'WHAT IF', title: 'Parameter sweep: run the load case over a range of one parameter and find the smallest value that meets the target', label: 'Simulate: Parameter Sweep' },
+  { name: 'sim_compare', group: 'WHAT IF', title: 'Compare two results side by side (load cases, or a kept reference before a design change)', label: 'Simulate: Compare' },
+  { name: 'sim_report', group: 'WHAT IF', title: 'Report: one-page PDF with the picture, the answer and the inputs', label: 'Simulate: Report (PDF)' },
   { name: 'sim_run', group: 'SOLVE', title: 'Run the check: how much load the part holds before it breaks (estimate)', label: 'Simulate: Run' },
 ];
 
@@ -133,7 +137,7 @@ export const SOLID_GROUPS = ['CREATE', 'MODIFY', 'ASSEMBLE', 'PATTERN', 'CONSTRU
 export const INSPECT_GROUPS = ['INSPECT'];
 export const PRINT_GROUPS = ['SETUP', 'ORIENT', 'CHECK', 'OUTPUT'];
 export const DRAWING_GROUPS = ['SHEET', 'VIEWS', 'ANNOTATE', 'EXPORT'];
-export const SIM_GROUPS = ['STUDY', 'SUPPORTS', 'LOADS', 'SOLVE'];
+export const SIM_GROUPS = ['STUDY', 'SUPPORTS', 'LOADS', 'SOLVE', 'WHAT IF'];
 
 // toolbar groups in the [{group, tools: [[name, title, icon?], ...]}] shape used by renderToolbar
 const toolGroups = (groups) => groups.map((group) => ({

@@ -10,6 +10,7 @@ import { api } from '../api.js';
 import { faceItem, toComponentFrame } from '../selection.js';
 import { SIM_GRADIENT } from '../viewer/sim.js';
 import { tryOrientations } from './orient.js';
+import { currentParams, deleteSweep, downloadReport, keepReference, openCompare, openSweep, sweepPanelHtml, useSweepValue } from './limits.js';
 import { fmtForce, fmtPressure, fmtSF, fmtTorque, faceLabel, sig3 } from './format.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -26,7 +27,7 @@ const LOADS = {
   pressure: { label: 'Pressure', color: 0xe5736b, def: '1 bar', hint: 'Click the faces under pressure (pushes into the face).' },
   torque: { label: 'Torque', color: 0xc58ae0, def: '1 N*m', hint: 'Click the shaft or hole face (cylinder): the torque turns about its axis.' },
   gravity: { label: 'Gravity', color: 0xe8c95a },
-  displacement: { label: 'Displacement', color: 0x8fb8e0, def: '1 mm', hint: 'Click the faces that are pushed by a set distance.' },
+  displacement: { label: 'Deflection', color: 0x8fb8e0, def: '1 mm', hint: 'Snap fit: click the faces that are pushed a set distance (the clip hook or arm tip); the check reads the strain at the root and the force needed. Pick the direction it moves.' },
 };
 const DIRS = [['', 'Auto'], ['down', 'Down'], ['up', 'Up'], ['normal', 'Into the face'], ['X', '+X'], ['-X', '−X'], ['Y', '+Y'], ['-Y', '−Y'], ['Z', '+Z'], ['-Z', '−Z']];
 export const SIM_MAPS = [
@@ -34,6 +35,7 @@ export const SIM_MAPS = [
   { key: 'sf', label: 'Safety', title: 'Safety factor', unit: '' },
   { key: 'dispMag', label: 'Deflection', title: 'Deflection', unit: 'mm' },
   { key: 'layer', label: 'Layers', title: 'Stress across the layers', unit: 'MPa' },
+  { key: 'strain', label: 'Strain', title: 'Largest strain (snap fit)', unit: '%' },
 ];
 const LEVELS = [['draft', 'Draft (fast)'], ['normal', 'Normal'], ['fine', 'Fine (slow)']];
 const LAYERS = [['print', 'As oriented in the PRINT tab'], ['Z', 'Z up (as modelled)'], ['X', 'X'], ['Y', 'Y']];
@@ -54,6 +56,7 @@ export class SimMode {
     this.deform = 50;           // slider 0..100: 50 = automatic exaggeration
     this.showLoads = true;
     this._peeked = new Set();
+    this._runParams = {};       // sim id -> parameter values when it was run (for comparisons)
   }
 
   get project() { return this.app.project; }
@@ -142,6 +145,10 @@ export class SimMode {
     if (k === 'run') return this.runCase();
     if (!this.sim()) { this.app.toast('Create a load case first (New Load Case)'); this.openSettings(null); return; }
     if (k === 'gravity') return this.addGravity();
+    if (k === 'deflect') return this.startEdit('loads', 'displacement', null);
+    if (k === 'sweep') return openSweep(this);
+    if (k === 'compare') return openCompare(this);
+    if (k === 'report') return downloadReport(this);
     if (SUPPORTS[k]) return this.startEdit('supports', k, null);
     if (LOADS[k]) return this.startEdit('loads', k, null);
   }
@@ -203,7 +210,7 @@ export class SimMode {
 
   // the inputs a result depends on, besides the body shapes (compared for "out of date")
   signature(s) {
-    const js = JSON.stringify({ ...s, name: undefined });
+    const js = JSON.stringify({ ...s, name: undefined, sweeps: undefined, snapshots: undefined, compare: undefined });   // 7C data is not an input
     const params = (this.app.payload && this.app.payload.params) || {};
     const used = {};
     for (const id of js.match(/[A-Za-z_][A-Za-z0-9_]*/g) || []) if (id in params) used[id] = params[id];
@@ -298,7 +305,8 @@ export class SimMode {
     const meta = list === 'supports' ? SUPPORTS[kind] : LOADS[kind];
     if (!meta) return;
     this.edit = { list, kind, id: ex ? ex.id : null, faces: ex ? JSON.parse(JSON.stringify((ex.faces && ex.faces.items) || [])) : [],
-      value: ex ? ex.value ?? '' : meta.def || '', dir: ex && typeof ex.dir === 'string' ? ex.dir : '' };
+      value: ex ? ex.value ?? '' : meta.def || '', dir: ex && typeof ex.dir === 'string' ? ex.dir : '',
+      inner: !!(ex && ex.faces && ex.faces.inner) };
     if (kind === 'gravity') { this.edit.faces = null; this.edit.value = ex ? ex.g ?? '9.81' : '9.81'; }
     this.tool = 'sim_' + kind;
     this.viewer.setPickMode(kind === 'gravity' ? {} : { faces: true });
@@ -312,14 +320,14 @@ export class SimMode {
     const e = this.edit; if (!e) return;
     const s = this.sim();
     if (ok && s) {
-      if (e.faces && !e.faces.length) { this.app.toast('Click at least one face first'); return; }
+      if (e.faces && !e.faces.length && !e.inner) { this.app.toast('Click at least one face first (or tick All inner faces)'); return; }
       if (e.list === 'loads' && e.kind !== 'gravity' && !String(e.value).trim()) { this.app.toast('Enter a value (e.g. 5 kg, 20 N, 2 bar)'); return; }
       this.edit = null;
       this.edit1(() => {
         const arr = s[e.list] = s[e.list] || [];
         let x = e.id ? arr.find((y) => y.id === e.id) : null;
         if (!x) { x = { id: this._newId(e.list === 'supports' ? 's' : 'l', arr), kind: e.kind }; arr.push(x); }
-        if (e.faces) x.faces = { items: e.faces };
+        if (e.faces) x.faces = e.inner && e.kind === 'pressure' ? { inner: true } : { items: e.faces };
         if (e.list === 'loads') {
           if (e.kind === 'gravity') { if (String(e.value).trim() && String(e.value).trim() !== '9.81') x.g = String(e.value).trim(); else delete x.g; }
           else x.value = String(e.value).trim();
@@ -423,7 +431,7 @@ export class SimMode {
         dir = this._dirWorld(d, M);
       }
       const label = sup ? meta.label : x.kind === 'gravity' ? 'Own weight' : String(x.value || '');
-      glyphs.push({ kind: sup ? 'support' : 'load', type: x.kind, color: editing ? 0xffd43b : meta.color, faces, dir, label, M, center, tint: !this._resultShown || editing });
+      glyphs.push({ kind: sup ? 'support' : 'load', type: x.kind, color: editing ? 0xffd43b : meta.color, faces, dir, label, M, center, inner: !!(x.faces && x.faces.inner), tint: !this._resultShown || editing });
     };
     for (const list of ['supports', 'loads']) {
       for (const x of s[list] || []) {
@@ -459,6 +467,7 @@ export class SimMode {
       if (st.status === 'done') {
         const full = st.result && st.result.surface ? st : await api.get(`/api/sim/status?id=${encodeURIComponent(st.id)}&surface=true`);
         this.setResult(s.id, full.result, sig);
+        this._runParams[s.id] = currentParams(this.app);
       } else if (st.status === 'cancelled') {
         this.app.toast('Check cancelled');
       } else {
@@ -540,6 +549,8 @@ export class SimMode {
     let lo = 0, hi = 0, invert = false;
     if (map.key === 'sf') {
       const t = +sum.target || 2; lo = 1; hi = 1 + 4 * Math.max(t - 1, 0.25); invert = true;
+    } else if (map.key === 'strain' && sum.snap) {
+      hi = sum.snap.allowed * 100;   // red = the strain the material allows
     } else {
       for (let i = 0; i < values.length; i++) if (values[i] > hi) hi = values[i];
       if (hi <= 0) hi = 1;
@@ -562,7 +573,7 @@ export class SimMode {
       }
       lg.innerHTML = `<div class="lg-title">${esc(map.title)}${map.unit ? ` (${map.unit})` : ''}</div>
         <div class="lg-body"><div class="lg-bar" style="background: linear-gradient(to top, ${SIM_GRADIENT})"></div><div class="lg-ticks">${ticks.join('')}</div></div>
-        <div class="lg-foot">${map.key === 'sf' ? `red = breaks, yellow = target ${sig3(+sum.target || 2)}` : `max ${sig3(hi)} ${map.unit}`}${scale > 0 ? `<br>deformation ×${sig3(scale)}` : ''}</div>`;
+        <div class="lg-foot">${map.key === 'sf' ? `red = breaks, yellow = target ${sig3(+sum.target || 2)}` : map.key === 'strain' && sum.snap ? `red = the ${sig3(hi)} % ${esc(sum.material && sum.material.name || '')} allows` : `max ${sig3(hi)} ${map.unit}`}${scale > 0 ? `<br>deformation ×${sig3(scale)}` : ''}</div>`;
       lg.classList.remove('hidden');
     }
   }
@@ -597,6 +608,14 @@ export class SimMode {
     const head = ml.N != null ? `Holds ${fmtForce(ml.N, u)}` : ml.pressure ? `Holds ${fmtPressure(ml.pressure.MPa)}` : ml.torque ? `Holds ${fmtTorque(ml.torque.Nmm)}` : 'Holds the load';
     const sf = sum.minSafety ? sum.minSafety.value : null;
     const at = sum.load && sum.load.N ? ` at ${fmtForce(sum.load.N, u)}` : ' at the applied load';
+    if (sum.snap) {   // 7C snap fit: strain at the root against what the material allows
+      const sn = sum.snap;
+      return { head: `Snap fit ${sn.ok ? 'OK' : 'will crack'}`, sf: `Root strain ${sig3(sn.strainPercent)} % = ${sig3(sn.percent)} % of the ${sig3(sn.allowed * 100)} % allowed`,
+        extra: `Force to deflect ${sig3(sn.deflection)} mm: ${fmtForce(sn.force.N, u)}`, verdict: sum.verdict || 'ok', snap: true };
+    }
+    if (sum.burst) {  // 7C burst pressure of a closed part / pocket
+      return { head: `Bursts at about ${fmtPressure(sum.burst.MPa)}`, sf: `Safety factor ${fmtSF(sf)} at the applied ${sig3(sum.burst.applied.bar)} bar (target ${sig3(+sum.target || 2)})`, verdict: sum.verdict || 'ok', burst: true };
+    }
     return { head: head + (ml.N != null || ml.pressure || ml.torque ? ' before it breaks' : ''), sf: `Safety factor ${fmtSF(sf)}${at} (target ${sig3(+sum.target || 2)})`, verdict: sum.verdict || 'ok' };
   }
 
@@ -611,7 +630,8 @@ export class SimMode {
 
   _row(list, x) {
     const sup = list === 'supports', meta = (sup ? SUPPORTS : LOADS)[x.kind] || { label: x.kind, color: 0x888888 };
-    const n = x.kind === 'gravity' ? null : ((x.faces && x.faces.items) || []).length;
+    const inner = !!(x.faces && x.faces.inner);
+    const n = x.kind === 'gravity' ? null : inner ? 0 : ((x.faces && x.faces.items) || []).length;
     const ids = this.simBodies();
     const lost = n ? this.matchFaces(x.faces.items, ids).length === 0 : false;
     const val = sup ? '' : x.kind === 'gravity' ? 'own weight' : esc(x.value || '');
@@ -619,7 +639,7 @@ export class SimMode {
     return `<div class="sm-item${x.suppressed ? ' off' : ''}${this.edit && this.edit.id === x.id && this.edit.list === list ? ' editing' : ''}" data-l="${list}" data-id="${esc(x.id)}" title="Click to edit">
       <span class="sm-dot" style="background:#${new THREE.Color(meta.color).getHexString()}"></span>
       <span class="sm-iname">${esc(meta.label)}${val ? ` <b>${val}</b>` : ''}${dir ? ` <span class="muted">${esc(dir)}</span>` : ''}</span>
-      <span class="sm-icount${lost ? ' lost' : ''}">${n == null ? '' : lost ? 'face lost' : `${n} face${n === 1 ? '' : 's'}`}</span>
+      <span class="sm-icount${lost ? ' lost' : ''}">${inner ? 'all inner faces' : n == null ? '' : lost ? 'face lost' : `${n} face${n === 1 ? '' : 's'}`}</span>
       <button class="sm-x" data-a="sup" title="${x.suppressed ? 'Turn on' : 'Turn off (skip in the check)'}">${x.suppressed ? 'off' : 'on'}</button>
       <button class="sm-x" data-a="del" title="Delete">×</button></div>`;
   }
@@ -629,14 +649,15 @@ export class SimMode {
     const meta = (e.list === 'supports' ? SUPPORTS : LOADS)[e.kind];
     const isLoad = e.list === 'loads';
     const n = e.faces ? e.faces.length : 0;
-    const valLabel = { force: 'Load', pressure: 'Pressure', torque: 'Torque', gravity: 'g (m/s²)', displacement: 'Distance' }[e.kind];
+    const valLabel = { force: 'Load', pressure: 'Pressure', torque: 'Torque', gravity: 'g (m/s²)', displacement: 'Deflect by' }[e.kind];
     const ph = { force: '5 kg, 20 N, w*2 N', pressure: '2 bar, 0.1 MPa', torque: '1.5 N*m', gravity: '9.81', displacement: '1 mm' }[e.kind];
     return `<div class="sm-edit">
       <div class="sm-etitle">${e.id ? 'Edit' : 'New'} ${esc(meta.label.toLowerCase())}${e.list === 'supports' ? ' support' : ''}</div>
-      ${e.faces ? `<div class="sm-ehint">${n ? `${n} face${n === 1 ? '' : 's'} picked` : 'Click faces on the model'}</div>` : ''}
+      ${e.faces ? `<div class="sm-ehint">${e.inner ? 'All faces of the inner voids' : n ? `${n} face${n === 1 ? '' : 's'} picked` : 'Click faces on the model'}</div>` : ''}
+      ${e.kind === 'pressure' ? `<label class="sm-erow sm-inner"><input type="checkbox" data-e="inner"${e.inner ? ' checked' : ''}> All inner faces (closed hollow part: burst pressure)</label>` : ''}
       ${isLoad ? `<div class="sm-erow"><label>${valLabel}</label><input data-e="value" type="text" value="${esc(e.value)}" placeholder="${esc(ph)}"></div>` : ''}
       ${e.kind === 'force' || e.kind === 'displacement' ? `<div class="sm-erow"><label>Direction</label><select data-e="dir">${DIRS.map(([v, l]) => `<option value="${v}"${(e.dir || '') === v ? ' selected' : ''}>${l}${v === '' ? (e.kind === 'force' ? (MASS_RE.test(String(e.value)) ? ' (down)' : ' (into the face)') : ' (into the face)') : ''}</option>`).join('')}</select></div>` : ''}
-      <div class="sm-ebtns"><button class="btn primary" data-a="ok"${e.faces && !n ? ' disabled' : ''}>OK</button><button class="btn" data-a="cancel">Cancel</button></div></div>`;
+      <div class="sm-ebtns"><button class="btn primary" data-a="ok"${e.faces && !n && !e.inner ? ' disabled' : ''}>OK</button><button class="btn" data-a="cancel">Cancel</button></div></div>`;
   }
 
   _resultHtml() {
@@ -650,7 +671,9 @@ export class SimMode {
     const a = this.answer(rec), sum = rec.res.summary || {}, stale = this.stale(s.id);
     const ms = sum.minSafety || {};
     const where = ms.tag ? faceLabel(ms.tag, this.project.features) : '';
-    const vtxt = { ok: 'OK: meets the safety target', low: 'Holds, but below the safety target', fail: 'Breaks under this load' }[a.verdict] || '';
+    const vtxt = (a.snap ? { ok: 'OK: well below the allowed strain', low: 'Tight: close to the allowed strain', fail: 'Will crack: more strain than the material allows' }
+      : a.burst ? { ok: 'OK: bursts above the safety target', low: 'Holds the applied pressure, but below the safety target', fail: 'Bursts below the applied pressure' }
+        : { ok: 'OK: meets the safety target', low: 'Holds, but below the safety target', fail: 'Breaks under this load' })[a.verdict] || '';
     const warns = rec.res.warnings || [];
     const mat = sum.material || {};
     const pi = sum.print || {};
@@ -659,6 +682,7 @@ export class SimMode {
         <div class="sm-light" title="${esc(vtxt)}"><i class="r"></i><i class="y"></i><i class="g"></i></div>
         <div class="sm-ctext"><div class="sm-ans">${esc(a.head)}</div>
         <div class="sm-sub">${esc(a.sf)}</div>
+        ${a.extra ? `<div class="sm-sub sm-extra">${esc(a.extra)}</div>` : ''}
         <div class="sm-verdict">${esc(vtxt)}</div>
         ${where ? `<div class="sm-sub">Weakest: ${esc(where)}${ms.mode === 'across layers' ? ' (across the layers)' : ''}</div>` : ''}
         <div class="sm-kv">Max stress ${sig3((sum.maxStress || {}).value || 0)} MPa · deflection ${sig3((sum.maxDeflection || {}).value || 0)} mm</div>
@@ -668,8 +692,9 @@ export class SimMode {
         <div class="sm-est">Estimate: linear check, typical ${esc(mat.name || '')} values${rec.res.mesh ? `, ${esc(rec.res.level || rec.res.mesh.level || '')} mesh` : ''}</div></div>
       </div>
       ${warns.length ? `<div class="sm-warns">${warns.map((w) => `<div class="sm-warn">${esc(w.message)}</div>`).join('')}</div>` : ''}
-      <div class="sm-maps">${SIM_MAPS.map((m) => `<button class="${m.key === this.map ? 'on' : ''}" data-map="${m.key}" title="${esc(m.title)}">${esc(m.label)}</button>`).join('')}</div>
+      <div class="sm-maps">${SIM_MAPS.filter((m) => m.key !== 'strain' || (rec.surf && rec.surf.fields.strain)).map((m) => `<button class="${m.key === this.map ? 'on' : ''}" data-map="${m.key}" title="${esc(m.title)}">${esc(m.label)}</button>`).join('')}</div>
       <div class="sm-orient"><button class="btn" data-a="orient" title="Run the check for the PRINT tab's candidate orientations and pick the strongest">Try print orientations</button></div>
+      <div class="sm-orient sm-whatif"><button class="btn" data-a="report" title="One-page PDF: picture, answer and inputs">Report (PDF)</button><button class="btn" data-a="keep" title="Keep this result, change the design, run again and compare">Keep as reference</button><button class="btn" data-a="compare" title="Two results side by side">Compare…</button></div>
       <div class="sm-deform"><label title="Exaggerated deformed shape (0 = undeformed)">Deformed</label><input type="range" min="0" max="100" value="${this.deform}" data-a="deform"><span class="sm-dval">${this.deform <= 0 ? 'off' : '×' + sig3(this._deformScale || 0)}</span></div>`;
   }
 
@@ -692,9 +717,12 @@ export class SimMode {
       <div class="sm-adds"><button data-add="fixed">+ Fixed</button><button data-add="pin">+ Pin</button></div>
       <div class="pp-sec">Loads <span class="tcount">${lds.length}</span></div>
       <div class="sm-list">${lds.map((x) => this._row('loads', x)).join('') || '<div class="sm-none">None: add a force, pressure, torque or gravity</div>'}</div>
-      <div class="sm-adds"><button data-add="force">+ Force</button><button data-add="pressure">+ Pressure</button><button data-add="torque">+ Torque</button><button data-add="gravity">+ Gravity</button></div>
+      <div class="sm-adds"><button data-add="force">+ Force</button><button data-add="pressure">+ Pressure</button><button data-add="torque">+ Torque</button><button data-add="gravity">+ Gravity</button><button data-add="deflect" title="Snap fit: push faces a set distance, read the strain at the root">+ Deflect</button></div>
       <div class="pp-sec">Result</div>
       <div class="sm-result">${this._resultHtml()}</div>
+      <div class="pp-sec">What if <span class="tcount">${(s.sweeps || []).length || ''}</span></div>
+      <div class="sm-adds"><button data-a="sweep" title="Run the load case over a range of one parameter (e.g. wall 1.2 to 3 mm) and find the smallest value that meets the safety target">Parameter sweep…</button><button data-a="compare" title="Two results side by side">Compare…</button></div>
+      <div class="sm-result sm-sweeps">${sweepPanelHtml(this, s)}</div>
       <div class="pp-foot"><button class="btn primary" data-a="run"${this.job ? ' disabled' : ''}>Run</button><select data-a="level" title="Mesh: Draft is fast, Fine is more exact">${LEVELS.map(([v, l]) => `<option value="${v}"${((s.mesh && s.mesh.level) || 'draft') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
         <label class="sm-showl"><input type="checkbox" data-a="loads"${this.showLoads ? ' checked' : ''}> Loads</label></div>`;
     el.querySelectorAll('[data-a]').forEach((b) => {
@@ -709,6 +737,12 @@ export class SimMode {
         else if (a === 'cancel-run') this.cancel();
         else if (a === 'settings') this.openSettings(s);
         else if (a === 'orient') this.tryOrient();
+        else if (a === 'report') downloadReport(this);
+        else if (a === 'keep') keepReference(this);
+        else if (a === 'compare') openCompare(this);
+        else if (a === 'sweep') openSweep(this);
+        else if (a === 'sweep-use') useSweepValue(this);
+        else if (a === 'sweep-del') deleteSweep(this);
         else if (a === 'ok') this.endEdit(true);
         else if (a === 'cancel') this.endEdit(false);
         else if (a === 'del' || a === 'sup') { const it = b.closest('.sm-item'); if (a === 'del') this.removeItem(it.dataset.l, it.dataset.id); else this.toggleSuppress(it.dataset.l, it.dataset.id); }
@@ -716,6 +750,7 @@ export class SimMode {
     });
     el.querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => this.run('sim_' + b.dataset.add)));
     el.querySelectorAll('.sm-item').forEach((r) => (r.onclick = () => { const x = (s[r.dataset.l] || []).find((y) => y.id === r.dataset.id); if (x) { if (x.kind === 'gravity') this.startEdit('loads', 'gravity', x.id); else this.startEdit(r.dataset.l, x.kind, x.id); } }));
+    el.querySelectorAll('[data-sweepmetric]').forEach((b) => (b.onclick = () => { this.sweepMetric = b.dataset.sweepmetric; this._renderPanel(); }));
     el.querySelectorAll('[data-map]').forEach((b) => (b.onclick = () => { this.map = b.dataset.map; this._drawResult(); this._renderPanel(); }));
     const ed = el.querySelector('.sm-edit');
     if (ed) {
@@ -725,6 +760,8 @@ export class SimMode {
       }));
       const vi = ed.querySelector('[data-e=value]');
       if (vi) vi.oninput = () => { this.edit.value = vi.value; clearTimeout(this._gt); this._gt = setTimeout(() => this._drawGlyphs(), 250); };
+      const ii = ed.querySelector('[data-e=inner]');
+      if (ii) ii.onchange = () => { this.edit.inner = ii.checked; this._renderPanel(); };
       const di = ed.querySelector('[data-e=dir]');
       if (di) di.onchange = () => { this.edit.dir = di.value; this._drawGlyphs(); };
     }
