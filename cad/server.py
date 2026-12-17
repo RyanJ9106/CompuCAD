@@ -11,6 +11,7 @@ import traceback
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -22,6 +23,8 @@ WEB = ROOT / "web"
 STATE_FILE = ROOT / ".cadstate.json"
 
 app = FastAPI(title="CompuCAD")
+# compress big JSON answers (rebuild payloads, drawing views) for remote browsers; level 1 keeps it ~10 ms per MB
+app.add_middleware(GZipMiddleware, minimum_size=2048, compresslevel=1)
 
 
 class Hub:
@@ -68,9 +71,41 @@ def _set_current(p: Path):
     STATE_FILE.write_text(json.dumps({"current": _rel(p)}), encoding="utf-8")
 
 
+def _json_default(o):
+    """Values json.dumps can't write itself (what FastAPI's encoder would have turned them into)."""
+    import numpy as np
+    if isinstance(o, np.generic):
+        return o.item()
+    if isinstance(o, np.ndarray):
+        return o.tolist()
+    if isinstance(o, (set, frozenset)):
+        return list(o)
+    if isinstance(o, Path):
+        return str(o)
+    from fastapi.encoders import jsonable_encoder
+    return jsonable_encoder(o)
+
+
+def json_bytes(obj) -> bytes:
+    """The bytes JSONResponse(jsonable_encoder(obj)) would send, written in one json.dumps pass (FastAPI's encoder
+    walks every value of a big payload in Python first: 100-250 ms for a large part's rebuild payload)."""
+    return json.dumps(obj, ensure_ascii=False, allow_nan=False, indent=None, separators=(",", ":"),
+                      default=_json_default).encode("utf-8")
+
+
+class FastJSON(Response):
+    media_type = "application/json"
+
+    def render(self, content) -> bytes:
+        return json_bytes(content)
+
+
 def _guard(fn):
     try:
-        return fn()
+        out = fn()
+        if isinstance(out, (dict, list)):
+            return FastJSON(out)
+        return out
     except HTTPException:
         raise
     except Exception as exc:  # noqa: BLE001
@@ -757,6 +792,22 @@ async def _startup():
     PROJECTS.mkdir(exist_ok=True)
     EXPORTS.mkdir(exist_ok=True)
     asyncio.create_task(_watch())
+    if os.environ.get("FORGE_WARMUP", "1") != "0":
+        import threading
+        threading.Thread(target=_warm_up, name="warm-up", daemon=True).start()
+
+
+def _warm_up():
+    """Background start-up work so the first drawing view / PDF does not wait for it: the projection worker
+    process and matplotlib (fonts, PDF backend). FORGE_WARMUP=0 switches it off."""
+    time.sleep(1.0)   # let the first page load go first
+    try:
+        from .drawing import export as dexport
+        from .drawing import hlr
+        hlr.warm_up()
+        dexport.warm_up()
+    except Exception:  # noqa: BLE001
+        pass
 
 
 @app.get("/")

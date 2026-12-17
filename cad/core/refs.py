@@ -181,16 +181,24 @@ class _BodyIndex:
 
     def __init__(self, b):
         self.b = b
-        try:
-            from .ops import _bbox   # memoised per shape
-            self.diag = _bbox(b["shape"]).DiagonalLength
-        except Exception:  # noqa: BLE001
-            self.diag = 100.0
+        self._diag = None
         self._faces = None
         self._edges = None
         self._e2f = None
         self._etags = None
         self.tags = naming.body_tags(b)
+
+    @property
+    def diag(self):
+        """Diagonal of the body's optimal box (memoised per shape), measured on first use: a named face found
+        well inside the tolerance floor never needs it."""
+        if self._diag is None:
+            try:
+                from .ops import _bbox   # memoised per shape
+                self._diag = _bbox(self.b["shape"]).DiagonalLength
+            except Exception:  # noqa: BLE001
+                self._diag = 100.0
+        return self._diag
 
     def faces(self):
         if self._faces is None:
@@ -271,13 +279,17 @@ def _tag_dead(tags):
 
 def _geo_score(it, ent, tol):
     """(primary, secondary) distance of a face entry from the item's recorded geometry, and whether the F2
-    signature rules would have accepted it."""
+    signature rules would have accepted it. `tol` may be a callable (asked only when the distance is above the
+    smallest tolerance floor, which every tolerance exceeds)."""
     p, q = _vec(it.get("p")), _vec(it.get("q"))
     fi = ent["fi"]
     cd = float(np.linalg.norm(ent["c"] - p)) if p is not None else 0.0
     pt = q if q is not None else p
     prim = _point_dist(pt, ent["f"].wrapped) if pt is not None else 0.0
-    ok = prim <= tol
+    if callable(tol):
+        ok = prim <= min(REF_TOL_ABS, REF_TOL_LEGACY) or prim <= tol()
+    else:
+        ok = prim <= tol
     n, t = _unit(it.get("n")), it.get("t")
     if t and fi["t"] != t:
         ok = False
@@ -310,11 +322,11 @@ def _match_face_tag(it, bodies, cache):
             continue
         if len(cands) == 1:
             ix, ent = cands[0]
-            _p, _c, ok = _geo_score(it, ent, _tol(ix.diag, legacy))
+            _p, _c, ok = _geo_score(it, ent, lambda: _tol(ix.diag, legacy))
             return ent, None, not ok
         scored = []
         for ix, ent in cands:
-            prim, cd, ok = _geo_score(it, ent, _tol(ix.diag, legacy))
+            prim, cd, ok = _geo_score(it, ent, lambda ix=ix: _tol(ix.diag, legacy))
             scored.append((prim, cd, (ent, ok)))
         best, why = _choose(scored)
         if best is None:

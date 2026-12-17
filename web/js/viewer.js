@@ -15,6 +15,7 @@ import { JointsViewPart } from './viewer/joints.js';
 import { MotionViewPart } from './viewer/motion.js';
 import { SimViewPart } from './viewer/sim.js';
 import { ViewCube } from './viewer/viewcube.js';
+import { clearGroup } from './viewer/dispose.js';
 
 export {
   arcPoints, buildSketchLines, distSeg, ellipsePoints, entityPointIds, entityPolyline, planeBasis, regionMesh,
@@ -25,7 +26,8 @@ export class Viewer {
   constructor(canvas, cubeCanvas, labels) {
     this.canvas = canvas;
     this.labels = labels;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+    // no preserveDrawingBuffer (8C): frames are drawn on demand (requestRender), a capture renders first (screenshot())
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(window.devicePixelRatio);
     this.renderer.localClippingEnabled = true;
     this.scene = new THREE.Scene();
@@ -52,8 +54,78 @@ export class Viewer {
     this.resize();
     new ResizeObserver(() => this.resize()).observe(canvas.parentElement);
     this.applyCamera();
-    const loop = () => { this.render(); requestAnimationFrame(loop); };
-    requestAnimationFrame(loop);
+    this._installAutoDirty();
+    this._setupDirtyEvents();
+    this._frames = 0; this._raf = 0; this._d = false;
+    this._tick = () => {
+      this._raf = 0;
+      if (this._d) { this._d = false; this._frames++; this.render(); }
+    };
+    this._dirty = true;
+  }
+
+  // _dirty = true schedules one animation frame; nothing runs while the view is idle (no rAF loop)
+  get _dirty() { return this._d; }
+  set _dirty(v) { this._d = v; if (v && !this._raf) this._raf = requestAnimationFrame(this._tick); }
+
+  // Render on demand (8C). The loop above only draws when something asked for a frame:
+  //  - every Viewer method that is not a pure query marks the view dirty (_installAutoDirty, so camera moves, setBodies,
+  //    highlights, placements, joint / motion / sim updates ... need no extra call),
+  //  - pointer / key / wheel input on the viewport and clicks anywhere request a frame (_setupDirtyEvents),
+  //  - code that changes the scene directly (group.add, material colours, visibility, DOM overlays that depend on the
+  //    camera) calls viewer.requestRender().
+  requestRender() { this._dirty = true; }
+
+  // Compile the shader programs the dialogs, highlights and the sketcher use (translucent preview meshes, dashed lines,
+  // fat points ...) while the browser is idle after the first payload, so the first dialog / hover does not stall (8C).
+  warmUp() {
+    const V3 = THREE.Vector3, tri = new THREE.BufferGeometry().setFromPoints([new V3(0, 0, 0), new V3(1, 0, 0), new V3(0, 1, 0)]);
+    const clip = [new THREE.Plane(new V3(0, 0, 1), 1e6)];
+    const objs = [
+      new THREE.Mesh(tri, new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, clippingPlanes: clip })),
+      new THREE.Mesh(tri, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, clippingPlanes: clip, vertexColors: false })),
+      new THREE.Mesh(tri, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 })),
+      new THREE.Line(tri, new THREE.LineBasicMaterial({ transparent: true, opacity: 0.8, depthTest: false })),
+      new THREE.Line(tri, new THREE.LineBasicMaterial({ clippingPlanes: clip })),
+      new THREE.Line(tri, new THREE.LineDashedMaterial({ dashSize: 1, gapSize: 1, depthTest: false })),
+      new THREE.Points(tri, new THREE.PointsMaterial({ size: 5, sizeAttenuation: false, depthTest: false })),
+    ];
+    const g = new THREE.Group();
+    for (const o of objs) { o.frustumCulled = false; g.add(o); }
+    this.world.add(g);
+    try { this.renderer.compile(this.scene, this.camera); } catch (e) { /* best effort */ }
+    this.world.remove(g);
+    for (const o of objs) o.material.dispose();
+    tri.dispose();
+  }
+
+  _installAutoDirty() {
+    const QUERIES = new Set(['constructor', 'render', 'requestRender', 'pickAt', '_pickEdge', '_pickAxis', '_axisSegments', '_faceFromTri',
+      'ndc', 'ray', 'cursorWorld', 'toScreen', 'pixelSize', 'bodyMatrix', 'featMatrix', 'compMatrix', 'visibleBox', 'isDragging',
+      'getCosmeticThreads', 'getJointTriads', 'getHandles', 'getGhosts', 'simFaceTris', 'simProbe', 'screenshot', '_hover', '_hoverQueue', '_edgeSpheres',
+      '_followBody', '_wpp', '_handleByKey', '_labelFor', '_fmtHandle', '_manipHit', '_dirAt', '_simSamples', '_placed', '_installAutoDirty',
+      '_setupDirtyEvents', '_setupEvents', '_setupScene', '_cosmeticThreadLines', '_previewGroups', '_pvReuse', 'warmUp']);
+    const proto = Object.getPrototypeOf(this);
+    for (const name of Object.getOwnPropertyNames(proto)) {
+      const d = Object.getOwnPropertyDescriptor(proto, name);
+      if (QUERIES.has(name) || typeof d.value !== 'function') continue;
+      const f = d.value;
+      this[name] = function (...a) { this._dirty = true; return f.apply(this, a); };
+    }
+  }
+
+  _setupDirtyEvents() {
+    const mark = () => { this._dirty = true; };
+    for (const t of ['pointerdown', 'pointerup', 'wheel', 'gesturechange']) this.canvas.addEventListener(t, mark, { passive: true });
+    this.canvas.addEventListener('pointermove', mark, { passive: true });
+    window.addEventListener('pointerup', mark, true);
+    window.addEventListener('keydown', mark, true);
+    window.addEventListener('keyup', mark, true);
+    window.addEventListener('click', mark, true);
+    window.addEventListener('input', mark, true);
+    window.addEventListener('change', mark, true);
+    window.addEventListener('resize', mark);
+    document.addEventListener('visibilitychange', mark);
   }
 
   _setupScene() {
@@ -75,12 +147,13 @@ export class Viewer {
     if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
     s.background = tex;
     this.world = new THREE.Group(); s.add(this.world);
+    const freeing = (g) => { g.clear = () => { this._dirty = true; return clearGroup(g); }; return g; };   // groups that are rebuilt free their objects (8C)
     this.bodyGroup = new THREE.Group(); this.world.add(this.bodyGroup);
-    this.hlGroup = new THREE.Group(); this.world.add(this.hlGroup);
-    this.sketchGroup = new THREE.Group(); this.world.add(this.sketchGroup);
-    this.profileGroup = new THREE.Group(); this.world.add(this.profileGroup);
-    this.activeSketchGroup = new THREE.Group(); this.world.add(this.activeSketchGroup);
-    this.previewGroup = new THREE.Group(); this.world.add(this.previewGroup);
+    this.hlGroup = freeing(new THREE.Group()); this.world.add(this.hlGroup);
+    this.sketchGroup = freeing(new THREE.Group()); this.world.add(this.sketchGroup);
+    this.profileGroup = freeing(new THREE.Group()); this.world.add(this.profileGroup);
+    this.activeSketchGroup = freeing(new THREE.Group()); this.world.add(this.activeSketchGroup);
+    this.previewGroup = freeing(new THREE.Group()); this.world.add(this.previewGroup);
     this.planeGroup = new THREE.Group(); this.world.add(this.planeGroup);
     // grid (XY plane, Z up)
     this.grid = new THREE.Group();
@@ -144,7 +217,8 @@ export class Viewer {
     this.cube.render();
   }
 
-  screenshot() { this.render(); return this.renderer.domElement.toDataURL('image/png'); }
+  // a capture draws first: without preserveDrawingBuffer the canvas is only readable in the task that rendered it
+  screenshot() { this.render(); const url = this.renderer.domElement.toDataURL('image/png'); this._dirty = true; return url; }
 }
 
 // copy the section methods onto Viewer.prototype (same descriptors as class methods: non-enumerable)

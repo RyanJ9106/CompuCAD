@@ -13,11 +13,9 @@ from pathlib import Path
 
 import cadquery as cq
 import numpy as np
-from OCP.BRep import BRep_Tool
 from OCP.BRepMesh import BRepMesh_IncrementalMesh
-from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED
+from OCP.TopAbs import TopAbs_FACE
 from OCP.TopExp import TopExp
-from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS
 from OCP.TopTools import TopTools_IndexedMapOfShape
 
@@ -25,7 +23,7 @@ from .model import MATERIALS, body_stats, rebuild
 from .sketchgeo import Plane, compute_regions
 from .solver import check_constraints, solve_sketch
 from .core import assembly, naming
-from .tessellate import b64, mesh_face_simple, mesh_shape, triangulation_arrays
+from .tessellate import b64, face_triangles, mesh_face_simple, mesh_shape
 from .params import resolve_parameters
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -390,18 +388,13 @@ def _triangles(shape, tol, ang):
     TopExp.MapShapes_s(w, TopAbs_FACE, fmap)
     pos, idx, off = [], [], 0
     for i in range(1, fmap.Extent() + 1):
-        face = TopoDS.Face_s(fmap.FindKey(i))
-        loc = TopLoc_Location()
-        tri = BRep_Tool.Triangulation_s(face, loc)
-        if tri is None:
+        ft = face_triangles(TopoDS.Face_s(fmap.FindKey(i)))   # cached per face + triangulation
+        if ft is None:
             continue
-        nb = tri.NbNodes()
-        pts, t = triangulation_arrays(tri, loc)
-        if face.Orientation() == TopAbs_REVERSED:
-            t = t[:, [0, 2, 1]]
+        pts, t = ft
         pos.append(pts)
         idx.append(t + off)
-        off += nb
+        off += len(pts)
     P = np.concatenate(pos).astype(np.float32) if pos else np.zeros((0, 3), np.float32)
     I = np.concatenate(idx).astype(np.uint32).reshape(-1) if idx else np.zeros(0, np.uint32)
     return P, I
@@ -413,7 +406,8 @@ def _mesh_only(shape) -> dict:
         if shp is shape:
             _TOOL_MESH.move_to_end(k)
             return m
-    bb = shape.BoundingBox()
+    from .core.ops import optimal_box
+    bb = optimal_box(shape)   # = shape.BoundingBox(), skipping curved faces that cannot widen it
     tol = min(max(bb.DiagonalLength / 600.0, 0.01), 0.5)
     pos, idx = _triangles(shape, tol, 0.3)
     m = {"pos": b64(pos), "idx": b64(idx)}
@@ -471,7 +465,8 @@ def _preview_payload(project: dict, fid: str, statuses: list, have: set, tm=None
             tm.lap("pv_tool")
     out = {**empty, "mode": mode, "status": fst.get("status"), "op": op, "tool": tmesh}
     if tool is not None and tool.get("handles"):
-        out["handles"] = tool["handles"]  # JSON frame for the dialog's drag handles (e.g. revolve axis + ref)
+        from .features.pattern_mirror_move import resolve_ghost
+        out["handles"] = resolve_ghost(tool["handles"])  # JSON frame for the dialog's drag handles (e.g. revolve axis + ref)
     if mode != "before" or fst.get("status") not in ("ok", "warning"):
         return out
     before_keys = {b["key"] for b in before.bodies}
@@ -598,13 +593,55 @@ def sketch_project_payload(project: dict, sketch_id: str, sources: list) -> dict
     return {"plane": plane.to_dict(), "results": project_sources(state, Ctx(values), plane, sources or [])}
 
 
+def _write_3mf(shape, p, tolerance, angular):
+    """The 3MF cadquery's exporter writes (same meshes, same XML text and zip entries), with the meshes read through
+    numpy (`printing._tessellate`) and the vertex / triangle elements written as one formatted string each instead
+    of one ElementTree element per node (seconds -> a fraction on a big part)."""
+    import xml.etree.ElementTree as ET
+    from datetime import datetime
+    from zipfile import ZIP_DEFLATED, ZipFile
+
+    from cadquery.occ_impl.exporters.threemf import SCHEMAS, ThreeMFWriter
+
+    from .printing import _tessellate
+    shapes = list(shape) if isinstance(shape, cq.Compound) else [shape]
+    meshes = []
+    for sh in shapes:
+        V, T = _tessellate(sh, tolerance, angular)
+        if len(V) and len(T):
+            meshes.append((V, T))
+    model = ET.Element("model", {"xml:lang": "en-US", "xmlns": SCHEMAS.CORE}, unit="millimeter")
+    ET.SubElement(model, "metadata", name="Application").text = "CadQuery 3MF Exporter"
+    ET.SubElement(model, "metadata", name="CreationDate").text = datetime.now().isoformat()
+    resources = ET.SubElement(model, "resources")
+    for i in range(len(meshes)):
+        obj = ET.SubElement(resources, "object", id=str(i), name=f"CadQuery Shape {i}", type="model")
+        ET.SubElement(obj, "mesh").text = f"@@MESH{i}@@"
+    comp = ET.SubElement(resources, "object", id=str(len(meshes)), name="CadQuery Component", type="model")
+    comps = ET.SubElement(comp, "components")
+    for i in range(len(meshes)):
+        ET.SubElement(comps, "component", objectid=str(i))
+    build = ET.SubElement(model, "build")
+    ET.SubElement(build, "item", objectid=str(len(meshes)))
+    text = ET.tostring(model, xml_declaration=True, encoding="utf-8")
+    for i, (V, T) in enumerate(meshes):
+        body = ("<vertices>" + ('<vertex x="%r" y="%r" z="%r" />' * len(V)) % tuple(V.ravel().tolist()) + "</vertices>"
+                + "<triangles>" + ('<triangle v1="%d" v2="%d" v3="%d" />' * len(T)) % tuple(T.ravel().tolist())
+                + "</triangles>")
+        text = text.replace(f"<mesh>@@MESH{i}@@</mesh>".encode(), f"<mesh>{body}</mesh>".encode(), 1)
+    with ZipFile(str(p), "w", ZIP_DEFLATED, compresslevel=1) as zf:   # fast deflate: same content, ~5x quicker
+        zf.writestr("_rels/.rels", ThreeMFWriter._write_relationships(None))
+        zf.writestr("[Content_Types].xml", ThreeMFWriter._write_content_types(None))
+        zf.writestr("3D/3dmodel.model", text)
+
+
 def _write_shape(shape, fmt, p, tolerance, angular):
     if fmt == "stl":
         cq.exporters.export(shape, str(p), exportType="STL", tolerance=tolerance, angularTolerance=angular)
     elif fmt in ("step", "stp"):
         cq.exporters.export(shape, str(p), exportType="STEP")
     elif fmt == "3mf":
-        cq.exporters.export(shape, str(p), exportType="3MF", tolerance=tolerance, angularTolerance=angular)
+        _write_3mf(shape, p, tolerance, angular)
     elif fmt == "brep":
         shape.exportBrep(str(p))
     else:

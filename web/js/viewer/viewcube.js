@@ -28,8 +28,8 @@ export class ViewCube {
     this.scene.add(ax(new THREE.Vector3(2.0, 0, 0), 0xd9534f), ax(new THREE.Vector3(0, 2.0, 0), 0x5cb85c), ax(new THREE.Vector3(0, 0, 2.0), 0x428bca));
     this.hl = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), new THREE.MeshBasicMaterial({ color: 0x3d9df3, transparent: true, opacity: 0.6, depthTest: false }));
     this.hl.visible = false; this.scene.add(this.hl);
-    canvas.addEventListener('pointermove', (e) => this._move(e));
-    canvas.addEventListener('pointerleave', () => { this.hl.visible = false; });
+    canvas.addEventListener('pointermove', (e) => { this._move(e); this.viewer.requestRender(); });
+    canvas.addEventListener('pointerleave', () => { this.hl.visible = false; this.viewer.requestRender(); });
     canvas.addEventListener('click', (e) => this._click(e));
     this.canvas = canvas;
     this._fixTextures();

@@ -134,6 +134,18 @@ def shutdown():
         _drop_worker()
 
 
+def warm_up():
+    """Start the projection worker ahead of the first drawing view (the server calls this in a background thread
+    at start-up; ~1 s saved on the first view). No-op when views run in process."""
+    if os.environ.get("FORGE_HLR_WORKER", "1") == "0":
+        return
+    with _WLOCK:
+        try:
+            _worker()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def _project(breps, basis, limit, clip=None, tags=None, extra=None):
     """(segments, approx, error). Exact within `limit` seconds, else mesh-based. With `clip` (a section line) the shapes
     are cut first and `extra` (a dict) receives the pieces and the cut faces' outlines (hlr_core.section_shapes)."""

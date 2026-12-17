@@ -6,7 +6,7 @@ from collections import OrderedDict
 import cadquery as cq
 import numpy as np
 
-from .ops import _bbox_overlap, _is_valid, _solid_volume, shape_bbox
+from .ops import _bbox_overlap_exact, _is_valid, _solid_volume, shape_bbox
 from .state import _solids
 
 MATERIALS = {"PLA": 1.24, "PETG": 1.27, "ABS": 1.04, "ASA": 1.07, "TPU": 1.21, "Nylon": 1.14,
@@ -47,7 +47,7 @@ def interference(state, placed=None):
     for i in range(len(bs)):
         for j in range(i + 1, len(bs)):
             a, b = bs[i], bs[j]
-            if not _bbox_overlap(shp[i], shp[j]):
+            if not _bbox_overlap_exact(shp[i], shp[j]):
                 continue
             try:
                 inter = shp[i].intersect(shp[j])

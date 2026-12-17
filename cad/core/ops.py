@@ -68,9 +68,133 @@ class _ShapeMemo:
             pass
         return v
 
+    def get(self, shape):
+        """The memoised value of `shape`, or None when it was never measured (computes nothing)."""
+        try:
+            key = (shape, shape.wrapped.Orientation())
+            v = self.data[key]
+        except (KeyError, TypeError, AttributeError):
+            return None
+        self.data.move_to_end(key)
+        return v
+
 
 _solid_volume = _ShapeMemo(lambda s: float(s.Volume()))
-_face_bbox = _ShapeMemo(lambda f: f.BoundingBox(), size=20000)
+
+# Optimal box of a face as OCCT gives it right now (BRepBndLib.AddOptimal, default arguments = cadquery's
+# BoundingBox): it depends on the face's geometry and on the triangulation the face carries (nodes + deflection
+# when it has one), so it is kept per face together with that triangulation and recomputed when it changes.
+_FACE_NOW: "OrderedDict[int, tuple]" = OrderedDict()
+
+
+def _face_box_now(f):
+    """Bnd_Box = AddOptimal of TopoDS face `f` in its current state (memoised per face + triangulation)."""
+    from OCP.BRep import BRep_Tool
+    from OCP.TopLoc import TopLoc_Location
+    tri = BRep_Tool.Triangulation_s(TopoDS.Face_s(f), TopLoc_Location())
+    key = hash(f)
+    e = _FACE_NOW.get(key)
+    if e is not None and e[1] is tri and e[0].IsSame(f):
+        _FACE_NOW.move_to_end(key)
+        return e[2]
+    b = Bnd_Box()
+    BRepBndLib.AddOptimal_s(f, b)
+    _FACE_NOW[key] = (f, tri, b)
+    while len(_FACE_NOW) > 40000:
+        _FACE_NOW.popitem(last=False)
+    return b
+
+
+_face_bbox = _ShapeMemo(lambda f: BoundBox(_face_box_now(f.wrapped)), size=20000)
+
+# Surface types whose optimal box OCCT builds from the face's edges (cheap). Any other face (torus, sphere, B-spline,
+# surface of revolution / extrusion, offset ...) runs a numerical optimisation: a torus fillet corner takes ~20 ms.
+_EDGE_BOXED = None
+
+
+def _cheap_face(f):
+    """True when the optimal box of TopoDS face `f` is cheap (planes, cylinders, cones)."""
+    global _EDGE_BOXED
+    if _EDGE_BOXED is None:
+        from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Plane
+        _EDGE_BOXED = (GeomAbs_Plane, GeomAbs_Cylinder, GeomAbs_Cone)
+    try:
+        from OCP.BRepAdaptor import BRepAdaptor_Surface
+        return BRepAdaptor_Surface(TopoDS.Face_s(f), False).GetType() in _EDGE_BOXED
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _loose_box(f):
+    """A box that surely contains the optimal box of TopoDS shape `f` (with or without its triangulation): the plain
+    BRepBndLib.Add boxes (surface patch / triangulation + tolerances), widened a little. Cheap."""
+    b = Bnd_Box()
+    BRepBndLib.Add_s(f, b, False)
+    BRepBndLib.Add_s(f, b, True)
+    if not b.IsVoid():
+        b.Enlarge(1e-5)
+    return b
+
+
+def _box_inside(inner, outer):
+    """Bnd_Box `inner` lies inside Bnd_Box `outer`."""
+    if inner.IsVoid():
+        return True
+    if outer.IsVoid():
+        return False
+    a, b = inner.Get(), outer.Get()
+    return b[0] <= a[0] and b[1] <= a[1] and b[2] <= a[2] and a[3] <= b[3] and a[4] <= b[4] and a[5] <= b[5]
+
+
+def _faces_of(w):
+    faces = []
+    ex = TopExp_Explorer(w, TopAbs_FACE)
+    while ex.More():
+        faces.append(ex.Current())
+        ex.Next()
+    return faces
+
+
+def _union_boxes(faces, box_of):
+    """Union of the optimal boxes of `faces` (TopoDS faces) = the optimal box of a shape made of them, computing
+    as few expensive face boxes as possible: `box_of(face)` gives a face's optimal box (Bnd_Box); a face whose
+    optimal box is costly (curved, not built from its edges) and whose loose box already lies inside the union of
+    the others cannot change the union, so it is never measured. The result is identical to the full union (same
+    numbers): those faces only ever add points that are already inside."""
+    u = Bnd_Box()
+    later = []
+    for f in faces:
+        if _cheap_face(f):
+            u.Add(box_of(f))
+        else:
+            later.append(f)
+    for f in later:
+        if not _box_inside(_loose_box(f), u):
+            u.Add(box_of(f))
+    return u
+
+
+def _memo_face_box(f):
+    """Optimal box of TopoDS face f (memoised, Bnd_Box)."""
+    return _face_bbox(cq.Shape.cast(f)).wrapped
+
+
+def optimal_box(s):
+    """Same as `s.BoundingBox()` (OCCT optimal box, triangulations used where the faces have them) of a cadquery
+    shape, but expensive face boxes inside the box of the rest are skipped (see `_union_boxes`). It reflects the
+    shape as it is now (used where the box sizes a tessellation): face boxes are reused only while the face keeps
+    the triangulation it had when it was measured (`_face_box_now`)."""
+    w = s.wrapped
+    try:
+        if _faces_only(w):
+            faces = _faces_of(w)
+            if faces:
+                u = _union_boxes(faces, _face_box_now)
+                if not u.IsVoid():
+                    return BoundBox(u)
+    except Exception:  # noqa: BLE001
+        pass
+    return s.BoundingBox()
 
 
 def _faces_only(w):
@@ -81,19 +205,14 @@ def _faces_only(w):
 def _bbox_of(s):
     """Optimal bounding box. Of a shape with many faces (and no free edges): the union of its faces' (memoised) optimal boxes, the
     same box OCCT computes for the whole solid (it adds the faces one by one), but after a boolean only the new
-    or changed faces are measured (an optimal box of a big filleted part costs 0.5 s and more)."""
+    or changed faces are measured (an optimal box of a big filleted part costs 0.5 s and more), and curved faces
+    inside the box of the others are not measured at all (`_union_boxes`)."""
     try:
         w = s.wrapped
         if _faces_only(w):   # the faces alone give the whole box
-            faces = []
-            ex = TopExp_Explorer(w, TopAbs_FACE)
-            while ex.More():
-                faces.append(ex.Current())
-                ex.Next()
+            faces = _faces_of(w)
             if len(faces) >= 16:
-                u = Bnd_Box()
-                for f in faces:
-                    u.Add(_face_bbox(cq.Shape.cast(f)).wrapped)
+                u = _union_boxes(faces, _memo_face_box)
                 if not u.IsVoid():
                     return BoundBox(u)
     except Exception:  # noqa: BLE001
@@ -114,7 +233,38 @@ def _fuse_all(shapes):
     return shapes[0].fuse(*shapes[1:]).clean()
 
 
+def _gate_bbox_of(s):
+    """A box containing shape `s`, for pre-filters only: its optimal box when that is known already, else the union
+    of `_gate_face_box`es (the slow optimal boxes of curved faces are replaced by loose ones)."""
+    hit = _bbox.get(s)
+    if hit is not None:
+        return hit
+    try:
+        w = s.wrapped
+        if _faces_only(w):
+            u = Bnd_Box()
+            for f in _faces_of(w):
+                u.Add(_gate_face_box(f).wrapped)
+            if not u.IsVoid():
+                return BoundBox(u)
+    except Exception:  # noqa: BLE001
+        pass
+    return _bbox(s)
+
+
+_gate_bbox = _ShapeMemo(_gate_bbox_of)
+
+
 def _bbox_overlap(a, b, tol=1e-3):
+    """The boxes of a and b meet (within tol): a pre-filter only (the boxes may be a little loose, see `_gate_bbox`),
+    so a True answer must always be followed by the exact test (boolean, distance) it guards."""
+    A, B = _gate_bbox(a), _gate_bbox(b)
+    return not (A.xmax < B.xmin - tol or B.xmax < A.xmin - tol or A.ymax < B.ymin - tol or
+                B.ymax < A.ymin - tol or A.zmax < B.zmin - tol or B.zmax < A.zmin - tol)
+
+
+def _bbox_overlap_exact(a, b, tol=1e-3):
+    """Like `_bbox_overlap`, with the optimal boxes."""
     A, B = _bbox(a), _bbox(b)
     return not (A.xmax < B.xmin - tol or B.xmax < A.xmin - tol or A.ymax < B.ymin - tol or
                 B.ymax < A.ymin - tol or A.zmax < B.zmin - tol or B.zmax < A.zmin - tol)
@@ -131,11 +281,23 @@ def _faces_near(s, box, tol):
     ex = TopExp_Explorer(s.wrapped, TopAbs_FACE)
     while ex.More():
         f = ex.Current()
-        fb = _face_bbox(cq.Shape.cast(f))
+        fb = _gate_face_box(f)
         if _boxes_meet(fb, box, tol):
             out.append((f, fb))
         ex.Next()
     return out
+
+
+def _gate_face_box(f):
+    """A box of TopoDS face f good enough for a pre-filter (it contains the face): the memoised optimal box when
+    there is one or it is cheap, else the loose box (never runs the slow optimisation of a curved face)."""
+    sh = cq.Shape.cast(f)
+    fb = _face_bbox.get(sh)
+    if fb is not None:
+        return fb
+    if _cheap_face(f):
+        return _face_bbox(sh)
+    return BoundBox(_loose_box(f))
 
 
 def _inside(solid_shape, point_shape):
@@ -164,8 +326,8 @@ def _touches(a, b):
     try:
         if not (_faces_only(a.wrapped) and _faces_only(b.wrapped)):
             raise ValueError("free edges")
-        fa = _faces_near(a, _bbox(b), tol)
-        fb = _faces_near(b, _bbox(a), tol)
+        fa = _faces_near(a, _gate_bbox(b), tol)
+        fb = _faces_near(b, _gate_bbox(a), tol)
         # face pairs whose boxes meet, nearest boxes first: the first pair closer than 1e-4 decides
         pairs = sorted(((x, y) for x in fa for y in fb if _boxes_meet(x[1], y[1], tol)),
                        key=lambda p: -_box_overlap_amount(p[0][1], p[1][1]))
@@ -251,6 +413,37 @@ def _common(a, b):
     return res
 
 
+_BOOL_MEMO: "OrderedDict" = OrderedDict()
+
+
+def _bool_memo(kind, a, b, fn):
+    """Result of boolean `kind` of shapes a and b, memoised for the last few pairs (shapes are immutable): a check
+    that needs the result first (a batched pattern) and the operation that keeps it run the boolean once."""
+    try:
+        key = (kind, a, a.wrapped.Orientation(), b, b.wrapped.Orientation())
+        hash(key)
+    except Exception:  # noqa: BLE001
+        return fn()
+    if key in _BOOL_MEMO:
+        _BOOL_MEMO.move_to_end(key)
+        return _BOOL_MEMO[key]
+    res = fn()
+    _BOOL_MEMO[key] = res
+    if len(_BOOL_MEMO) > 8:
+        _BOOL_MEMO.popitem(last=False)
+    return res
+
+
+def cut_result(base, tool):
+    """`base` cut by `tool`, cleaned (memoised)."""
+    return _bool_memo("cut", base, tool, lambda: _clean_result(base.cut(tool)))
+
+
+def fuse_result(base, tool):
+    """`base` fused with `tool`, cleaned (memoised)."""
+    return _bool_memo("fuse", base, tool, lambda: _clean_result(base.fuse(tool)))
+
+
 def _common_volume(a, b):
     try:
         return _volume(_common(a, b))
@@ -275,6 +468,18 @@ def _check_valid(shape):
 
 # memoised: the validity gate checks every result body, and body_stats (the payload) checks it again
 _is_valid = _ShapeMemo(_check_valid)
+
+
+def carry_valid(src, dst, trsf):
+    """`dst` is a rigid copy of `src` (gp_Trsf `trsf` without scaling): when `src` is known to be valid, so is
+    `dst` (BRepCheck would only repeat the same checks on moved geometry), so the validity gate skips it."""
+    try:
+        if abs(abs(trsf.ScaleFactor()) - 1.0) > 1e-12:
+            return
+        if _is_valid.get(src) is True and _is_valid.get(dst) is None:
+            _is_valid.data[(dst, dst.wrapped.Orientation())] = True
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def self_intersects(shape):
@@ -378,7 +583,7 @@ def _checked_boolean(op, base, tool, expect=None, name="body", allow_consume=Fal
         if not _bbox_overlap(base, tool):
             res, v1 = base, v0
         else:
-            res = _clean_result(base.cut(tool))
+            res = cut_result(base, tool)
             v1 = _volume(res)
         if v0 - v1 <= eps:
             if res is not base and _common_volume(base, tool) > max(eps, 1e-6 * v0):
@@ -519,7 +724,10 @@ def _join(state, tool, targets, base_id):
         return affected
     before = {id(c): _volume(c["shape"]) for c in cands}
     v_before = sum(before.values()) + _volume(tool)
-    fused = _clean_result(cands[0]["shape"].fuse(tool, *[c["shape"] for c in cands[1:]]))
+    if len(cands) == 1:
+        fused = fuse_result(cands[0]["shape"], tool)
+    else:
+        fused = _clean_result(cands[0]["shape"].fuse(tool, *[c["shape"] for c in cands[1:]]))
     pieces = _solids(fused)
     if not pieces:
         raise FeatureError("Join failed: the geometry kernel returned no solid")

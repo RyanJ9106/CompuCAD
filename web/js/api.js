@@ -33,12 +33,27 @@ export const api = {
   },
 };
 
+// 8C: a mesh is decoded once (decodedMesh) and the typed arrays are what the viewer's mesh cache keeps;
+// decodeF32 / decodeU32 pass already decoded arrays through.
+export function decodedMesh(m) {
+  if (!m || m._dec) return m;
+  const o = { ...m, _dec: true };
+  if (typeof m.pos === 'string') o.pos = decodeF32(m.pos);
+  if (typeof m.nrm === 'string') o.nrm = decodeF32(m.nrm);
+  if (typeof m.idx === 'string') o.idx = decodeU32(m.idx);
+  if (typeof m.edgePos === 'string') o.edgePos = decodeF32(m.edgePos);
+  o.bytes = (o.pos ? o.pos.byteLength : 0) + (o.nrm ? o.nrm.byteLength : 0) + (o.idx ? o.idx.byteLength : 0) + (o.edgePos ? o.edgePos.byteLength : 0);
+  return o;
+}
+
 export function decodeF32(b64) {
+  if (typeof b64 !== 'string') return b64;
   const bin = atob(b64); const buf = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
   return new Float32Array(buf.buffer);
 }
 export function decodeU32(b64) {
+  if (typeof b64 !== 'string') return b64;
   const bin = atob(b64); const buf = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
   return new Uint32Array(buf.buffer);

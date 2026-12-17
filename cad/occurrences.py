@@ -73,16 +73,33 @@ def build_cq_assembly(occs, name="Assembly"):
     bodies. Root-component bodies are direct children. Instances of one component share the component name with a
     numeric suffix added by the caller (name the occurrence group first)."""
     import cadquery as cq
+    # every name in a cq.Assembly tree must be unique (a component "Lid" holding a body "Lid" would fail): names
+    # that are taken get " (2)", " (3)"...; component names are given out first, so they stay as named
+    used = {name}
+
+    def uniq(nm):
+        nm = nm or "Part"
+        out, k = nm, 2
+        while out in used:
+            out, k = f"{nm} ({k})", k + 1
+        used.add(out)
+        return out
+
+    comp_name = {}
+    for o in occs:
+        key = o.get("group", o["cid"])
+        if o["cid"] and key not in comp_name:
+            comp_name[key] = uniq(o["comp"])
     root = cq.Assembly(name=name)
     kids = {}
     for o in occs:
         if not o["cid"]:
-            root.add(o["shape"], name=o["name"], color=_rgb(o["color"]) if o["color"] else None)
+            root.add(o["shape"], name=uniq(o["name"]), color=_rgb(o["color"]) if o["color"] else None)
             continue
         key = o.get("group", o["cid"])
         if key not in kids:
-            kids[key] = (cq.Assembly(name=o["comp"]), o["M"])
-        kids[key][0].add(o["shape"], name=o["name"], color=_rgb(o["color"]) if o["color"] else None)
+            kids[key] = (cq.Assembly(name=comp_name[key]), o["M"])
+        kids[key][0].add(o["shape"], name=uniq(o["name"]), color=_rgb(o["color"]) if o["color"] else None)
     for sub, M in kids.values():
         root.add(sub, name=sub.name, loc=assembly.to_location(M))
     return root

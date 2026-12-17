@@ -11,6 +11,7 @@
 // setPreviewIssues() draws lost references / bad edges in red.
 import * as THREE from 'three';
 import { decodeF32, decodeU32 } from '../api.js';
+import { clearGroup } from './dispose.js';
 
 export const PREVIEW_COLORS = { new: 0x3d9df3, join: 0x3d9df3, cut: 0xe5534b, intersect: 0xe6c84a, modify: 0xff8c1a };
 const ISSUE_COLOR = 0xff1f4f; // red-magenta: must read against the orange modify preview
@@ -32,26 +33,28 @@ export class PreviewPart {
   setPreviewBodies(pv) {
     this._previewGroups();
     const grp = this.featurePreview;
-    for (const o of [...grp.children]) { grp.remove(o); o.geometry.dispose(); o.material.dispose(); }
+    // 8C: meshes whose geometry did not change since the last preview are kept (matched by signature + source data)
+    const prev = new Map();
+    for (const o of [...grp.children]) { grp.remove(o); if (o.userData.pvSig) { const l = prev.get(o.userData.pvSig) || []; l.push(o); prev.set(o.userData.pvSig, l); } else { o.geometry.dispose(); o.material.dispose(); } }
     const hadGhost = this._pvGhost.size > 0;
     this._pvGhost = new Set((pv && pv.modified) || []);
     this.previewState = null;
     if (pv) {
       const parts = [];
       for (const b of pv.bodies || []) {
-        const data = b.mesh || this.meshCache.get(b.key);
+        const data = b.mesh ? this.cacheMesh(b.key, b.mesh) : this.meshCache.get(b.key);   // "pv:<key>": kept so the server need not resend it (have)
         if (!data) continue;
-        this.meshCache.set(b.key, data); // "pv:<key>": kept so the server need not resend it (have)
         // cut/intersect: the body as it will be (the tool shows in red/yellow); modify features: orange
         // b.op (parts library): a tool body of its own, coloured by what it does (join blue, cut red)
         const color = b.op ? (PREVIEW_COLORS[b.op] ?? PREVIEW_COLORS.join)
           : pv.op === 'cut' || pv.op === 'intersect' ? new THREE.Color(b.color || '#8fa9c4').getHex() : (PREVIEW_COLORS[pv.op] ?? PREVIEW_COLORS.modify);
-        parts.push(this._placed(this._previewMesh(data, color, 0.5, 'result', b.id), this.compMatrix(b.component || pv.component)));
+        parts.push(this._placed(this._pvReuse(prev, data, color, 0.5, 'result', b.id), this.compMatrix(b.component || pv.component)));
       }
-      if (pv.tool) parts.push(this._placed(this._previewMesh(pv.tool, PREVIEW_COLORS[pv.op] ?? PREVIEW_COLORS.join, 0.35, 'tool', null), this.compMatrix(pv.component)));
+      if (pv.tool) parts.push(this._placed(this._pvReuse(prev, pv.tool, PREVIEW_COLORS[pv.op] ?? PREVIEW_COLORS.join, 0.35, 'tool', null), this.compMatrix(pv.component)));
       for (const p of parts) grp.add(...p);
       this.previewState = { mode: pv.mode, op: pv.op || null, ghosted: [...this._pvGhost] };
     }
+    for (const l of prev.values()) for (const o of l) { o.geometry.dispose(); o.material.dispose(); }
     if (hadGhost) this.applyDisplayMode(); // restores previously ghosted bodies, then re-ghosts the current set
     else this._applyPreviewGhost();
     if (this._ghostShown) this._hidePreviewTool(true);   // a drag ghost (manipulator.js) stands in for the tool
@@ -59,7 +62,25 @@ export class PreviewPart {
 
   // Stage 5.0: preview meshes of a feature in a placed component are drawn at its placement
   _placed(objs, M) {
-    if (M) for (const o of objs) { o.matrixAutoUpdate = false; o.matrix.copy(M); o.updateMatrixWorld(true); }
+    for (const o of objs) {
+      if (M) { o.matrixAutoUpdate = false; o.matrix.copy(M); o.updateMatrixWorld(true); }
+      else if (!o.matrixAutoUpdate) { o.matrixAutoUpdate = true; o.position.set(0, 0, 0); o.quaternion.identity(); o.scale.set(1, 1, 1); o.updateMatrix(); o.updateMatrixWorld(true); }   // reused mesh that was placed before
+    }
+    return objs;
+  }
+
+  _pvReuse(prev, data, color, opacity, role, bodyId) {
+    const clip = !!this.sectionPlane;
+    const sig = `${role}|${bodyId}|${color}|${opacity}|${clip}|${data.pos.length}|${data.idx.length}`;
+    const l = prev.get(sig);
+    if (l && l.length >= 2) {
+      const mesh = l.find((o) => o.userData.role === role), lines = l.find((o) => o.userData.role === role + '-edges');
+      const s = mesh && mesh.userData.src;
+      if (mesh && lines && s && (s === data || (s.pos === data.pos && s.idx === data.idx && s.nrm === data.nrm))) { prev.delete(sig); return [mesh, lines]; }
+    }
+    const objs = this._previewMesh(data, color, opacity, role, bodyId);
+    for (const o of objs) o.userData.pvSig = sig;
+    objs[0].userData.src = data;
     return objs;
   }
 
@@ -104,7 +125,7 @@ export class PreviewPart {
   setPreviewIssues(list) {
     this._previewGroups();
     const grp = this.featureIssues;
-    for (const o of [...grp.children]) { grp.remove(o); o.geometry.dispose(); o.material.dispose(); }
+    clearGroup(grp);
     const pts = [];
     for (const it of list || []) {
       const b = it.bodyId != null ? this.bodies.get(it.bodyId) : null;
@@ -127,7 +148,7 @@ export class PreviewPart {
         g.setAttribute('position', src.getAttribute('position'));
         g.setIndex(new THREE.BufferAttribute(src.index.array.slice(f.s, f.s + f.c), 1));
         const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: ISSUE_COLOR, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide }));
-        m.raycast = noRaycast; m.userData = { kind: 'issue' };
+        m.raycast = noRaycast; m.userData = { kind: 'issue', sharedPos: true };
         this._followBody(m, b);
         grp.add(m);
       } else if (Array.isArray(it.p) && it.p.length === 3 && it.p.every(Number.isFinite)) {

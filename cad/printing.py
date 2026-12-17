@@ -81,9 +81,7 @@ def body_mesh(shape, tol=0.05, ang=0.2, planar=False):
     """(V [n,3], T [m,3]) welded triangle mesh of a solid (outward winding; one mesh of the whole solid, so shared
     edges match and the result is closed). planar=True also returns P [m] bool: triangle lies on a planar face (only
     those can sit flat on the bed; a sphere's bottom facet must not count)."""
-    verts, tris = shape.tessellate(tol, ang)
-    V = np.array([[v.x, v.y, v.z] for v in verts], dtype=float).reshape(-1, 3)
-    T = np.array(tris, dtype=np.int64).reshape(-1, 3)
+    V, T = _tessellate(shape, tol, ang)
     P = np.zeros(len(T), dtype=bool)
     if planar and len(T):
         from OCP.BRep import BRep_Tool
@@ -105,6 +103,76 @@ def body_mesh(shape, tol=0.05, ang=0.2, planar=False):
     T2 = inv[T]
     keep = (T2[:, 0] != T2[:, 1]) & (T2[:, 1] != T2[:, 2]) & (T2[:, 0] != T2[:, 2])
     return (V2, T2[keep], P[keep]) if planar else (V2, T2[keep])
+
+
+def _raw_nodes(face, loc):
+    """(untransformed nodes, triangles with outward winding, loc) of a meshed face."""
+    from OCP.BRep import BRep_Tool
+    from OCP.TopAbs import TopAbs_REVERSED
+    from OCP.TopLoc import TopLoc_Location
+    from .tessellate import triangulation_arrays
+    tri = BRep_Tool.Triangulation_s(face, TopLoc_Location())
+    pts, tris = triangulation_arrays(tri, TopLoc_Location())
+    if face.Orientation() == TopAbs_REVERSED:
+        tris = tris[:, [0, 2, 1]]
+    return pts, tris, loc
+
+
+def _occt_transformed(pts, tris, loc):
+    """Points as `gp_Pnt.Transformed(loc.Transformation())` gives them (same operations in the same order, so the
+    same floats): identity -> + 0.0 (-0.0 becomes 0.0 like the identity transform), translation -> + t, rotation
+    -> row . p + t. None for other transforms (scale, mirror): the caller takes the node by node path."""
+    from OCP.gp import gp_CompoundTrsf, gp_Identity, gp_Rotation, gp_Translation
+    if loc.IsIdentity():
+        return pts + 0.0, tris
+    tr = loc.Transformation()
+    form = tr.Form()
+    t = tr.TranslationPart()
+    t = np.array([t.X(), t.Y(), t.Z()])
+    if form == gp_Identity:
+        return pts + 0.0, tris
+    if form == gp_Translation:
+        return pts + t, tris
+    if form in (gp_Rotation, gp_CompoundTrsf) and tr.ScaleFactor() == 1.0:
+        m = tr.HVectorialPart()
+        x, y, z = pts[:, 0], pts[:, 1], pts[:, 2]
+        out = np.empty_like(pts)
+        for r in range(3):
+            out[:, r] = m.Value(r + 1, 1) * x + m.Value(r + 1, 2) * y + m.Value(r + 1, 3) * z
+        return out + t, tris
+    return None
+
+
+def _tessellate(shape, tol, ang):
+    """(V [n,3] float, T [m,3] int64) = `shape.tessellate(tol, ang)` (same meshing call, same face order, same
+    numbers), read with numpy and the per-face cache of cad/tessellate.py instead of one Vector per node."""
+    from OCP.BRep import BRep_Tool
+    from OCP.TopLoc import TopLoc_Location
+    from .tessellate import face_triangles
+    shape.mesh(tol, ang)
+    Vs, Ts, off = [], [], 0
+    for f in shape.Faces():
+        loc = TopLoc_Location()
+        if BRep_Tool.Triangulation_s(f.wrapped, loc) is None:
+            continue
+        if loc.IsIdentity():
+            pts, tri = face_triangles(f.wrapped)
+            pts = pts + 0.0
+        else:   # located face (a placed part): raw nodes moved with OCCT's own operation order
+            tri = None
+            pts = _occt_transformed(*_raw_nodes(f.wrapped, loc))
+            if pts is not None:
+                pts, tri = pts
+        if pts is None:   # a scaled / mirrored location: the plain path, which transforms node by node
+            verts, tris = shape.tessellate(tol, ang)
+            return (np.array([[v.x, v.y, v.z] for v in verts], dtype=float).reshape(-1, 3),
+                    np.array(tris, dtype=np.int64).reshape(-1, 3))
+        Vs.append(pts)
+        Ts.append(tri + off)
+        off += len(pts)
+    V = np.concatenate(Vs) if Vs else np.zeros((0, 3))
+    T = np.concatenate(Ts).astype(np.int64) if Ts else np.zeros((0, 3), dtype=np.int64)
+    return V, T
 
 
 def tri_data(V, T):
@@ -330,17 +398,27 @@ def orient_group(project, state, g, pr):
 def _rest_mask_mesh(c, over, part, V, T):
     """Overhang triangles (centroids c) with a triangle of another part at most REST_GAP straight below (mesh rays)."""
     rest = np.zeros(len(c), dtype=bool)
+    if not over.any():
+        return rest
     a, b, d = V[T[:, 0]], V[T[:, 1]], V[T[:, 2]]
     e1, e2 = b - a, d - a
+    lo_all = np.minimum(np.minimum(a, b), d)
+    hi_all = np.maximum(np.maximum(a, b), d)
+    grid = _XYGrid(lo_all, hi_all)
     for i, o in _rest_probes(c, over):
-        sel = part != part[i]
-        lo = np.minimum(np.minimum(a[sel], b[sel]), d[sel])
-        hi = np.maximum(np.maximum(a[sel], b[sel]), d[sel])
+        # candidates: triangles whose XY box contains the probe (grid cell), of another part; then the same
+        # box test and ray test as before on just those (same answer, without scanning every triangle)
+        cand = grid.at(o)
+        if not len(cand):
+            continue
+        cand = cand[part[cand] != part[i]]
+        lo, hi = lo_all[cand], hi_all[cand]
         near = (lo[:, 0] <= o[0]) & (hi[:, 0] >= o[0]) & (lo[:, 1] <= o[1]) & (hi[:, 1] >= o[1]) & (lo[:, 2] <= o[2]) \
             & (hi[:, 2] >= o[2] - REST_GAP)
         if not near.any():
             continue
-        A, E1, E2 = a[sel][near], e1[sel][near], e2[sel][near]
+        sel = cand[near]
+        A, E1, E2 = a[sel], e1[sel], e2[sel]
         dvec = np.array([0.0, 0.0, -1.0])
         pv = np.cross(dvec, E2)
         det = np.einsum("ij,ij->i", E1, pv)
@@ -354,6 +432,41 @@ def _rest_mask_mesh(c, over, part, V, T):
         hit = ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (t >= 0) & (t <= REST_GAP)
         rest[i] |= bool(hit.any())
     return rest
+
+
+class _XYGrid:
+    """Uniform XY grid over triangle boxes (lo, hi [m,3]): `at(p)` = indices of the triangles whose XY box may contain
+    p (a superset; every triangle whose box contains p is listed)."""
+
+    def __init__(self, lo, hi):
+        self.x0, self.y0 = float(lo[:, 0].min()), float(lo[:, 1].min())
+        ext = max(float(hi[:, 0].max()) - self.x0, float(hi[:, 1].max()) - self.y0, 1e-9)
+        n = int(max(1, min(256, math.sqrt(len(lo)) / 2)))
+        self.h = ext / n * (1 + 1e-9)
+        self.n = n
+        i0 = np.clip(((lo[:, 0] - self.x0) // self.h).astype(np.int64), 0, n - 1)
+        i1 = np.clip(((hi[:, 0] - self.x0) // self.h).astype(np.int64), 0, n - 1)
+        j0 = np.clip(((lo[:, 1] - self.y0) // self.h).astype(np.int64), 0, n - 1)
+        j1 = np.clip(((hi[:, 1] - self.y0) // self.h).astype(np.int64), 0, n - 1)
+        ni, nj = i1 - i0 + 1, j1 - j0 + 1
+        cnt = ni * nj
+        tri = np.repeat(np.arange(len(lo), dtype=np.int64), cnt)
+        k = np.arange(int(cnt.sum()), dtype=np.int64) - np.repeat(np.cumsum(cnt) - cnt, cnt)
+        key = (i0[tri] + k // nj[tri]) * n + (j0[tri] + k % nj[tri])
+        order = np.argsort(key, kind="stable")
+        self.keys, first = np.unique(key[order], return_index=True)
+        self.tri = tri[order]
+        self.first = np.append(first, len(self.tri))
+        self.empty = np.zeros(0, dtype=np.int64)
+
+    def at(self, p):
+        i = min(max(int((p[0] - self.x0) // self.h), 0), self.n - 1)   # clamped like the binning
+        j = min(max(int((p[1] - self.y0) // self.h), 0), self.n - 1)
+        key = i * self.n + j
+        k = int(np.searchsorted(self.keys, key))
+        if k >= len(self.keys) or self.keys[k] != key:
+            return self.empty
+        return self.tri[self.first[k]:self.first[k + 1]]
 
 
 def _rest_probes(c, over):
@@ -585,24 +698,65 @@ def _apply(M, p):
 
 # ------------------------------------------------------------------ printability check
 
+_THIN_CACHE: "OrderedDict" = None
+
+
 def _thin_walls(shape, R, pr, limit_faces=400):
-    """Faces whose wall (ray inward along -normal to the next surface) is thinner than minWall."""
-    from OCP.gp import gp_Dir, gp_Lin, gp_Pnt
+    """Faces whose wall (ray inward along -normal to the next surface) is thinner than minWall. The answer depends
+    only on the shape and minWall (not on the rotation), so it is cached per shape (a re-check after an orient or a
+    layout change costs nothing)."""
+    global _THIN_CACHE
+    from collections import OrderedDict
+    if _THIN_CACHE is None:
+        _THIN_CACHE = OrderedDict()
+    lim = pr["minWall"]
+    w = shape.wrapped
+    key = (hash(w), float(lim), limit_faces)
+    hit = _THIN_CACHE.get(key)
+    if hit is not None and hit[0].IsEqual(w):
+        _THIN_CACHE.move_to_end(key)
+        return [dict(x) for x in hit[1]]
+    found = _thin_walls_run(shape, lim, limit_faces)
+    _THIN_CACHE[key] = (w, found)
+    while len(_THIN_CACHE) > 32:
+        _THIN_CACHE.popitem(last=False)
+    return [dict(x) for x in found]
+
+
+def _face_mesh_np(f, tol, ang):
+    """(V, T) of `f.tessellate(tol, ang)` (same meshing call and numbers) read with numpy."""
+    from OCP.BRep import BRep_Tool
+    from OCP.TopLoc import TopLoc_Location
+    from .tessellate import face_triangles
+    f.mesh(tol, ang)
+    loc = TopLoc_Location()
+    if BRep_Tool.Triangulation_s(f.wrapped, loc) is None:
+        return None, None
+    if not loc.IsIdentity():   # located face: Face.tessellate's own reading of it, node by node
+        vs, ts = f.tessellate(tol, ang)
+        return np.array([[v.x, v.y, v.z] for v in vs]), np.array(ts).reshape(-1, 3)
+    pts, tri = face_triangles(f.wrapped)
+    return pts + 0.0, tri
+
+
+def _thin_walls_run(shape, lim, limit_faces):
+    from cadquery import Vector
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepGProp import BRepGProp_Face
+    from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
+    from OCP.gp import gp_Dir, gp_Lin, gp_Pnt, gp_Vec
     from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
     si = IntCurvesFace_ShapeIntersector()
     si.Load(shape.wrapped, 1e-6)
-    lim = pr["minWall"]
     found = []
     faces = shape.Faces()[:limit_faces]
     for fi, f in enumerate(faces):
         try:
-            vs, ts = f.tessellate(0.1, 0.3)
+            V, T = _face_mesh_np(f, 0.1, 0.3)
         except Exception:  # noqa: BLE001
             continue
-        if not ts:
+        if T is None or not len(T):
             continue
-        V = np.array([[v.x, v.y, v.z] for v in vs])
-        T = np.array(ts).reshape(-1, 3)
         c, n, area = tri_data(V, T)
         good = area > 1e-4
         c, n, area = c[good], n[good], area[good]
@@ -611,13 +765,26 @@ def _thin_walls(shape, R, pr, limit_faces=400):
         k = min(len(c), 24)
         pick = np.argsort(-area)[:k]
         best = None
+        plane_d = None
+        planar = f.geomType() == "PLANE"
+        surf = gface = None
         for i in pick:
-            try:
-                from cadquery import Vector
-                nv = f.normalAt(Vector(*c[i]))
-                d = -np.array([nv.x, nv.y, nv.z])
-            except Exception:  # noqa: BLE001
-                d = -n[i]
+            if plane_d is not None:
+                d = plane_d          # a plane has one normal: the same numbers normalAt gives at every point
+            else:
+                try:
+                    # = f.normalAt(Vector(*c[i])) (same OCCT calls), with the surface / face tool made once
+                    if surf is None:
+                        surf, gface = BRep_Tool.Surface_s(f.wrapped), BRepGProp_Face(f.wrapped)
+                    u, v = GeomAPI_ProjectPointOnSurf(Vector(*c[i]).toPnt(), surf).LowerDistanceParameters()
+                    pp, vn = gp_Pnt(), gp_Vec()
+                    gface.Normal(u, v, pp, vn)
+                    nv = vn.Normalized()
+                    d = -np.array([nv.X(), nv.Y(), nv.Z()])
+                    if planar:
+                        plane_d = d
+                except Exception:  # noqa: BLE001
+                    d = -n[i]
             nd = np.linalg.norm(d)
             if nd < 1e-9:
                 continue
@@ -874,6 +1041,61 @@ def _rests_on_group(c, over, bid, gid, lay, state):
     return rest
 
 
+def _min_distance(a, b):
+    """Smallest distance between two solids (0 when they touch, overlap or one holds the other), as
+    BRepExtrema_DistShapeShape on the whole solids gives it, but measured face pair by face pair in the order of
+    their box distance and stopped once no remaining pair can be closer (two big parts that only meet at a hinge
+    measure a handful of face pairs instead of every one). NaN when OCCT fails."""
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepBndLib import BRepBndLib
+    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    from OCP.TopAbs import TopAbs_IN, TopAbs_ON
+    from OCP.gp import gp_Pnt
+
+    def boxes(shape):
+        fs = shape.Faces()
+        out = np.zeros((len(fs), 6))
+        for i, f in enumerate(fs):
+            bx = Bnd_Box()
+            BRepBndLib.Add_s(f.wrapped, bx, False)   # conservative box: a valid lower bound for the distance
+            out[i] = bx.Get()
+        return fs, out
+
+    try:
+        fa, ba = boxes(a)
+        fb, bb = boxes(b)
+        if not len(fa) or not len(fb):
+            raise ValueError
+        lo = np.maximum(0.0, np.maximum(ba[:, None, :3] - bb[None, :, 3:], bb[None, :, :3] - ba[:, None, 3:]))
+        low = np.sqrt((lo ** 2).sum(-1)).ravel()
+        order = np.argsort(low, kind="stable")
+        best = math.inf
+        for k in order:
+            if low[k] >= best:
+                break
+            i, j = divmod(int(k), len(fb))
+            d = BRepExtrema_DistShapeShape(fa[i].wrapped, fb[j].wrapped)
+            if not d.IsDone():
+                raise ValueError
+            best = min(best, float(d.Value()))
+            if best <= 0.0:
+                return 0.0
+        if best > 1e-7:
+            # no face meets: one solid may still hold the other (BRepExtrema reports 0 for that)
+            for s1, s2 in ((a, b), (b, a)):
+                v = s1.Vertices()
+                if v:
+                    p = v[0].toTuple()
+                    cl = BRepClass3d_SolidClassifier(s2.wrapped, gp_Pnt(*p), 1e-7)
+                    if cl.State() in (TopAbs_IN, TopAbs_ON):
+                        return 0.0
+        return best
+    except Exception:  # noqa: BLE001
+        d = BRepExtrema_DistShapeShape(a.wrapped, b.wrapped)
+        return float(d.Value()) if d.IsDone() else float("nan")
+
+
 def _group_issues(g, lay, state, rest):
     """Issues of a print-in-place group: overlap / clearance between its parts as laid out."""
     names = g["names"]
@@ -881,14 +1103,11 @@ def _group_issues(g, lay, state, rest):
     shapes = {k: v for k, v in shapes.items() if v is not None}
     gaps = []
     ids = list(shapes)
-    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
     for i, a in enumerate(ids):
         for b in ids[i + 1:]:
             if g["comp"].get(a) == g["comp"].get(b):
                 continue   # parts of one component never move against each other
-            d = BRepExtrema_DistShapeShape(shapes[a].wrapped, shapes[b].wrapped)
-            d.Perform()
-            dist = float(d.Value()) if d.IsDone() else float("nan")
+            dist = _min_distance(shapes[a], shapes[b])
             vol = 0.0
             if dist < 1e-6:
                 inter = shapes[a].intersect(shapes[b])
@@ -936,9 +1155,9 @@ def write_3mf(path, objects, bed):
         nm = (name or f"Body {k}").replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")
         parts.append(f'  <object id="{k}" type="model" name="{nm}">\n   <mesh>\n    <vertices>\n')
         Vb = V + off
-        parts.append("".join(f'     <vertex x="{x:.5f}" y="{y:.5f}" z="{z:.5f}"/>\n' for x, y, z in Vb))
+        parts.append(('     <vertex x="%.5f" y="%.5f" z="%.5f"/>\n' * len(Vb)) % tuple(np.asarray(Vb, float).ravel().tolist()))
         parts.append("    </vertices>\n    <triangles>\n")
-        parts.append("".join(f'     <triangle v1="{a}" v2="{b}" v3="{c}"/>\n' for a, b, c in T))
+        parts.append(('     <triangle v1="%d" v2="%d" v3="%d"/>\n' * len(T)) % tuple(np.asarray(T).ravel().tolist()))
         parts.append("    </triangles>\n   </mesh>\n  </object>\n")
     parts.append(" </resources>\n <build>\n")
     parts.append("".join(f'  <item objectid="{k}"/>\n' for k in range(1, len(objects) + 1)))
@@ -950,7 +1169,7 @@ def write_3mf(path, objects, bed):
             '<Relationship Target="/3D/3dmodel.model" Id="rel0" '
             'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
     tmp = path.with_suffix(".tmp")
-    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:   # fast deflate (same content)
         z.writestr("[Content_Types].xml", ct)
         z.writestr("_rels/.rels", rels)
         z.writestr("3D/3dmodel.model", "".join(parts))

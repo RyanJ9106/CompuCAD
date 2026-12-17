@@ -40,7 +40,7 @@ export class EventsPart {
       }
       if (this.onPointer && this.onPointer('move', e, this.ndc(e)) === true) return;
       if (this.manip) { const over = this._manipHit(e); if (over !== this._manipOver) { this._manipOver = over; this._manipColor(); c.style.cursor = over ? 'grab' : ''; } if (over) return; }
-      this._hover(e);
+      this._hoverQueue(e);
     });
     c.addEventListener('pointerup', (e) => {
       if (!drag) return;
@@ -77,6 +77,17 @@ export class EventsPart {
       gScale = e.scale;
     });
     c.addEventListener('gestureend', (e) => e.preventDefault());
+  }
+
+  // Hover picking runs at most once per frame, with the latest pointer position (8C).
+  _hoverQueue(e) {
+    this._hoverEv = e;
+    if (this._hoverRaf) return;
+    this._hoverRaf = requestAnimationFrame(() => {
+      this._hoverRaf = 0;
+      const ev = this._hoverEv; this._hoverEv = null;
+      if (ev) this._hover(ev);
+    });
   }
 
   /** Zoom by factor f (> 1 = out) about the model point under the cursor of event e. */

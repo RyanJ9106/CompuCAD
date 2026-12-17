@@ -1,26 +1,48 @@
 // Inactive sketches / profiles, markers. Mixed into Viewer. (Construction geometry: construction.js.)
 import * as THREE from 'three';
 import { buildSketchLines, regionMesh } from './sketchgeom.js';
+import { detachChildren, disposeObject } from './dispose.js';
+
+const addAll = (g, objs) => { for (const o of objs) g.add(o); };
 
 export class DisplayPart {
   // ---------------------------------------------------------------- sketches (inactive display) & profiles
+  // 8C: the display objects of a sketch are kept while its data (and placement) is unchanged, so a rebuild that did
+  // not touch a sketch neither rebuilds nor re-uploads it; objects that are no longer shown are freed.
   setSketches(sketches, visibleIds, activeId, showProfilesFor) {
-    this.sketchGroup.clear();
-    this.profileGroup.clear();
+    const cache = this._skCache || (this._skCache = new Map());   // 'L:<fid>' / 'P:<fid>' -> {sig, objs}
+    const fresh = new Map();
+    detachChildren(this.sketchGroup); detachChildren(this.profileGroup);
+    const get = (key, sig, make) => {
+      const c = cache.get(key);
+      if (c && c.sig === sig) { fresh.set(key, c); cache.delete(key); return c.objs; }
+      const objs = make(); fresh.set(key, { sig, objs }); return objs;
+    };
     for (const [fid, sk] of Object.entries(sketches || {})) {
       if (!sk.plane || fid === activeId) continue;
       const M = this.featMatrix(fid);   // a sketch on a placed component (Stage 5.0)
+      const msig = M ? M.elements.join(',') : '';
       const place = (o) => { if (M) { o.matrixAutoUpdate = false; o.matrix.copy(M); o.updateMatrixWorld(true); } return o; };
-      if (visibleIds.has(fid)) this.sketchGroup.add(place(buildSketchLines(sk, { color: 0x8fb8e0, constructionColor: 0xb08050 })));
+      if (visibleIds.has(fid)) {
+        const sig = msig + '|' + JSON.stringify({ ...sk, regions: undefined, linked: undefined });
+        addAll(this.sketchGroup, get('L:' + fid, sig, () => [place(buildSketchLines(sk, { color: 0x8fb8e0, constructionColor: 0xb08050 }))]));
+      }
       if ((visibleIds.has(fid) || (showProfilesFor && showProfilesFor.has(fid))) && sk.regions) {
-        sk.regions.forEach((r, i) => {
-          if (!r.mesh) return;
-          const m = place(regionMesh(r, 0x3d9df3, 0.08));
-          m.userData = { kind: 'profile', sketch: fid, index: i, sample: r.sample };
-          this.profileGroup.add(m);
-        });
+        const sig = msig + '|' + JSON.stringify(sk.regions);
+        addAll(this.profileGroup, get('P:' + fid, sig, () => {
+          const out = [];
+          sk.regions.forEach((r, i) => {
+            if (!r.mesh) return;
+            const m = place(regionMesh(r, 0x3d9df3, 0.08));
+            m.userData = { kind: 'profile', sketch: fid, index: i, sample: r.sample };
+            out.push(m);
+          });
+          return out;
+        }));
       }
     }
+    for (const c of cache.values()) for (const o of c.objs) disposeObject(o);   // no longer shown
+    this._skCache = fresh;
   }
 
   // small crosshair markers (centre of mass, interference locations); optional m.label = short text (loft section numbers)

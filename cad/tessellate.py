@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import math
+from collections import OrderedDict
 
 import numpy as np
 from OCP.BRep import BRep_Tool
@@ -39,7 +40,8 @@ def b64(arr: np.ndarray) -> str:
 
 def _bbox_diag(shape) -> float:
     try:
-        bb = shape.BoundingBox()
+        from .core.ops import optimal_box
+        bb = optimal_box(shape)   # = shape.BoundingBox(), skipping curved faces that cannot widen it
         return max(bb.DiagonalLength, 1e-3)
     except Exception:  # noqa: BLE001
         return 100.0
@@ -221,6 +223,125 @@ def triangulation_arrays(tri, loc):
     return pts, tris
 
 
+# --------------------------------------------------------------------------- per-face / per-edge mesh cache (8A)
+# A body that changed in one place (a parameter drag, one feature edited) keeps most of its OCCT faces and edges
+# (booleans pass untouched faces through), and BRepMesh keeps their triangulations. The Python side of meshing
+# (reading the triangulation, the face descriptor, smooth normals, edge polylines + descriptors) is therefore
+# cached per face / edge and reused while the face keeps the very same triangulation object (pybind returns the
+# same Python wrapper for the same Poly_Triangulation, and the cache holds a reference, so identity is reliable).
+# Same inputs, same computations: the payload is identical.
+_FACE_MESH: "OrderedDict[tuple, dict]" = OrderedDict()
+_EDGE_MESH: "OrderedDict[tuple, tuple]" = OrderedDict()
+_FACE_MESH_MAX = 40000
+_EDGE_MESH_MAX = 80000
+
+
+def _face_entry(face):
+    """Cached {face, tri, pts, tris (outward winding)} of TopoDS face `face` (+ 'info' / 'nrm' once asked for)."""
+    loc = TopLoc_Location()
+    tri = BRep_Tool.Triangulation_s(face, loc)
+    key = (hash(face), int(face.Orientation()))
+    e = _FACE_MESH.get(key)
+    if e is not None and e["tri"] is tri and e["face"].IsSame(face) and e["face"].Orientation() == face.Orientation():
+        _FACE_MESH.move_to_end(key)
+        return e
+    e = {"face": face, "tri": tri, "loc": loc, "pts": None, "tris": None}
+    if tri is not None:
+        pts, tris = triangulation_arrays(tri, loc)
+        if face.Orientation() == TopAbs_REVERSED:
+            tris = tris[:, [0, 2, 1]]
+        e["pts"], e["tris"] = pts, tris
+    _FACE_MESH[key] = e
+    while len(_FACE_MESH) > _FACE_MESH_MAX:
+        _FACE_MESH.popitem(last=False)
+    return e
+
+
+def face_triangles(face):
+    """(float64 points, int64 triangles with outward winding) of a meshed TopoDS face, or None (cached)."""
+    e = _face_entry(face)
+    return None if e["tri"] is None else (e["pts"], e["tris"])
+
+
+def _face_mesh_data(face):
+    """Cached (info, pts, tris, nrm) of a face for `mesh_shape` (pts / tris / nrm None without a triangulation)."""
+    e = _face_entry(face)
+    if "info" in e:
+        return e["info"], e["pts"], e["tris"], e["nrm"]
+    tri = e["tri"]
+    if tri is None:
+        e["info"], e["nrm"] = face_info(face), None
+        return e["info"], None, None, None
+    pts, tris = e["pts"], e["tris"]
+    nb = tri.NbNodes()
+    info = face_info(face, (pts, tris))
+    nrm = np.zeros((nb, 3))
+    if info["t"] == "plane" and "n" in info:
+        nrm[:] = info["n"]  # flat face: one normal
+    elif tri.HasUVNodes() and nb <= 400:
+        # exact surface normals for small curved faces (smooth shading)
+        gf = BRepGProp_Face(face)
+        p_tmp, v_tmp = gp_Pnt(), gp_Vec()
+        for k in range(1, nb + 1):
+            uv = tri.UVNode(k)
+            try:
+                gf.Normal(uv.X(), uv.Y(), p_tmp, v_tmp)
+                mag = v_tmp.Magnitude()
+                if mag > 1e-12:
+                    nrm[k - 1] = (v_tmp.X() / mag, v_tmp.Y() / mag, v_tmp.Z() / mag)
+            except Exception:  # noqa: BLE001
+                pass
+    # big curved faces fall through to the averaged triangle normals below
+    # fallback normals where surface normal failed
+    bad = np.linalg.norm(nrm, axis=1) < 0.5
+    if bad.any() and len(tris):
+        v0, v1, v2 = pts[tris[:, 0]], pts[tris[:, 1]], pts[tris[:, 2]]
+        fn = np.cross(v1 - v0, v2 - v0)
+        acc = np.zeros_like(pts)
+        for j in range(3):
+            np.add.at(acc, tris[:, j], fn)
+        ln = np.linalg.norm(acc, axis=1, keepdims=True)
+        ln[ln == 0] = 1
+        nrm[bad] = (acc / ln)[bad]
+    e["info"], e["nrm"] = info, nrm
+    return info, pts, tris, nrm
+
+
+def _edge_data(edge, uniq, lin):
+    """Cached (polyline points, edge_info) of TopoDS edge `edge` with adjacent faces `uniq` [(face, occurrence,
+    normals getter)], or None for an edge that is not drawn (degenerated, seam, unusable curve)."""
+    key = (hash(edge), int(edge.Orientation()), lin,
+           tuple((hash(fc), int(fc.Orientation()), int(oc.Orientation())) for fc, oc, _fn in uniq))
+    hit = _EDGE_MESH.get(key)
+    if hit is not None and hit[0].IsSame(edge) and len(hit[1]) == len(uniq) and \
+            all(a.IsSame(fc) for a, (fc, _oc, _fn) in zip(hit[1], uniq)):
+        _EDGE_MESH.move_to_end(key)
+        return hit[2]
+    res = _edge_data_raw(edge, uniq, lin)
+    _EDGE_MESH[key] = (edge, [fc for fc, _oc, _fn in uniq], res)
+    while len(_EDGE_MESH) > _EDGE_MESH_MAX:
+        _EDGE_MESH.popitem(last=False)
+    return res
+
+
+def _edge_data_raw(edge, uniq, lin):
+    if BRep_Tool.Degenerated_s(edge):
+        return None
+    if len(uniq) == 1 and BRep_Tool.IsClosed_s(edge, TopoDS.Face_s(uniq[0][0])):
+        return None  # seam
+    try:
+        curve = BRepAdaptor_Curve(edge)
+        disc = GCPnts_TangentialDeflection(curve, 0.15, lin * 2)
+        n = disc.NbPoints()
+        if n < 2:
+            return None
+        pts = np.array([[disc.Value(k).X(), disc.Value(k).Y(), disc.Value(k).Z()] for k in range(1, n + 1)])
+    except Exception:  # noqa: BLE001
+        return None
+    info = edge_info(edge, [(fc, oc, fn()) for fc, oc, fn in uniq] if uniq else uniq)
+    return pts, info
+
+
 def mesh_shape(shape, quality: float = 1.0, tags=None) -> dict:
     """Tessellate a cadquery Shape into the viewer payload.
     `tags` (Stage 3 face names, one per face in TopExp.MapShapes order): faces get `tag` (primary name),
@@ -238,51 +359,15 @@ def mesh_shape(shape, quality: float = 1.0, tags=None) -> dict:
     TopExp.MapShapes_s(wrapped, TopAbs_FACE, fmap)
     for i in range(1, fmap.Extent() + 1):
         face = TopoDS.Face_s(fmap.FindKey(i))
-        loc = TopLoc_Location()
-        tri = BRep_Tool.Triangulation_s(face, loc)
+        info, pts, tris, nrm = _face_mesh_data(face)
+        info = dict(info)
         start = nidx
-        if tri is None:
-            info = face_info(face)
-        else:
-            reversed_ = face.Orientation() == TopAbs_REVERSED
-            nb = tri.NbNodes()
-            pts, tris = triangulation_arrays(tri, loc)
-            if reversed_:
-                tris = tris[:, [0, 2, 1]]
-            info = face_info(face, (pts, tris))
-            nrm = np.zeros((nb, 3))
-            if info["t"] == "plane" and "n" in info:
-                nrm[:] = info["n"]  # flat face: one normal
-            elif tri.HasUVNodes() and nb <= 400:
-                # exact surface normals for small curved faces (smooth shading)
-                gf = BRepGProp_Face(face)
-                p_tmp, v_tmp = gp_Pnt(), gp_Vec()
-                for k in range(1, nb + 1):
-                    uv = tri.UVNode(k)
-                    try:
-                        gf.Normal(uv.X(), uv.Y(), p_tmp, v_tmp)
-                        mag = v_tmp.Magnitude()
-                        if mag > 1e-12:
-                            nrm[k - 1] = (v_tmp.X() / mag, v_tmp.Y() / mag, v_tmp.Z() / mag)
-                    except Exception:  # noqa: BLE001
-                        pass
-            # big curved faces fall through to the averaged triangle normals below
-            # fallback normals where surface normal failed
-            bad = np.linalg.norm(nrm, axis=1) < 0.5
-            if bad.any() and len(tris):
-                v0, v1, v2 = pts[tris[:, 0]], pts[tris[:, 1]], pts[tris[:, 2]]
-                fn = np.cross(v1 - v0, v2 - v0)
-                acc = np.zeros_like(pts)
-                for j in range(3):
-                    np.add.at(acc, tris[:, j], fn)
-                ln = np.linalg.norm(acc, axis=1, keepdims=True)
-                ln[ln == 0] = 1
-                nrm[bad] = (acc / ln)[bad]
+        if pts is not None:
             positions.append(pts)
             normals.append(nrm)
             indices.append((tris + vcount).ravel())
             nidx += tris.size
-            vcount += nb
+            vcount += len(pts)
         info["s"] = start
         info["c"] = nidx - start
         if tags is not None and i - 1 < len(tags) and tags[i - 1]:
@@ -296,7 +381,7 @@ def mesh_shape(shape, quality: float = 1.0, tags=None) -> dict:
     face_edges, occ = [], {}
     for fi_idx in range(1, fmap.Extent() + 1):
         fc = fmap.FindKey(fi_idx)
-        fn = _FaceNormals(fc)
+        fn = _lazy_normals(fc)
         exp = TopExp_Explorer(fc, TopAbs_EDGE)
         ks = []
         while exp.More():
@@ -312,23 +397,14 @@ def mesh_shape(shape, quality: float = 1.0, tags=None) -> dict:
     off = 0
     for i in range(1, emap.Extent() + 1):
         edge = TopoDS.Edge_s(emap.FindKey(i))
-        if BRep_Tool.Degenerated_s(edge):
-            continue
         # adjacent faces from `occ` (iterating an OCCT TopTools_ListOfShape from Python costs ~0.4 ms per
         # list, which made this loop the slowest part of meshing)
         uniq = occ.get(i) or []
-        if len(uniq) == 1 and BRep_Tool.IsClosed_s(edge, TopoDS.Face_s(uniq[0][0])):
-            continue  # seam
-        try:
-            curve = BRepAdaptor_Curve(edge)
-            disc = GCPnts_TangentialDeflection(curve, 0.15, lin * 2)
-            n = disc.NbPoints()
-            if n < 2:
-                continue
-            pts = np.array([[disc.Value(k).X(), disc.Value(k).Y(), disc.Value(k).Z()] for k in range(1, n + 1)])
-        except Exception:  # noqa: BLE001
+        res = _edge_data(edge, uniq, lin)
+        if res is None:
             continue
-        info = edge_info(edge, occ.get(i))
+        pts, info = res
+        info = dict(info)
         if tags is not None and len(uniq) == 2:
             ft = []
             for fc, _e, _fn in uniq:
@@ -357,6 +433,17 @@ def mesh_shape(shape, quality: float = 1.0, tags=None) -> dict:
         "pos": b64(pos), "nrm": b64(nrm), "idx": b64(np.concatenate(indices).astype(np.uint32) if indices else np.zeros(0, np.uint32)),
         "faces": faces, "edgePos": b64(ep), "edges": edges,
     }
+
+
+def _lazy_normals(fc):
+    """A getter of the face's _FaceNormals, made on first use (only edges missing from the cache need it)."""
+    box = []
+
+    def get():
+        if not box:
+            box.append(_FaceNormals(fc))
+        return box[0]
+    return get
 
 
 def mesh_face_simple(face, tol: float = 0.05) -> dict:

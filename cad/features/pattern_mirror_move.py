@@ -66,9 +66,11 @@ from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
 from OCP.gp import gp_Ax1, gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
 
 from ..core import naming
-from ..core.ops import _bbox_overlap, _common_volume, _eps, _fuse_all, _solids, _touches, _volume, apply_operation
+from ..core.ops import (_bbox_overlap, _common_volume, _eps, _fuse_all, _solids, _touches, _volume, apply_operation,
+                        shape_bbox)
 from ..core.refs import _axis_from_spec, resolve_faces, resolve_plane
 from ..core.state import FeatureError
+from ..core import ops
 from ..tessellate import b64
 from .pmm_delta import NO_DELTA, delta_parts, faces_parts
 from .pmm_refs import resolve_frame
@@ -131,7 +133,9 @@ def _legacy_trsf(tr):
 def _apply_transform(shape, tr):
     """`shape` moved by `tr` (a gp_Trsf, or a legacy ('t', v) / ('r', o, d, deg) / ('m', o, n) tuple)."""
     tr = _legacy_trsf(tr)
-    return cq.Shape.cast(BRepBuilderAPI_Transform(shape.wrapped, tr, True).Shape())
+    out = cq.Shape.cast(BRepBuilderAPI_Transform(shape.wrapped, tr, True).Shape())
+    ops.carry_valid(shape, out, tr)
+    return out
 
 
 def _xform(shape, tr, sfx=None):
@@ -434,12 +438,51 @@ def _effect(state, c, op, targets):
     return ""
 
 
+def _all_effective(state, copies, op, targets):
+    """The fused tool of `copies` when one boolean against the union proves that every copy changes the body it
+    meets (what `_effect` would answer for each, one boolean per copy), else None (then each is checked alone).
+
+    Every copy must lie near the same single body b. With U = union of the copies and V = vol(b & U):
+    vol(b & c) <= V for every copy c (c lies in U), and vol(b & c) >= V - (sum of the other copies' volumes)
+    (V is at most the sum of the parts). So a cut copy surely removes material when V - (total - vol(c)) is
+    above the "changed nothing" limit, and a join copy that touches b surely adds material when vol(c) - V is."""
+    if op not in ("cut", "join") or len(copies) < 2:
+        return None
+    pool = [state.body(t) for t in targets] if targets else state.bodies
+    body = None
+    for _label, c in copies:
+        near = [b for b in pool if _bbox_overlap(b["shape"], c)]
+        if len(near) != 1 or (body is not None and near[0] is not body):
+            return None
+        body = near[0]
+    shapes = [c for _l, c in copies]
+    vb = _volume(body["shape"])
+    vols = [_volume(c) for c in shapes]
+    total = sum(vols)
+    margin = 1e-6 * max(total, vb, 1.0)
+    if op == "join" and not all(_touches(body["shape"], c) for c in shapes):
+        return None
+    tool = _fuse_all(shapes)
+    # V = vol(b & U) from the result the operation keeps anyway (memoised, so the boolean runs once):
+    # cut: vol(b) - vol(b - U); join: vol(b) + vol(U) - vol(b + U)
+    if op == "cut":
+        V = vb - _volume(ops.cut_result(body["shape"], tool))
+    else:
+        V = vb + _volume(tool) - _volume(ops.fuse_result(body["shape"], tool))
+    if op == "cut":
+        ok = all(V - (total - v) > _eps(vb, v) + margin for v in vols)
+    else:
+        ok = all(v - V > _eps(v, vb) + margin for v in vols)
+    return tool if ok else None
+
+
 def _apply_instances(state, copies, op, targets, fid):
     """Apply the instances of one tool part: those that would change nothing are skipped with a warning, the
     others are fused into one tool and applied in a single boolean. Returns (applied [(label, shape)], affected)."""
     keep, skipped = [], []
+    fused = _all_effective(state, copies, op, targets)
     for label, c in copies:
-        why = "" if op == "new" else _effect(state, c, op, targets)
+        why = "" if op == "new" or fused is not None else _effect(state, c, op, targets)
         if why:
             skipped.append(f"{label} had no effect ({why}) – skipped")
         else:
@@ -451,7 +494,7 @@ def _apply_instances(state, copies, op, targets, fid):
         if op == "new":
             aff = [i for _l, c in keep for i in apply_operation(state, c, "new", None, fid)]
         else:
-            aff = apply_operation(state, _fuse_all([c for _l, c in keep]), op, targets, fid)
+            aff = apply_operation(state, fused if fused is not None else _fuse_all([c for _l, c in keep]), op, targets, fid)
     except FeatureError as exc:
         raise FeatureError(f"{keep[0][0] if len(keep) == 1 else 'Pattern instances'}: {exc}") from None
     return keep, aff
@@ -619,17 +662,59 @@ def _source_shapes(state, kind, srcs):
     return [s for _sid, parts in srcs for s, _op, _t in parts if s is not None]
 
 
+def _union_bbox(shapes):
+    """Optimal box of the compound of `shapes`: the union of their (memoised) optimal boxes, the same numbers."""
+    from OCP.Bnd import Bnd_Box
+    from cadquery.occ_impl.geom import BoundBox
+    shapes = [s for s in shapes if s is not None]
+    try:
+        if shapes and all(ops._faces_only(s.wrapped) for s in shapes):
+            # all faces at once: a curved face inside the box of the others (a fillet inside its pocket) is skipped
+            u = ops._union_boxes([f for s in shapes for f in ops._faces_of(s.wrapped)], ops._memo_face_box)
+            if not u.IsVoid():
+                return BoundBox(u)
+    except Exception:  # noqa: BLE001
+        pass
+    u = Bnd_Box()
+    for s in shapes:
+        u.Add(shape_bbox(s).wrapped)
+    return BoundBox(u)
+
+
 def _bbox_center(shapes):
-    bb = cq.Compound.makeCompound(shapes).BoundingBox()
+    bb = _union_bbox(shapes)
     return cq.Vector((bb.xmin + bb.xmax) / 2, (bb.ymin + bb.ymax) / 2, (bb.zmin + bb.zmax) / 2)
+
+
+class LazyGhost:
+    """The coarse ghost mesh of a pattern / move selection, made only when a dialog preview asks for it
+    (`resolve_ghost`): a rebuild never pays for the ghosts of features nobody is editing."""
+    __slots__ = ("shapes", "_mesh", "_done")
+
+    def __init__(self, shapes):
+        self.shapes = [s for s in shapes if s is not None]
+        self._mesh, self._done = None, False
+
+    def __call__(self):
+        if not self._done:
+            self._mesh, self._done = ghost_mesh(self.shapes), True
+        return self._mesh
+
+
+def resolve_ghost(handles):
+    """`handles` with a lazy `ghost` replaced by the mesh (a copy; the stored handles are left as they are)."""
+    if isinstance(handles, dict) and isinstance(handles.get("ghost"), LazyGhost):
+        return {**handles, "ghost": handles["ghost"]()}
+    return handles
 
 
 def ghost_mesh(shapes):
     """Coarse triangles {pos, idx} (base64, like the body meshes) of `shapes` for the client-side ghosts, or None."""
     try:
+        shapes = [s for s in shapes if s is not None]
+        diag = _union_bbox(shapes).DiagonalLength   # the copies below have the same box
         # copies: meshing the real shapes would leave a coarse triangulation on them (it changes their bbox)
-        comp = cq.Compound.makeCompound([s.copy() for s in shapes if s is not None])
-        diag = comp.BoundingBox().DiagonalLength
+        comp = cq.Compound.makeCompound([s.copy() for s in shapes])
         verts, tris = comp.tessellate(max(diag / 150.0, 0.02), 0.5)
     except Exception:  # noqa: BLE001  (no ghost is better than a failed pattern)
         return None
@@ -697,7 +782,7 @@ def _pattern(state, ctx, f, insts, what="pattern", meta=None):
             state.tools[fid]["handles"] = {
                 **{k: v for k, v in meta.items()}, "anchor": _r(anchor), "type": f.get("type"),
                 "instances": [{"i": r["i"], "p": r["p"], "skip": bool(r.get("skip"))} for r in rows],
-                "matrices": [_matrix(i.tr) for i in insts], "ghost": ghost_mesh(src_shapes)}
+                "matrices": [_matrix(i.tr) for i in insts], "ghost": LazyGhost(src_shapes)}
 
 
 # --------------------------------------------------------------------------- handlers
@@ -826,7 +911,7 @@ def _place(state, f, bodies, tr, what, pivot=None, extra=None):
     if _is_identity(tr) and not f.get("copy"):
         state.warnings.append(f"{what}: nothing moved")
     center = _bbox_center([b["shape"] for b in bodies])
-    ghost = ghost_mesh([b["shape"] for b in bodies])
+    ghost = LazyGhost([b["shape"] for b in bodies])
     moved = []
     for b in bodies:
         s = _xform(b["shape"], tr, f["id"] if f.get("copy") else None)

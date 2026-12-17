@@ -438,7 +438,7 @@ def _start_spec(state, ctx, f, size):
         raise FeatureError("Select the face, plane or vertex to start the extrude from")
     if isinstance(obj, dict) and obj.get("kind") == "body":
         raise FeatureError("Start object must be a face, a plane or a vertex (not a body)")
-    tgt = _resolve_object(state, ctx, obj, "startObject", "from", "selected", size)
+    tgt = _resolve_object(state, ctx, obj, "startObject", "from", "selected", size() if callable(size) else size)
     if tgt["kind"] == "shape":
         raise FeatureError("Start object must be a flat face, a plane or a vertex – curved start faces are not "
                            "supported")
@@ -484,7 +484,13 @@ def _build_tool(state, ctx, f, profs, extent, sign, d, d2, taper, taper2, start_
     """Union of the prisms of every profile. `sign` = -1 reverses the extrude direction.
     For extent `to` returns (tool, None) or (None, 'miss' | 'partial')."""
     solids, whys = [], []
-    size = _model_size(state)
+    # the model size (an optimal box of every body) only matters for to / all / slanted starts: measured on demand
+    size_box = []
+
+    def model_size():
+        if not size_box:
+            size_box.append(_model_size(state))
+        return size_box[0]
     off = ctx.ev(f.get("toOffset"), 0) if extent == "to" else 0.0
     for p in profs:
         face, n = p.face, p.normal * sign
@@ -494,7 +500,7 @@ def _build_tool(state, ctx, f, profs, extent, sign, d, d2, taper, taper2, start_
         if slant is None and shift:
             face = face.translate(n * shift)
         if extent == "to":
-            tool, why = _to_one(face, n, taper, tgt, off, size, slant)
+            tool, why = _to_one(face, n, taper, tgt, off, model_size(), slant)
             if why:
                 whys.append(why)
             else:
@@ -508,8 +514,8 @@ def _build_tool(state, ctx, f, profs, extent, sign, d, d2, taper, taper2, start_
             elif extent == "two":
                 lo, hi = min(d, -d2, 0.0), max(d, -d2, 0.0)
             else:
-                lo, hi = (-size if f.get("bothSides") else 0.0), size
-            solids.append(_slanted_between(face, n, slant, lo, hi, size))
+                lo, hi = (-model_size() if f.get("bothSides") else 0.0), model_size()
+            solids.append(_slanted_between(face, n, slant, lo, hi, model_size()))
         elif extent == "distance":
             solids.append(_prism(face, n * d, taper))
         elif extent == "symmetric":
@@ -526,9 +532,9 @@ def _build_tool(state, ctx, f, profs, extent, sign, d, d2, taper, taper2, start_
                 solids.append(_prism(face, n * -d2, taper2))
         elif extent == "all":
             if f.get("bothSides"):
-                solids.append(_prism(face.translate(n * -size), n * (2 * size)))
+                solids.append(_prism(face.translate(n * -model_size()), n * (2 * model_size())))
             else:
-                solids.append(_prism(face, n * size))
+                solids.append(_prism(face, n * model_size()))
     if extent == "to":
         if "partial" in whys or (whys and solids):
             return None, "partial"
@@ -912,7 +918,7 @@ def f_extrude(state, ctx, f):
         profs, anchor = _thin_profiles(state, ctx, f)
     else:
         profs = profile_faces(state, f)
-    start_spec = _start_spec(state, ctx, f, _model_size(state))
+    start_spec = _start_spec(state, ctx, f, lambda: _model_size(state))
 
     flip = f.get("flip")
     sign = -1 if flip else 1

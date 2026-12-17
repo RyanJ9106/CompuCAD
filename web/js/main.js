@@ -69,6 +69,8 @@ class App {
       const r = await api.load(path);
       this.path = r.path; this.project = r.project;
       this.undoStack = []; this.redoStack = [];
+      // 8C: title, browser tree and timeline show at once, the cold rebuild runs behind a viewport spinner
+      if (!this.payload) { try { this.updateTitle(); this.renderTimeline(); this.renderBrowser(); } catch (e) { console.warn('early render', e); } }
       this.closeDialog(false, true);
       if (this.sketcher.active) { this.sketcher.end(); this.sketchFeature = null; }
       this.viewer.bodies.forEach((b) => this.viewer._disposeBody(b)); this.viewer.bodies.clear();
@@ -174,8 +176,14 @@ class App {
 
   async _rebuildNow(upto) {
     this._rbBusy = true;
+    // spinner: at once while there is nothing on screen yet (cold open), else only when a rebuild takes long
+    const busy = $('#vp-busy');
+    clearTimeout(this._busyT);
+    const showBusy = () => { if (busy) { busy.classList.add('on'); $('#vp-busy-text').textContent = this.payload ? 'Rebuildingâ€¦' : 'Building modelâ€¦'; } };
+    if (!this.payload) showBusy(); else this._busyT = setTimeout(showBusy, 400);
     try { await this._rebuildOnce(upto); } finally {
       this._rbBusy = false;
+      clearTimeout(this._busyT); if (busy && !this._rbNext) busy.classList.remove('on');
       const nx = this._rbNext, res = this._rbNextRes;
       this._rbNext = this._rbNextP = this._rbNextRes = null;
       // mid-drag with a newer drag-rest preview already scheduled: that one will send the current value
@@ -265,6 +273,7 @@ class App {
     this.applyPlacements();   // Stage 5.0 component placements (components.js), before any drawing
     this.viewer.setPreviewBodies(pv);
     this.viewer.setBodies(this.viewerBodies());
+    if (!this._warmed) { this._warmed = true; (window.requestIdleCallback || setTimeout)(() => this.viewer.warmUp(), 200); }   // 8C: shaders compiled while idle
     this.viewer.setCosmeticThreads(p.features);  // 2E: threads with Modeled off (viewer/cosmetic.js)
     this.refreshSketchDisplay();
     this.viewer.setConstruction(p, (id) => { const f = this.project.features.find((x) => x.id === id); return f && f.visible !== false; }, this.dialog && this.dialog.f.id, pv);
@@ -556,7 +565,7 @@ class App {
     this.refreshSketchDisplay();
     if (this.dialog) this.viewer.setSelection(this.dialog.selectionHighlights());
     // switching between a selection field and none changes what is displayed (before / after the feature)
-    if (this.dialog && !this.dialog.def.noFeature && this.payload && this.currentUpto() !== this._lastUpto) this.previewFeature();
+    if (this.dialog && !this.dialog.def.noFeature && this.payload && this.currentUpto() !== this._lastUpto) this.previewFeature(true);
   }
 
   // ================================================================ commands
@@ -631,7 +640,7 @@ class App {
       }
     }
     this.dialog = new FeatureDialog(this, type, f, isNew);
-    if (!def.noFeature) this.previewFeature();
+    if (!def.noFeature) this.previewFeature(true);
     // looking straight down a sketch? swing to an iso view so the 3D result is visible
     const d = this.viewer.dir;
     if (!opts.noSwing && ['extrude', 'revolve', 'sweep', 'loft', 'hole', 'fillet', 'chamfer', 'shell', 'press_pull', 'draft', 'rib', 'coil'].includes(type) && Math.max(Math.abs(d.x), Math.abs(d.y), Math.abs(d.z)) > 0.97) {
@@ -654,9 +663,11 @@ class App {
   // re-preview the open dialog's feature. While a handle is being dragged the backend preview waits until the
   // pointer rests (the client-side ghost follows every step, viewer/manipulator.js); otherwise a short debounce
   // for typing. rebuild() itself runs one request at a time.
-  previewFeature() {
+  // 8C: `now` (dialog open, switching the selection field) previews at once; the debounce stays for typing / dragging.
+  previewFeature(now) {
     clearTimeout(this._pvT);
     const dragging = this.viewer.isDragging && this.viewer.isDragging();
+    if (now && !dragging) { this._pvT = null; this.rebuild(); return; }
     this._pvT = setTimeout(() => { this._pvT = null; this.rebuild(); }, dragging ? DRAG_REST_MS : 120);
   }
 

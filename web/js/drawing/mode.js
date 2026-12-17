@@ -724,7 +724,14 @@ export class DrawingMode {
   }
 
   // ---------------------------------------------------------------- drawing the sheet
+  // 8C: any number of render() calls in one frame draw the sheet once; renderNow() draws immediately
   render() {
+    if (this._rqF) return;
+    this._rqF = requestAnimationFrame(() => { this._rqF = 0; this.renderNow(); });
+  }
+
+  renderNow() {
+    if (this._rqF) { cancelAnimationFrame(this._rqF); this._rqF = 0; }
     if (!this.active || !this.svg) return;
     const empty = this.host.querySelector('#dw-empty');
     if (!this.sheet()) {

@@ -1,6 +1,10 @@
 // Body meshes, display modes, section plane and overhang colouring. Mixed into Viewer.
 import * as THREE from 'three';
-import { decodeF32, decodeU32 } from '../api.js';
+import { decodeF32, decodeU32, decodedMesh } from '../api.js';
+import { disposeObject } from './dispose.js';
+
+const MESH_CACHE_MAX_BYTES = 192 * 1024 * 1024;   // decoded arrays kept for the server's `have` list (8C)
+const MESH_CACHE_MAX_ENTRIES = 80;
 import { COLORS } from './constants.js';
 
 export class BodiesPart {
@@ -10,8 +14,8 @@ export class BodiesPart {
     for (const b of list) {
       seen.add(b.id);
       let entry = this.bodies.get(b.id);
-      if (b.mesh) this.meshCache.set(b.key, b.mesh);
-      const data = b.mesh || this.meshCache.get(b.key);
+      if (b.mesh) this.cacheMesh(b.key, b.mesh);
+      const data = this.meshCache.get(b.key);
       if (!entry || entry.key !== b.key) {
         if (entry) this._disposeBody(entry);
         if (!data) continue;
@@ -24,12 +28,32 @@ export class BodiesPart {
       entry.edges.visible = entry.mesh.visible && this.displayMode !== 1;
     }
     for (const [id, e] of this.bodies) if (!seen.has(id)) { this._disposeBody(e); this.bodies.delete(id); }
-    // trim mesh cache
-    const keys = new Set(list.map((b) => b.key));
-    if (this.meshCache.size > 60) for (const k of [...this.meshCache.keys()]) if (!keys.has(k)) this.meshCache.delete(k);
+    this.trimMeshCache(new Set(list.map((b) => b.key)));
     for (const b of this.bodies.values()) this._applyPrintMat(b);   // print layout / component placement (new meshes too)
     this.applyDisplayMode();
     if (this.overhang) this.setOverhang(this.overhang);
+  }
+
+  // Mesh cache (8C): key -> decoded mesh (typed arrays, shared with the live body's buffers). Insertion order = last
+  // use (LRU); capped by bytes and entries, entries of the bodies on screen are never dropped.
+  cacheMesh(key, mesh) {
+    const d = decodedMesh(mesh);
+    const old = this.meshCache.get(key);
+    if (old) { this.meshCache.delete(key); this._meshBytes -= old.bytes || 0; }
+    this.meshCache.set(key, d);
+    this._meshBytes = (this._meshBytes || 0) + (d.bytes || 0);
+    return d;
+  }
+
+  trimMeshCache(keep) {
+    if (this._meshBytes === undefined) this._meshBytes = [...this.meshCache.values()].reduce((a, d) => a + (d.bytes || 0), 0);
+    for (const k of keep) { const d = this.meshCache.get(k); if (d) { this.meshCache.delete(k); this.meshCache.set(k, d); } }   // touched = newest
+    for (const k of [...this.meshCache.keys()]) {
+      if (this.meshCache.size <= MESH_CACHE_MAX_ENTRIES && this._meshBytes <= MESH_CACHE_MAX_BYTES) break;
+      if (keep.has(k)) continue;
+      this._meshBytes -= this.meshCache.get(k).bytes || 0;
+      this.meshCache.delete(k);
+    }
   }
 
   // Stage 5.0 components: each component is drawn at its placement. bodies / features / comps = {id: THREE.Matrix4}
@@ -103,7 +127,7 @@ export class BodiesPart {
 
   _disposeBody(e) {
     this.bodyGroup.remove(e.mesh, e.edges);
-    e.mesh.geometry.dispose(); e.edges.geometry.dispose();
+    disposeObject(e.mesh); disposeObject(e.edges);
   }
 
   applyDisplayMode() {

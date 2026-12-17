@@ -112,6 +112,15 @@ def _rc():
                                   "font.family": "sans-serif", "font.sans-serif": _fonts()})
 
 
+def warm_up():
+    """Import matplotlib, find the fonts and draw one tiny PDF, so the first drawing / report export does not pay
+    for it (server start-up, background thread)."""
+    try:
+        to_pdf([{"t": "line", "p": [[0, 0], [10, 10]], "w": 0.5}, {"t": "text", "p": [2, 2], "s": "A", "h": 3.5}], 20, 20)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def to_pdf(items, w, h, title="Drawing"):
     with _rc():
         fig = _figure(items, w, h)

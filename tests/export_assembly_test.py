@@ -236,5 +236,18 @@ r3 = service.print_3mf(pi, os.path.join(tmp, "i.3mf"))
 with zipfile.ZipFile(r3["path"]) as z:
     check("instances: 3mf has 3 objects", z.read("3D/3dmodel.model").decode().count("<object ") == 3)
 
+# --- a component and a body with the same name (a "Lid" component holding a body "Lid"): STEP export used to fail
+dup = proj(copy.deepcopy(FEATS), components={"c1": {"name": "Plate", "bodies": ["b1"]}, "c2": {"name": "Block", "bodies": ["b2", "b3"]}})
+dup["bodies"]["b2"] = {"name": "Block"}
+dup["bodies"]["b3"] = {"name": "Plate"}
+stepd = os.path.join(tmp, "dup.step")
+try:
+    service.export_bodies(dup, "step", stepd)
+    names_d = re.findall(r"PRODUCT\('([^']*)'", open(stepd, errors="replace").read())
+except Exception as e:  # noqa: BLE001
+    names_d = [f"ERR {e}"]
+check("step: component and body with the same name export (unique names)", {"Plate", "Block", "Plate (2)", "Block (2)"} <= set(names_d)
+      and len(cq.importers.importStep(stepd).solids().vals()) == 3, names_d)
+
 print("PASSED" if not FAILS else f"FAILED: {len(FAILS)} check(s)")
 sys.exit(1 if FAILS else 0)

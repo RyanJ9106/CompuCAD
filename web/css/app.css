@@ -694,3 +694,9 @@ body.sketching .tbtn.more { width: 14px; }
 .sm-cmp td.better { background: rgba(76, 195, 138, .16); color: #8fe3b6; font-weight: 600; border-radius: 4px; }
 .sim-sweepdlg .sweep-run .sweep-msg { color: var(--text2); margin-top: 6px; }
 .sim-sweepdlg .hidden { display: none; }
+
+/* busy spinner over the viewport while a rebuild runs (8C) */
+#vp-busy { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: none; align-items: center; gap: 10px; padding: 10px 16px;
+  background: rgba(12, 15, 19, .82); border-radius: 18px; color: #cfd8e3; font-size: 13px; pointer-events: none; z-index: 20; }
+#vp-busy.on { display: flex; }
+#vp-busy .vp-spin { width: 16px; height: 16px; border: 2px solid #3d9df3; border-right-color: transparent; border-radius: 50%; animation: ld-spin .8s linear infinite; }

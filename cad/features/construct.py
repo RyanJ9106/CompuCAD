@@ -96,9 +96,10 @@ def _edge_samples(shape, n=12):
 
 def _model_pts(state):
     pts = []
+    from ..core.ops import shape_bbox
     for b in state.bodies:
         try:
-            bb = b["shape"].BoundingBox()
+            bb = shape_bbox(b["shape"])   # memoised: the same box as BoundingBox()
         except Exception:  # noqa: BLE001
             continue
         pts += [np.array([x, y, z]) for x in (bb.xmin, bb.xmax) for y in (bb.ymin, bb.ymax) for z in (bb.zmin, bb.zmax)]
