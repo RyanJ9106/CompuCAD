@@ -287,6 +287,9 @@ table.bom tfoot td { border-top: 1px solid var(--line); }
 .tl-marker { width: 10px; height: 44px; flex-shrink: 0; cursor: ew-resize; display: flex; justify-content: center; position: relative; }
 .tl-marker::before { content: ""; width: 3px; height: 100%; background: var(--accent); border-radius: 2px; }
 .tl-marker::after { content: ""; position: absolute; top: -2px; width: 10px; height: 8px; background: var(--accent); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+#st-spin { width: 12px; height: 12px; margin-right: 6px; flex: none; border: 2px solid #3d9df3; border-right-color: transparent; border-radius: 50%; animation: ld-spin .8s linear infinite; }
+#st-spin.hidden { display: none; }
+#dw-status.busy::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; border: 2px solid #3d9df3; border-right-color: transparent; border-radius: 50%; animation: ld-spin .8s linear infinite; }
 #status { max-width: 40%; min-width: 0; flex: 0 1 auto; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
 
 /* ---------------------------------------------------------------- menus, modals, toasts */
@@ -313,6 +316,7 @@ table.grid td.val { color: var(--muted); font-variant-numeric: tabular-nums; tex
 #toasts { position: fixed; right: 16px; bottom: 76px; display: flex; flex-direction: column; gap: 6px; z-index: 60; }
 .toast { background: #2a3038; border: 1px solid var(--line); border-left: 3px solid var(--accent2); padding: 9px 14px; border-radius: 6px; box-shadow: var(--shadow); max-width: 420px;
   animation: toast-in .18s ease-out; }
+.toast.fade { opacity: 0; transform: translateY(4px); transition: opacity .35s, transform .35s; }
 .toast.err { border-left-color: var(--err); }
 .toast.ok { border-left-color: var(--ok); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
@@ -537,6 +541,9 @@ body.sketching .tbtn.more { width: 14px; }
 #dw-svg .dview.approx .dw-vbox { stroke: #e6b74a; stroke-width: .3; stroke-dasharray: 1 1; }
 #dw-svg .dw-busy { fill: #6b7480; font-style: italic; }
 #dw-svg .dw-err { fill: #c0392b; }
+#dw-svg .dw-slseg { fill: none; stroke: transparent; stroke-width: 3; cursor: move; pointer-events: stroke; }
+#dw-svg .dw-slseg:hover { stroke: rgba(61, 157, 243, .25); }
+#dw-svg .dw-slpt { fill: #fff; stroke: #3d9df3; stroke-width: .4; cursor: crosshair; }
 #dw-svg .dw-ghost { fill: rgba(61, 157, 243, .08); stroke: #3d9df3; stroke-width: .4; stroke-dasharray: 2 1.2; }
 #dw-svg .dw-gline { stroke: #3d9df3; stroke-width: .25; stroke-dasharray: 1 1; }
 #dw-svg .dw-glabel { fill: #3d9df3; }
@@ -619,6 +626,13 @@ body.sketching .tbtn.more { width: 14px; }
 #sim-panel .sm-bar { height: 6px; border-radius: 3px; background: var(--bg4); overflow: hidden; }
 #sim-panel .sm-bar i { display: block; height: 100%; background: var(--accent2); transition: width .2s; }
 #sim-panel .sm-runrow { display: flex; align-items: center; gap: 8px; }
+#sim-panel .sm-phases { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--text2); }
+#sim-panel .sm-ph { opacity: .55; }
+#sim-panel .sm-ph.done, #sim-panel .sm-ph.cur { opacity: 1; }
+#sim-panel .sm-ph.done { color: var(--text2); }
+#sim-panel .sm-ph.done::before { content: '\2713 '; }
+#sim-panel .sm-ph.cur { color: var(--accent2); font-weight: 600; }
+#sim-panel .sm-phsep { opacity: .5; }
 #sim-panel .sm-msg { flex: 1; color: var(--text2); }
 #sim-panel .sm-runrow .btn { height: 24px; padding: 0 10px; }
 #sim-panel .sm-stale { padding: 7px 9px; border-radius: 7px; background: rgba(230, 183, 74, .14); color: #f3d68e; line-height: 1.35; }

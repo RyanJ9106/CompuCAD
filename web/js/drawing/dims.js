@@ -367,7 +367,7 @@ export const DimsMixin = {
     this.edit(() => {
       const a = this.annotation(g.id); if (!a) return;
       a.at = np;
-      if (a.kind !== 'note') delete a.off;
+      if (a.kind !== 'note') { delete a.off; if (a.kind === 'dim' || a.kind === 'callout') a.manual = true; }   // dragged by hand: never moved by the automatic label separation
     }, 'annots');
     return true;
   },
@@ -436,6 +436,10 @@ export const DimsMixin = {
       if (a.kind === 'dim') items.push(['Edit dimension…', () => this.dimDialog(id)]);
       if (a.kind === 'callout') items.push(['Edit callout text…', () => this.calloutDialog(id)]);
       if (a.kind === 'note') items.push(['Edit note…', () => this.noteDialog(id)]);
+      if (a.kind === 'balloon') {
+        items.push(['Add a component to this balloon…', () => this.startStack(id)]);
+        if ((a.stack || []).length) items.push(['Remove the last component from the stack', () => this.edit(() => { a.stack = a.stack.slice(0, -1); if (!a.stack.length) delete a.stack; }, 'annots')]);
+      }
       if (a.kind !== 'balloon' && a.kind !== 'partslist' && (a.kind !== 'note' || a.leader)) items.push([r && r.status === 'orphaned' ? 'Reattach (orphaned)…' : 'Reattach…', () => this.startReattach(id)]);
       items.push(null, ['Delete', () => this.deleteAnnot(id), 'Delete']);
     }

@@ -15,7 +15,7 @@ export const SheetsMixin = {
   // ---------------------------------------------------------------- Quick Drawing
   async quickDrawing() {
     const app = this.app;
-    app.status('Building quick drawing…');
+    const done = app.busy('Building quick drawing…');
     try {
       const r = await api.post('/api/drawing/quick', { project: app.project, projection: 'first' });
       const d = r.drawing;
@@ -31,7 +31,7 @@ export const SheetsMixin = {
       const w = (r.report && r.report.warnings) || [];
       app.toast(w.length ? `Quick drawing made (${w[0]})` : `Quick drawing made: ${d.sheets[0].size}, scale ${d.sheets[0].views[0].scale}`, w.length ? '' : 'ok');
     } catch (e) { app.toast('Quick drawing failed: ' + e.message, 'err'); }
-    app.status('');
+    done();
   },
 
   runSheets(name) {

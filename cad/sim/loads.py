@@ -180,7 +180,8 @@ def prepare(project, sim, state, values, level=None, size=None, orient=False):
     fmap = _face_map(shape)
     nfaces = fmap.Extent()
     tags = None if fused else naming.primary_tags(bodies[0])
-    bb = shape.BoundingBox()
+    from ..core.ops import shape_bbox
+    bb = shape_bbox(shape)     # memoised optimal box (same numbers as shape.BoundingBox(); the tray's takes 0.7 s)
     diag = math.sqrt(bb.xlen ** 2 + bb.ylen ** 2 + bb.zlen ** 2)
     vol = shape.Volume()
 
@@ -369,6 +370,9 @@ def prepare(project, sim, state, values, level=None, size=None, orient=False):
                     raise SimError(f"{what}: give a direction (the faces are not one flat face)")
                 d = [-x for x in ns[0]]
             e["dir"] = d
+            rs = l.get("root")      # 8D: optional faces where the snap-fit strain is read (the clip root)
+            if isinstance(rs, dict) and rs.get("items"):
+                e["root"] = faces_of({"faces": rs}, what + " root")[0]
         loads.append(e)
     if not loads:
         raise SimError("Add a load (force, weight, pressure, torque, gravity or displacement)")
@@ -455,29 +459,53 @@ def _brep(shape):
 def apply(job, mesh, K, ndof, progress=None):
     """Supports + loads on the mesh: (K with penalty terms, F, fixed dofs, fixed values, groups) where groups =
     {id: dofs} of the exact constraints (reactions) and penalty records for the reaction of displacement loads."""
-    import scipy.sparse as sp
+    con = constraints(job, mesh, K, ndof)
+    F, fv = rhs(job, mesh, ndof, con)
+    return con["K"], F, con["fd"], fv, con["groups"], con["disp_pen"], con["sg"]
+
+
+def outward(mesh):
+    """Outward signs of the mesh's boundary triangles (computed once per mesh)."""
+    from . import fea
+    sg = getattr(mesh, "_sg", None)
+    if sg is None:
+        sg = mesh._sg = fea.outward_signs(mesh.X, mesh.T, mesh.S)
+    return sg
+
+
+def constraint_key(job):
+    """What the system matrix depends on besides the mesh and the material: supports and the faces / directions of
+    displacement loads (not their values). Loads with the same key share the factorised system (8B)."""
+    sup = [[s.get("id"), s["kind"], list(s["faces"]), s.get("axis")] for s in job["supports"]]
+    disp = [[l.get("id"), list(l["faces"]), l["dir"]] for l in job["loads"] if l["kind"] == "displacement"]
+    return json.dumps([sup, disp], sort_keys=True, default=str)
+
+
+def _tris(SF, faces):
+    m = np.isin(SF, np.asarray(faces, dtype=np.int64))
+    if not m.any():
+        raise SimError("A load / support face has no mesh triangles")
+    return m
+
+
+def constraints(job, mesh, K, ndof):
+    """The load-value independent part (see constraint_key): K + penalty springs (pin, slider, displacement along a
+    non-axis direction), the fixed dofs in order (`fd`; fixed supports, then axis-aligned displacement loads), the
+    exact groups {id: dofs} for reactions and the displacement penalty records [(id, Kp, surface, dir)]."""
     from . import fea
     X, T, S, SF = mesh.X, mesh.T, mesh.S, mesh.SF
-    sg = fea.outward_signs(X, T, S)
+    sg = outward(mesh)
     E = float(job["material"]["E"])
     kpen = 1e3 * E / mesh.h
-    F = np.zeros(ndof)
     fixed = {}
     groups = {}
     extra = None
-    nfaces = int(job["nfaces"])
-
-    def tris(faces):
-        m = np.isin(SF, np.asarray(faces, dtype=np.int64))
-        if not m.any():
-            raise SimError("A load / support face has no mesh triangles")
-        return m
 
     def nodes_of(m):
         return np.unique(S[m].ravel())
 
     for s in job["supports"]:
-        m = tris(s["faces"])
+        m = _tris(SF, s["faces"])
         if s["kind"] == "fixed":
             nd = nodes_of(m)
             d = (3 * nd[:, None] + np.arange(3)).ravel()
@@ -500,11 +528,56 @@ def apply(job, mesh, K, ndof, progress=None):
         extra = Kp if extra is None else extra + Kp
 
     disp_pen = []
+    disp_fixed = {}     # load id -> (dofs, sign) of axis-aligned prescribed displacements
+    for l in job["loads"]:
+        if l["kind"] != "displacement":
+            continue
+        m = _tris(SF, l["faces"])
+        d = np.asarray(l["dir"], float)
+        ax = int(np.argmax(np.abs(d)))
+        if abs(abs(d[ax]) - 1.0) < 1e-9:
+            dd = 3 * nodes_of(m) + ax
+            for x in dd:
+                fixed[int(x)] = 0.0
+            groups[l["id"]] = dd
+            disp_fixed[l["id"]] = (dd, float(np.sign(d[ax])))
+        else:
+            surf = fea.Surface(X, S[m], sg[m])
+            P = np.broadcast_to(np.einsum("i,j->ij", d, d), surf.P.shape + (3,))
+            Kp = surf.penalty(ndof, P, kpen)
+            extra = Kp if extra is None else extra + Kp
+            disp_pen.append((l["id"], Kp, surf, d))
+    if extra is not None:
+        K = K + extra
+    fd = np.fromiter(fixed.keys(), dtype=np.int64, count=len(fixed))
+    pos = {int(x): i for i, x in enumerate(fd)} if disp_fixed else None
+    return {"K": K, "fd": fd, "pos": pos, "groups": groups, "disp_pen": disp_pen, "disp_fixed": disp_fixed, "sg": sg,
+            "kpen": kpen}
+
+
+def rhs(job, mesh, ndof, con):
+    """The load-value part: (F (ndof,), prescribed values aligned with con["fd"])."""
+    from . import fea
+    X, T, S, SF = mesh.X, mesh.T, mesh.S, mesh.SF
+    sg = con["sg"]
+    kpen = con["kpen"]
+    F = np.zeros(ndof)
+    fv = np.zeros(len(con["fd"]))
+    pen = {r[0]: r for r in con["disp_pen"]}
     for l in job["loads"]:
         if l["kind"] == "gravity":
             F += fea.body_force(X, T, np.asarray(l["b"], float))
             continue
-        m = tris(l["faces"])
+        if l["kind"] == "displacement":
+            if l["id"] in con["disp_fixed"]:
+                dd, sgn = con["disp_fixed"][l["id"]]
+                pos = con["pos"]
+                fv[[pos[int(x)] for x in dd]] = float(l["value"] * sgn)
+            else:
+                _id, _Kp, surf, d = pen[l["id"]]
+                F += surf.load(ndof, np.broadcast_to(kpen * l["value"] * d, surf.P.shape))
+            continue
+        m = _tris(SF, l["faces"])
         surf = fea.Surface(X, S[m], sg[m])
         if l["kind"] == "force":
             A = surf.area()
@@ -524,23 +597,4 @@ def apply(job, mesh, K, ndof, progress=None):
                 raise SimError("Torque: the load faces lie on the axis")
             t = l["value"] / J * np.cross(a, r)
             F += surf.load(ndof, t)
-        elif l["kind"] == "displacement":
-            d = np.asarray(l["dir"], float)
-            ax = int(np.argmax(np.abs(d)))
-            if abs(abs(d[ax]) - 1.0) < 1e-9:
-                nd = nodes_of(m)
-                dd = 3 * nd + ax
-                for x in dd:
-                    fixed[int(x)] = float(l["value"] * np.sign(d[ax]))
-                groups[l["id"]] = dd
-            else:
-                P = np.broadcast_to(np.einsum("i,j->ij", d, d), surf.P.shape + (3,))
-                Kp = surf.penalty(ndof, P, kpen)
-                extra = Kp if extra is None else extra + Kp
-                F += surf.load(ndof, np.broadcast_to(kpen * l["value"] * d, surf.P.shape))
-                disp_pen.append((l["id"], Kp, surf, d, l["value"]))
-    if extra is not None:
-        K = K + extra
-    fd = np.fromiter(fixed.keys(), dtype=np.int64, count=len(fixed))
-    fv = np.fromiter(fixed.values(), dtype=float, count=len(fixed))
-    return K, F, fd, fv, groups, disp_pen, sg
+    return F, fv

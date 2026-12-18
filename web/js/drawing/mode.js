@@ -111,6 +111,7 @@ export class DrawingMode {
     const tok = {};
     for (const id of ids) { this.busy.add(id); this._tok = this._tok || {}; this._tok[id] = tok; }
     this.render();
+    this._status();
     try {
       const r = await api.post('/api/drawing/view', { project: this.project, drawing: cur.did, sheet: cur.sid, views: ids });
       if (!this.active || !this.cur || this.cur.did !== cur.did) return;
@@ -133,7 +134,7 @@ export class DrawingMode {
     const approx = Object.entries(this.res).filter(([id, r]) => r.approx && this.view(id)).length;
     const errs = Object.entries(this.res).filter(([id, r]) => r.error && this.view(id));
     const t = this.busy.size ? `Computing ${this.busy.size} view${this.busy.size > 1 ? 's' : ''}…` : errs.length ? `View ${errs[0][0]}: ${errs[0][1].error}` : approx ? `${approx} view${approx > 1 ? 's' : ''} approximate (exact projection took too long)` : '';
-    el.textContent = t; el.classList.toggle('hidden', !t); el.classList.toggle('err', !!errs.length && !this.busy.size);
+    el.textContent = t; el.classList.toggle('busy', !!this.busy.size); el.classList.toggle('hidden', !t); el.classList.toggle('err', !!errs.length && !this.busy.size);
   }
 
   // ---------------------------------------------------------------- edits (one undo step each, never a rebuild)
@@ -246,6 +247,7 @@ export class DrawingMode {
 
   // model plane (u, v of the parent's view) <-> sheet mm, from the parent's last result
   _frame(id) { const r = this.res[id]; return r && r.c2 && r.at ? { at: r.at, s: r.scale, c2: r.c2 } : null; }
+  toSheetPt(id, m) { const f = this._frame(id); return [f.at[0] + (m[0] - f.c2[0]) * f.s, f.at[1] + (m[1] - f.c2[1]) * f.s]; }
   toModel(id, p) { const f = this._frame(id); return [f.c2[0] + (p[0] - f.at[0]) / f.s, f.c2[1] + (p[1] - f.at[1]) / f.s]; }
 
   nextLabel() {
@@ -302,6 +304,59 @@ export class DrawingMode {
       return;
     }
     this.placeSection(p);
+  }
+
+  // ---- draggable cutting lines (8D): handles on the parent view for the selected section (or the selected parent's sections)
+  _slSections() {
+    if (!this.sel || this.tool) return [];
+    return this.views().filter((v) => v.kind === 'section' && Array.isArray(v.line) && v.line.length >= 2 && (v.id === this.sel || v.parent === this.sel) && this._frame(v.parent));
+  }
+
+  sectionHandlesSvg(Y) {
+    const secs = this._slSections(); if (!secs.length) return '';
+    const g = this._sldrag;
+    let h = '<g id="dw-slh">';
+    for (const v of secs) {
+      const pts = g && g.id === v.id ? g.pts : v.line.map((m) => this.toSheetPt(v.parent, m));
+      const poly = pts.map((a) => `${a[0]},${Y(a[1])}`).join(' ');
+      h += `<polyline class="dw-slseg" data-slseg="${esc(v.id)}" points="${poly}"><title>Drag to move the cutting line</title></polyline>`;
+      pts.forEach((a, k) => { h += `<rect class="dw-slpt" data-slpt="${k}" data-slid="${esc(v.id)}" x="${a[0] - 1.1}" y="${Y(a[1]) - 1.1}" width="2.2" height="2.2"><title>Drag to move this end of the cutting line</title></rect>`; });
+    }
+    return h + '</g>';
+  }
+
+  _slDown(e, p) {
+    const t = e.target && e.target.closest ? e.target.closest('[data-slpt],[data-slseg]') : null; if (!t) return false;
+    const id = t.dataset.slid || t.dataset.slseg, v = this.view(id); if (!v) return false;
+    const pts0 = v.line.map((m) => this.toSheetPt(v.parent, m));
+    this._sldrag = { id, k: t.dataset.slpt !== undefined ? +t.dataset.slpt : -1, p0: p, pts0, pts: pts0, moved: false };
+    this.svg.setPointerCapture(e.pointerId);
+    return true;
+  }
+
+  _slMove(p) {
+    const g = this._sldrag; if (!g) return false;
+    const v = this.view(g.id); if (!v) return true;
+    const d = [p[0] - g.p0[0], p[1] - g.p0[1]];
+    if (!g.moved && Math.hypot(d[0], d[1]) * this.pxPerMm() < 3) return true;
+    g.moved = true;
+    if (g.k >= 0) {
+      const ref = g.pts0[g.k === 0 ? 1 : g.k - 1];
+      g.pts = g.pts0.map((a, i) => (i === g.k ? this.snapIn(v.parent, p, ref).p : a));
+    } else g.pts = g.pts0.map((a) => [a[0] + d[0], a[1] + d[1]]);
+    this.render();
+    return true;
+  }
+
+  _slUp() {
+    const g = this._sldrag; if (!g) return false;
+    this._sldrag = null;
+    const v = this.view(g.id);
+    if (!g.moved || !v) { this.render(); return true; }
+    const line = g.pts.map((q) => { const m = this.toModel(v.parent, q); return [+m[0].toFixed(3), +m[1].toFixed(3)]; });
+    if (Math.hypot(line[1][0] - line[0][0], line[1][1] - line[0][1]) < 0.5) { this.app.toast('The cutting line is too short'); this.render(); return true; }
+    this.edit(() => { v.line = line; }, [v.id, ...this.descendants(v.id)]);
+    return true;
   }
 
   _sectionAxis(st) {
@@ -594,6 +649,7 @@ export class DrawingMode {
     if (this.tool === 'base') { this.placeBase(p); return; }
     if (this.tool === 'section') { this.sectionClick(p, e); return; }
     if (this.tool === 'detail') { this.detailDown(p, e); return; }
+    if (!this.tool && this._slDown(e, p)) return;
     if (this.tool === 'projected') {
       const st = this.toolState || {};
       if (!st.parent) { const id = this.hitView(p); if (id) { this.sel = id; this.setTool('projected', { parent: id }); } return; }
@@ -612,6 +668,7 @@ export class DrawingMode {
   _move(e) {
     if (this._pan) { this.pan(e.clientX - this._pan.x, e.clientY - this._pan.y); this._pan = { x: e.clientX, y: e.clientY }; return; }
     const p = this.vb ? this.toSheet(e) : null;
+    if (this._sldrag && p) { this._slMove(p); return; }
     if (this.annotMove(e, p)) return;
     if (this._drag && p) {
       const g = this._drag, v = this.view(g.id);
@@ -630,6 +687,7 @@ export class DrawingMode {
 
   _up(e) {
     if (this._pan) { this._pan = null; return; }
+    if (this._sldrag) { this._slUp(); return; }
     if (this.annotUp(e)) return;
     const ts = this.toolState;
     if (this.tool === 'detail' && ts && ts.phase === 'radius' && ts.down) {   // press at the centre, drag, release = radius
@@ -795,6 +853,7 @@ export class DrawingMode {
       out.push('</g>');
     }
     out.push(this.annotSvg());
+    out.push(this.sectionHandlesSvg(Y));
     out.push('<g id="dw-ghost"></g>');
     this.svg.innerHTML = out.join('');
     this._pvDraw(); this._hoverDraw();

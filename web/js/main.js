@@ -213,9 +213,9 @@ class App {
       this.timings.push({ wall: Math.round(t1 - t0), server: p.timing ? p.timing.total : null, apply: Math.round(t1 - tr), preview: preview || null });
       if (this.timings.length > 300) this.timings.shift();
       const errs = p.features.filter((f) => f.status === 'error');
-      this.status(errs.length ? `${errs.length} feature error(s): ${errs[0].message}` : `Rebuilt in ${Math.round(t1 - t0)} ms`);
+      this.status(errs.length ? `${errs.length} feature error(s): ${errs[0].message}` : `Rebuilt in ${Math.round(t1 - t0)} ms`, errs.length ? 8000 : 4000);
     } catch (e) {
-      this.status('Rebuild failed: ' + e.message);
+      this.status('Rebuild failed: ' + e.message, 8000);
       this.toast('Rebuild failed: ' + e.message, 'err');
     }
   }
@@ -273,7 +273,7 @@ class App {
     this.applyPlacements();   // Stage 5.0 component placements (components.js), before any drawing
     this.viewer.setPreviewBodies(pv);
     this.viewer.setBodies(this.viewerBodies());
-    if (!this._warmed) { this._warmed = true; (window.requestIdleCallback || setTimeout)(() => this.viewer.warmUp(), 200); }   // 8C: shaders compiled while idle
+    if (!this._warmed) { this._warmed = true; const warm = () => this.viewer.warmUp(); if (window.requestIdleCallback) window.requestIdleCallback(warm, { timeout: 200 }); else setTimeout(warm, 200); }   // 8C: shaders compiled while idle
     this.viewer.setCosmeticThreads(p.features);  // 2E: threads with Modeled off (viewer/cosmetic.js)
     this.refreshSketchDisplay();
     this.viewer.setConstruction(p, (id) => { const f = this.project.features.find((x) => x.id === id); return f && f.visible !== false; }, this.dialog && this.dialog.f.id, pv);
@@ -548,14 +548,14 @@ class App {
   }
 
   onHover(hit) {
-    if (this.print.active) { this.status(hit && this.print.picking ? 'Click to lay this face on the bed' : ''); return; }
-    if (this.sim.active) { this.status(''); this.sim.onHover(hit); return; }
-    if (!hit) { this.status(''); return; }
-    if (hit.kind === 'face') this.status(`Face (${hit.info.t})  area ${hit.info.a.toFixed(2)} mm²` + (hit.info.r ? `  ⌀${(2 * hit.info.r).toFixed(3)}` : ''));
-    else if (hit.kind === 'edge') this.status(`Edge (${hit.info.t})  length ${hit.info.len.toFixed(3)} mm` + (hit.info.r ? `  R${hit.info.r.toFixed(3)} / ⌀${(2 * hit.info.r).toFixed(3)}` : ''));
-    else if (hit.kind === 'profile') this.status('Profile');
-    else if (hit.kind === 'plane') this.status(`${hit.name || hit.id} plane`);
-    else if (hit.kind === 'axis') this.status(hit.name ? `${hit.name} axis` : `Axis ${hit.id}`);
+    if (this.print.active) { this.hoverStatus(hit && this.print.picking ? 'Click to lay this face on the bed' : ''); return; }
+    if (this.sim.active) { this.hoverStatus(''); this.sim.onHover(hit); return; }
+    if (!hit) { this.hoverStatus(''); return; }
+    if (hit.kind === 'face') this.hoverStatus(`Face (${hit.info.t})  area ${hit.info.a.toFixed(2)} mm²` + (hit.info.r ? `  ⌀${(2 * hit.info.r).toFixed(3)}` : ''));
+    else if (hit.kind === 'edge') this.hoverStatus(`Edge (${hit.info.t})  length ${hit.info.len.toFixed(3)} mm` + (hit.info.r ? `  R${hit.info.r.toFixed(3)} / ⌀${(2 * hit.info.r).toFixed(3)}` : ''));
+    else if (hit.kind === 'profile') this.hoverStatus('Profile');
+    else if (hit.kind === 'plane') this.hoverStatus(`${hit.name || hit.id} plane`);
+    else if (hit.kind === 'axis') this.hoverStatus(hit.name ? `${hit.name} axis` : `Axis ${hit.id}`);
   }
 
   setDialogPickMode(mode) {
@@ -805,10 +805,35 @@ class App {
   }
 
   setHint(t) { const h = $('#hint'); h.textContent = t || ''; h.classList.toggle('hidden', !t); }
-  status(t) { $('#status').textContent = t || ''; }
+  // status(t, hold): a message with `hold` ms stays visible while hover text (hoverStatus) comes and goes
+  status(t, hold) {
+    clearTimeout(this._stHold); this._stickyUntil = 0;
+    $('#status').textContent = t || '';
+    if (hold && t) { this._stickyUntil = performance.now() + hold; this._stHold = setTimeout(() => { this._stickyUntil = 0; $('#status').textContent = ''; }, hold); }
+  }
+  // busy(text): spinner + status text while a long task runs; call the returned function when done
+  busy(text) {
+    this._busyN = (this._busyN || 0) + 1; $('#st-spin').classList.remove('hidden'); this.status(text);
+    let done = false;
+    return () => { if (done) return; done = true; if (--this._busyN <= 0) { this._busyN = 0; $('#st-spin').classList.add('hidden'); } this.status(''); };
+  }
+  hoverStatus(t) { if (this._stickyUntil && performance.now() < this._stickyUntil) return; $('#status').textContent = t || ''; }
+  // same text + kind while shown = one toast with a count; every toast fades out before it is removed
   toast(msg, kind) {
-    const t = document.createElement('div'); t.className = 'toast ' + (kind || ''); t.textContent = msg;
-    $('#toasts').appendChild(t); setTimeout(() => t.remove(), kind === 'err' ? 6000 : 3000);
+    const box = $('#toasts'), k = 'toast ' + (kind || '');
+    this._toasts = this._toasts || new Map();
+    const key = k + '|' + msg; let e = this._toasts.get(key);
+    const life = kind === 'err' ? 6000 : 3000;
+    const arm = (e) => {
+      clearTimeout(e.t1); clearTimeout(e.t2); e.el.classList.remove('fade');
+      e.t1 = setTimeout(() => e.el.classList.add('fade'), life);
+      e.t2 = setTimeout(() => { e.el.remove(); this._toasts.delete(key); }, life + 400);
+    };
+    if (e && e.el.isConnected) {
+      e.n++; e.el.textContent = `${msg}  (\u00d7${e.n})`; arm(e); return;
+    }
+    const el = document.createElement('div'); el.className = k; el.textContent = msg;
+    box.appendChild(el); e = { el, n: 1 }; this._toasts.set(key, e); arm(e);
   }
 
   // ================================================================ timeline

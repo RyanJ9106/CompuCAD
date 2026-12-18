@@ -1193,6 +1193,10 @@ def resolve(project, drawing, sheet, vres, statuses=None, values=None, extra=Non
         except Exception as exc:  # noqa: BLE001
             out[aid] = {"id": aid, "kind": a.get("kind"), "status": "orphaned", "msg": f"{exc.__class__.__name__}: {exc}",
                         "items": [], "bbox": None}
+    try:
+        _separate_labels(project, statuses, values, ctx, anns, out, h)
+    except Exception:  # noqa: BLE001  (a layout nicety must never lose the annotations)
+        pass
     auto = []
     for vid, vc in ctx.items():
         st = dm.style_of(vc.view, views)
@@ -1211,6 +1215,80 @@ def resolve(project, drawing, sheet, vres, statuses=None, values=None, extra=Non
             m["bbox"] = _bbox(m["items"])
             auto.append(m)
     return {"annotations": out, "auto": auto}
+
+
+# --------------------------------------------------------------------------- automatic label separation (8D)
+LABEL_GAP = 0.5      # sheet mm kept between two label boxes
+
+
+def _label_rect(res):
+    """Box of the text of one resolved annotation (sheet mm) or None."""
+    return _bbox([it for it in (res.get("items") or []) if it.get("t") == "text"])
+
+
+def _hit(r, others):
+    for o in others:
+        if r[0] < o[2] + LABEL_GAP and o[0] < r[2] + LABEL_GAP and r[1] < o[3] + LABEL_GAP and o[1] < r[3] + LABEL_GAP:
+            return True
+    return False
+
+
+def _label_candidates(a, res, h):
+    """Alternative `off` values for a dimension / callout label, nearest first (the label slides along its free direction)."""
+    kind, typ = a.get("kind"), a.get("type") or "linear"
+    off = a.get("off") or res.get("off")
+    if kind == "callout":
+        o = [float(x) for x in (off or [15.0, 12.0])]
+        step = h * 1.8
+        return [[o[0], o[1] + s * k * step] for k in range(1, 9) for s in (1, -1)] + \
+               [[o[0] + s * k * step * 2, o[1]] for k in range(1, 5) for s in (1, -1)]
+    if typ in ("radius", "diameter"):
+        o = [float(x) for x in (off or [45.0, 8.0])]
+        return [[o[0] + s * 15.0 * k, o[1]] for k in range(1, 13) for s in (1, -1)] + [[o[0], o[1] + h * 2.2 * k] for k in (1, 2, 3)]
+    if typ in ("linear", "aligned"):
+        o = [float(x) for x in (off or [0.0, 10.0])]
+        d = o[1]
+        sg = 1.0 if d >= 0 else -1.0
+        return [[o[0] + s * h * k, d] for k in range(1, 13) for s in (1, -1)] + [[0.0, d + sg * h * 2.2 * j] for j in (1, 2, 3)]
+    return []
+
+
+def _separate_labels(project, statuses, values, ctx, anns, out, h):
+    """Move dimension / callout labels that overlap another label apart (a layout only: the stored `off` is not changed).
+    Labels the user dragged (`manual: true`), notes and orphaned annotations stay where they are and the others slide
+    around them: a linear label along its dimension line (then the line moves out), a radial one round the circle, a
+    callout up / down. Result entries that moved carry `moved: true` and the effective `off`."""
+    rects, fixed, movable = {}, [], []
+    for a in anns:
+        res = out.get(a.get("id"))
+        if not res or a.get("kind") not in ("dim", "callout", "note"):
+            continue
+        r = _label_rect(res)
+        if r is None:
+            continue
+        rects[a["id"]] = r
+        if a.get("manual") or a.get("kind") == "note" or res.get("status") != "ok" or (a.get("kind") == "dim" and a.get("type") == "ordinate"):
+            fixed.append(r)
+        else:
+            movable.append(a)
+    placed = list(fixed)
+    for a in movable:
+        aid = a["id"]
+        r = rects[aid]
+        if _hit(r, placed):
+            for off in _label_candidates(a, out[aid], h):
+                try:
+                    res = _resolve_one(project, statuses, values, ctx, dict(a, off=off, at=None), h)
+                except Exception:  # noqa: BLE001
+                    continue
+                r2 = _label_rect(res)
+                if res.get("status") == "ok" and r2 is not None and not _hit(r2, placed):
+                    res["off"] = off
+                    res["moved"] = True
+                    out[aid] = res
+                    r = r2
+                    break
+        placed.append(r)
 
 
 def _resolve_one(project, statuses, values, ctx, a, h):

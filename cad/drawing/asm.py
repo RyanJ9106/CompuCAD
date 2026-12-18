@@ -16,6 +16,9 @@ Annotation formats (sheet["annotations"]):
   balloon   {id, kind: "balloon", view, target: {"component": cid} | {"body": bodyId}, q: [x, y] (model-plane point of the view
              where the leader ends: the dot), off: [dx, dy] (balloon centre relative to the dot, sheet mm), n: last item number}
              `at` (sheet point of the balloon centre) may replace `off` (converted on the fly like the dimensions).
+  A balloon may carry `stack: [target, ...]` (8D): several components in one balloon group (ISO 6433 stacked balloons): one
+  leader to the first component, the circles in a row (numbers in `target` first, then `stack` order) running away from the
+  leader along the dominant axis of `off`.
 A balloon shows the item number of its component's row. It is orphaned (red) when the component is gone or not drawn in
 its view (hidden there, or no visible line of it).
 
@@ -158,10 +161,19 @@ def _nearest_on(lines, p):
     return best
 
 
-def balloon_items(centre, tip, n, h, color=None):
-    """Circle with the item number, leader line and the dot at `tip` (None = no leader)."""
+def balloon_items(centre, tip, n, h, color=None, more=()):
+    """Circle with the item number, leader line and the dot at `tip` (None = no leader). `more` = further item numbers of a
+    stacked balloon: their circles follow the first one, in a row running away from the leader."""
     r = balloon_r(h)
     items = [{"t": "circle", "c": an._r(centre), "r": r, "w": 0.35, "layer": "DIM"}]
+    extra = []
+    if more:
+        d = (centre[0] - tip[0], centre[1] - tip[1]) if tip is not None else (0.0, 1.0)
+        step = (math.copysign(1.0, d[0] or 1.0), 0.0) if abs(d[0]) >= abs(d[1]) else (0.0, math.copysign(1.0, d[1] or 1.0))
+        for k, m in enumerate(more, 1):
+            c2 = (centre[0] + step[0] * 2 * r * k, centre[1] + step[1] * 2 * r * k)
+            extra.append((c2, m))
+            items.append({"t": "circle", "c": an._r(c2), "r": r, "w": 0.35, "layer": "DIM"})
     if tip is not None:
         d = (tip[0] - centre[0], tip[1] - centre[1])
         dist = math.hypot(*d)
@@ -170,9 +182,10 @@ def balloon_items(centre, tip, n, h, color=None):
             start = (centre[0] + u[0] * r, centre[1] + u[1] * r)
             items.append({"t": "line", "p": [an._r(start), an._r(tip)], "w": 0.25, "layer": "DIM"})
         items.append({"t": "circle", "c": an._r(tip), "r": 0.8, "w": 0.1, "layer": "DIM", "fill": True})
-    s = str(n)
-    ht = h * (0.9 if len(s) > 2 else 1.0)
-    items.append(an._txt((centre[0], centre[1] - ht * CAP / 2), s, ht, "middle", layer="TEXT"))
+    for c, num in [(centre, n)] + extra:
+        s = str(num)
+        ht = h * (0.9 if len(s) > 2 else 1.0)
+        items.append(an._txt((c[0], c[1] - ht * CAP / 2), s, ht, "middle", layer="TEXT"))
     if color:
         an._color(items, color)
     return items
@@ -202,6 +215,10 @@ def resolve_balloon(project, a, ctx, info, h):
     key = key_of_target(project, a.get("target"))
     row = next((r for r in info["rows"] if r["key"] == key), None)
     n = row["item"] if row else a.get("n", "?")
+    more = []
+    for t in a.get("stack") or []:
+        rw = next((r for r in info["rows"] if r["key"] == key_of_target(project, t)), None)
+        more.append(rw["item"] if rw else "?")
     q = a.get("q") or [0.0, 0.0]
     tip = None
     if vc is None:
@@ -211,7 +228,7 @@ def resolve_balloon(project, a, ctx, info, h):
     else:
         tip = vc.to_sheet(q)
         lines = _lines_of(vc, info["occ"], key) if row else []
-        if row is None:
+        if row is None or "?" in more:
             res.update(status="orphaned", msg="The component no longer exists")
         elif not lines:
             res.update(status="orphaned", msg="The component is not shown in this view")
@@ -225,8 +242,8 @@ def resolve_balloon(project, a, ctx, info, h):
             res["off"] = [round(a["off"][0], 4), round(a["off"][1], 4)]
         off = a.get("off") or [12.0, 12.0]
         centre = (tip[0] + float(off[0]), tip[1] + float(off[1]))
-    items = balloon_items(centre, tip, n, h, ORPHAN if res["status"] != "ok" else None)
-    res.update(items=items, bbox=_bbox_items(items), text=str(n), item=n, key=key,
+    items = balloon_items(centre, tip, n, h, ORPHAN if res["status"] != "ok" else None, more)
+    res.update(items=items, bbox=_bbox_items(items), text=" ".join(str(x) for x in [n] + more), item=n, key=key, items_n=[n] + more,
                anchors={"label": [round(centre[0], 4), round(centre[1], 4)], "tip": [round(tip[0], 4), round(tip[1], 4)]})
     return res
 
@@ -323,7 +340,29 @@ def _perimeter_t(rect, p):
     return 2 * W + H + (y1 - q[1])
 
 
-def auto_balloons(project, drawing, sheet, view_id, vres, state, values):
+def _seg_hits_rect(p, q, rect, pad=1.0):
+    x0, y0, x1, y1 = rect[0] - pad, rect[1] - pad, rect[2] + pad, rect[3] + pad
+    n = max(2, int(math.hypot(q[0] - p[0], q[1] - p[1]) / 0.8))
+    for k in range(n + 1):
+        x = p[0] + (q[0] - p[0]) * k / n
+        y = p[1] + (q[1] - p[1]) * k / n
+        if x0 <= x <= x1 and y0 <= y <= y1:
+            return True
+    return False
+
+
+def _conflicts(pos, tip, rad, obstacles):
+    """Does a balloon at `pos` with its leader to `tip` touch an obstacle box (dimension, parts list, other balloon)?"""
+    n = 0
+    for ob in obstacles:
+        if pos[0] + rad + 1 > ob[0] and pos[0] - rad - 1 < ob[2] and pos[1] + rad + 1 > ob[1] and pos[1] - rad - 1 < ob[3]:
+            n += 1
+        elif _seg_hits_rect(pos, tip, ob):
+            n += 1
+    return n
+
+
+def auto_balloons(project, drawing, sheet, view_id, vres, state, values, obstacles=None):
     """Balloons for every component drawn in view `view_id` that has none there yet: [{kind, view, target, q, off, n}] (no ids).
     The dots sit on the part's outermost point (seen from the view's centre), the balloons on a frame around the view; the
     order along the frame follows the angle of the dots and leaders that cross are exchanged."""
@@ -345,10 +384,8 @@ def auto_balloons(project, drawing, sheet, view_id, vres, state, values):
     allpts = _vertices(vis)
     vx0, vy0, vx1, vy1 = _bb(allpts)
     C = ((vx0 + vx1) / 2, (vy0 + vy1) / 2)
-    margin = rad + 7.0
-    rect = (vx0 - margin, vy0 - margin, vx1 + margin, vy1 + margin)
     fx0, fy0, fx1, fy1 = dm.frame_rect(sheet)
-    rect = (max(rect[0], fx0 + rad + 1), max(rect[1], fy0 + rad + 1), min(rect[2], fx1 - rad - 1), min(rect[3], fy1 - rad - 1))
+    obstacles = [tuple(o) for o in (obstacles or []) if o]
     cand = []
     for row in info["rows"]:
         if row["key"] in have:
@@ -367,29 +404,37 @@ def auto_balloons(project, drawing, sheet, view_id, vres, state, values):
         dG = math.hypot(G[0] - T[0], G[1] - T[1])
         k = min(1.5, 0.25 * dG) / (dG or 1.0)
         T = (T[0] + (G[0] - T[0]) * k, T[1] + (G[1] - T[1]) * k)
-        cand.append({"row": row, "T": T, "t": _perimeter_t(rect, T)})
+        cand.append({"row": row, "T": T})
     if not cand:
         return []
-    cand.sort(key=lambda c: c["t"])
-    P = 2 * ((rect[2] - rect[0]) + (rect[3] - rect[1]))
-    gap = 2.6 * rad
-    ts = [c["t"] for c in cand]
-    for _ in range(8):      # push neighbours apart along the frame (cyclic)
-        moved = False
-        for i in range(len(ts)):
-            j = (i + 1) % len(ts)
-            d = (ts[j] - ts[i]) % P if len(ts) > 1 else P
-            if len(ts) > 1 and d < gap:
-                s = (gap - d) / 2
-                ts[i] -= s
-                ts[j] += s
-                moved = True
-        if not moved:
-            break
-    pos = [_perimeter_pt(rect, t) for t in ts]
     n = len(cand)
 
-    def crossings():
+    def place(margin):
+        """Balloons on a frame `margin` around the view: (positions, frame rect)."""
+        rect = (vx0 - margin, vy0 - margin, vx1 + margin, vy1 + margin)
+        rect = (max(rect[0], fx0 + rad + 1), max(rect[1], fy0 + rad + 1), min(rect[2], fx1 - rad - 1), min(rect[3], fy1 - rad - 1))
+        order = sorted(range(n), key=lambda i: _perimeter_t(rect, cand[i]["T"]))
+        P = 2 * ((rect[2] - rect[0]) + (rect[3] - rect[1]))
+        gap = 2.6 * rad
+        ts = [_perimeter_t(rect, cand[i]["T"]) for i in order]
+        for _ in range(8):      # push neighbours apart along the frame (cyclic)
+            moved = False
+            for i in range(len(ts)):
+                j = (i + 1) % len(ts)
+                d = (ts[j] - ts[i]) % P if len(ts) > 1 else P
+                if len(ts) > 1 and d < gap:
+                    s = (gap - d) / 2
+                    ts[i] -= s
+                    ts[j] += s
+                    moved = True
+            if not moved:
+                break
+        pos = [None] * n
+        for k, i in enumerate(order):
+            pos[i] = _perimeter_pt(rect, ts[k])
+        return pos, rect, ts, order, P, gap
+
+    def crossings(pos):
         c = 0
         for i in range(n):
             for j in range(i + 1, n):
@@ -397,23 +442,57 @@ def auto_balloons(project, drawing, sheet, view_id, vres, state, values):
                     c += 1
         return c
 
-    cur = crossings()
-    for _ in range(20):    # exchange two balloons while that removes crossings
-        if cur == 0:
-            break
-        best = None
+    def uncross(pos):
+        cur = crossings(pos)
+        for _ in range(20):    # exchange two balloons while that removes crossings
+            if cur == 0:
+                break
+            best = None
+            for i in range(n):
+                for j in range(i + 1, n):
+                    pos[i], pos[j] = pos[j], pos[i]
+                    c = crossings(pos)
+                    pos[i], pos[j] = pos[j], pos[i]
+                    if c < cur and (best is None or c < best[0]):
+                        best = (c, i, j)
+            if best is None:
+                break
+            _c, i, j = best
+            pos[i], pos[j] = pos[j], pos[i]
+            cur = best[0]
+        return pos
+
+    bad = lambda pos: sum(_conflicts(pos[i], cand[i]["T"], rad, obstacles) for i in range(n))   # noqa: E731
+    pos, rect, ts, order, P, gap = place(rad + 7.0)
+    pos = uncross(pos)
+    if obstacles and bad(pos):
+        # 8D: dimensions / the parts list in the way: try wider frames (the better one wins), then slide single balloons along it
+        best = (bad(pos), rad + 7.0, pos, rect, ts, order, P, gap)
+        for m in (rad + 14.0, rad + 21.0, rad + 28.0):
+            if best[0] == 0:
+                break
+            p2, r2, t2, o2, P2, g2 = place(m)
+            p2 = uncross(p2)
+            b2 = bad(p2)
+            if b2 < best[0]:
+                best = (b2, m, p2, r2, t2, o2, P2, g2)
+        _b, _m, pos, rect, ts, order, P, gap = best
         for i in range(n):
-            for j in range(i + 1, n):
-                pos[i], pos[j] = pos[j], pos[i]
-                c = crossings()
-                pos[i], pos[j] = pos[j], pos[i]
-                if c < cur and (best is None or c < best[0]):
-                    best = (c, i, j)
-        if best is None:
-            break
-        _c, i, j = best
-        pos[i], pos[j] = pos[j], pos[i]
-        cur = best[0]
+            if not _conflicts(pos[i], cand[i]["T"], rad, obstacles):
+                continue
+            for k in range(1, 25):
+                done = False
+                for sgn in (1, -1):
+                    pi = _perimeter_pt(rect, _perimeter_t(rect, pos[i]) + sgn * k * rad)
+                    if _conflicts(pi, cand[i]["T"], rad, obstacles):
+                        continue
+                    if any(j != i and math.hypot(pi[0] - pos[j][0], pi[1] - pos[j][1]) < 2.2 * rad for j in range(n)):
+                        continue
+                    pos[i] = pi
+                    done = True
+                    break
+                if done:
+                    break
     out = []
     for c, p in zip(cand, pos):
         row = c["row"]

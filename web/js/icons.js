@@ -161,6 +161,7 @@ export const ICONS = {
   sim_new: S(`<path d="M3 20h18" stroke="${W}"/><path d="M6 20V9h7v11" stroke="${B}"/><path d="M17 3v8M14.5 8.5L17 11l2.5-2.5" stroke="${O}"/>`),
   sim_settings: S(`<path d="M4 7h9M17 7h3M4 17h3M11 17h9" stroke="${W}"/><circle cx="15" cy="7" r="2" stroke="${B}"/><circle cx="9" cy="17" r="2" stroke="${O}"/>`),
   sim_fixed: S(`<path d="M4 6h16" stroke="${W}"/><path d="M6 6l-2 3M10 6l-2 3M14 6l-2 3M18 6l-2 3" stroke="${G}"/><path d="M8 11h8v9H8z" stroke="${B}"/>`),
+  sim_slider: S(`<path d="M3 18h18" stroke="${W}"/><path d="M6 18v2M10 18v2M14 18v2M18 18v2" stroke="${G}"/><path d="M7 9h10v6H7z" stroke="${B}"/><path d="M4 12h2M18 12h2" stroke="${G}"/>`),
   sim_pin: S(`<circle cx="12" cy="10" r="5" stroke="${G}"/><circle cx="12" cy="10" r="1.6" stroke="${W}"/><path d="M8 15l-2 5h12l-2-5" stroke="${B}"/>`),
   sim_force: S(`<path d="M5 19h14v2H5z" stroke="${B}"/><path d="M12 3v12M8.5 11.5L12 15l3.5-3.5" stroke="${O}"/>`),
   sim_pressure: S(`<path d="M3 19h18" stroke="${B}"/><path d="M7 5v9M5 12l2 2 2-2M12 5v9M10 12l2 2 2-2M17 5v9M15 12l2 2 2-2" stroke="${R}"/>`),

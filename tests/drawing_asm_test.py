@@ -104,6 +104,36 @@ def main():
     again = service.drawing_balloons(p, view="v1")
     check("auto-balloon again adds nothing", again["balloons"] == [], again["balloons"])
 
+    # 8D: auto-balloons keep clear of dimensions / notes / the parts list on the sheet
+    p6 = copy.deepcopy(p)
+    s6 = p6["drawings"][0]["sheets"][0]
+    s6["annotations"] = [a for a in s6["annotations"] if a["kind"] == "partslist"]
+    free = service.drawing_balloons(p6, view="v1")["balloons"]
+    vq = service.drawing_views(p6)["views"]["v1"]
+    spot = [free[0]["off"][0] + asm.an.ViewCtx("v1", dm.views_by_id(s6)["v1"], vq).to_sheet(free[0]["q"])[0],
+            free[0]["off"][1] + asm.an.ViewCtx("v1", dm.views_by_id(s6)["v1"], vq).to_sheet(free[0]["q"])[1]]
+    s6["annotations"].append({"id": "nt", "kind": "note", "text": "NOTE IN THE WAY\nSECOND LINE", "at": [spot[0] - 20, spot[1] - 4]})
+    blocked = service.drawing_balloons(p6, view="v1")["balloons"]
+    rn = service.drawing_annotations(p6)["annotations"]
+    ob = [rn["nt"]["bbox"]] + [rn[k]["bbox"] for k, v in rn.items() if v["kind"] == "partslist"]
+    vc6 = asm.an.ViewCtx("v1", dm.views_by_id(s6)["v1"], vq)
+    hit = [b["n"] for b in blocked if asm._conflicts([vc6.to_sheet(b["q"])[0] + b["off"][0], vc6.to_sheet(b["q"])[1] + b["off"][1]], vc6.to_sheet(b["q"]), asm.balloon_r(3.5), ob)]
+    check("auto-balloons avoid the note and the parts list (no balloon / leader in their boxes)", not hit and len(blocked) == 2, [hit, ob])
+    check("the note really was in the way of the free layout", any(asm._conflicts([vc6.to_sheet(b["q"])[0] + b["off"][0], vc6.to_sheet(b["q"])[1] + b["off"][1]], vc6.to_sheet(b["q"]), asm.balloon_r(3.5), ob) for b in free))
+
+    # 8D: a stacked balloon: two components in one balloon group
+    p7 = copy.deepcopy(p)
+    s7 = p7["drawings"][0]["sheets"][0]
+    b0 = next(a for a in s7["annotations"] if a["kind"] == "balloon")
+    s7["annotations"] = [{"id": "st", "kind": "balloon", "view": "v1", "target": {"component": "c1"}, "stack": [{"component": "c2"}], "q": b0["q"], "off": [24, 0]}]
+    rs7 = service.drawing_annotations(p7)["annotations"]["st"]
+    circles = [it for it in rs7["items"] if it["t"] == "circle" and not it.get("fill")]
+    check("stacked balloon: one group showing '1 2', two circles in a row, status ok",
+          rs7["status"] == "ok" and rs7["text"] == "1 2" and len(circles) == 2 and abs(circles[0]["c"][1] - circles[1]["c"][1]) < 1e-6
+          and abs(circles[1]["c"][0] - circles[0]["c"][0]) > asm.balloon_r(3.5) * 1.9, [rs7["status"], rs7["text"], circles])
+    s7["annotations"][0]["stack"] = [{"component": "nope"}]
+    check("a stack entry that no longer exists orphans the balloon", service.drawing_annotations(p7)["annotations"]["st"]["status"] == "orphaned")
+
     # an `at` balloon placement becomes `off`
     prev = service.drawing_annotations(p, extra=[{"id": "pv", "kind": "balloon", "view": "v1", "target": {"component": "c2"}, "q": [0, 20], "at": [100, 150]}])
     check("balloon `at` converted to `off`", prev["annotations"]["pv"].get("off") is not None and prev["annotations"]["pv"]["status"] == "ok", prev["annotations"]["pv"].get("off"))

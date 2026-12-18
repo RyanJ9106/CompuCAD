@@ -60,6 +60,7 @@ STEPS = [
     ("tests/sim_test.py", [PY, "tests/sim_test.py"], None),  # 7.0: strength check: analytic cases, units, load cases by name, worker / cache / cancel, timings
     ("tests/sim_print_test.py", [PY, "tests/sim_print_test.py"], None),  # 7B: layered stiffness, infill, material overrides, try orientations
     ("tests/sim_limits_test.py", [PY, "tests/sim_limits_test.py"], None),  # 7C: burst pressure, snap fit strain, sweeps, PDF report
+    ("tests/sim_speed_test.py", [PY, "tests/sim_speed_test.py"], None),  # 8B: cached mesh / solver re-use rules, same answer as fresh, warm worker, phases
     ("tests/perf_budget.py", [PY, "tests/perf_budget.py"], None),  # 8A: speed budget of open / edit / drag / print / export / drawing
 ]
 

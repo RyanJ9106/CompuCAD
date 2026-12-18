@@ -6,10 +6,13 @@ stiffness -> supports / loads -> sparse solve -> nodal stresses -> summary + sur
 pass refined around the weakest spot of the first one.
 
 The worker process (`python -m cad.sim.worker`, pickles with a 4-byte length over stdin / a private copy of stdout; the
-real stdout is sent to nul so netgen's console output can't break the stream) is started on the first run and reused;
-Cancel and the time limit (env FORGE_SIM_LIMIT seconds, default 180; per call `limit`) kill it (a fresh one starts on the
-next run). FORGE_SIM_WORKER=0 runs in the app process (no cancel / limit). One run at a time; later runs wait ("queued").
-Results are cached per job key (body shape keys + resolved load case + mesh level / size): reopening is instant.
+real stdout is sent to nul so netgen's console output can't break the stream) is started in the background when the
+server starts (`warm_up`; else on the first run) and reused; Cancel and the time limit (env FORGE_SIM_LIMIT seconds,
+default 180; per call `limit`) kill it (a fresh one starts on the next run). FORGE_SIM_WORKER=0 runs in the app process
+(no cancel / limit). One run at a time; later runs wait ("queued").
+Results are cached per job key (body shape keys + resolved load case + mesh level / size): reopening is instant. Inside
+the worker the mesh and the prepared solver system are cached too (see "model cache"), so a changed load value or
+direction only re-solves. Progress messages name the phases (meshing / assembling / solving / results, `phase_of`).
 """
 from __future__ import annotations
 
@@ -55,37 +58,124 @@ def run_job(job, progress=None):
     from . import check_deps
     check_deps()
     _quiet_netgen()
-    from . import fea, loads as L, mesh as M
     prog = progress or (lambda f, m: None)
     if job.get("orient"):
         return run_orient(job, prog)
     t0 = time.perf_counter()
     ms = {}
-    prog(0.02, "Meshing")
     level = job.get("level") or "draft"
-    mesh, warns = M.mesh_brep(job["brep"], job["nfaces"], job["diag"], level, job.get("size"), job.get("refine") or (),
-                              progress=prog)
-    ms["mesh"] = round((time.perf_counter() - t0) * 1000)
-    sol = _solve(job, mesh, prog, ms, 0.25, 0.85)
+    keep = not job.get("noModelCache")
+    mesh, warns = _mesh(job, level, prog, ms, keep=keep)
+    sol = _solve(job, mesh, prog, ms, 0.25, 0.85, keep=keep)
     if level == "fine":
         # second pass: refine around the weakest spot of the first one
         p = sol["sf_p"]
         restrict = [(p, mesh.h / 6.0)]
-        prog(0.5, "Refining at the weakest spot")
-        t1 = time.perf_counter()
-        mesh2, w2 = M.mesh_brep(job["brep"], job["nfaces"], job["diag"], level, job.get("size"), job.get("refine") or (),
-                                restrict=restrict, progress=prog)
-        ms["mesh2"] = round((time.perf_counter() - t1) * 1000)
-        sol2 = _solve(job, mesh2, prog, ms, 0.6, 0.9)
+        prog(0.5, "Meshing: refining at the weakest spot")
+        mesh2, w2 = _mesh(job, level, prog, ms, restrict=restrict, key="mesh2", keep=keep)
+        sol2 = _solve(job, mesh2, prog, ms, 0.6, 0.9, keep=keep)
         mesh, sol, warns = mesh2, sol2, warns + w2
     prog(0.92, "Results")
     t2 = time.perf_counter()
+    if _mixed_pressure(job):
+        sol["burst_mixed"] = _burst_mixed(job, mesh, sol, prog, ms)
     res = summarize(job, mesh, sol, warns)
     ms["post"] = round((time.perf_counter() - t2) * 1000)
     ms["total"] = round((time.perf_counter() - t0) * 1000)
     res["ms"] = ms
+    res["reused"] = sol.get("reused")
     prog(1.0, "Done")
     return res
+
+
+# =========================================================================== model cache (8B)
+# Inside the worker (or the app process with FORGE_SIM_WORKER=0): meshes keyed by (geometry, level, size, refined
+# faces, restriction) and solver systems (stiffness + supports factorised / multigrid hierarchy) keyed by (mesh,
+# material / print stiffness, constraint_key). A changed load value or direction (same faces) only builds the
+# right-hand side and solves again with the same mesh and preconditioner, so the answer is the one a fresh run gives.
+# A load or support on another face changes the refined faces and so the mesh (as a fresh run would). LRU, bounded
+# by FORGE_SIM_CACHE_MB (default 1200) and MODEL_MAX entries; the newest entry is always kept.
+_MODEL: "OrderedDict[str, tuple]" = OrderedDict()
+MODEL_MAX = 6
+MSTATS = {"meshHits": 0, "meshMisses": 0, "sysHits": 0, "sysMisses": 0}
+
+
+def model_cache_limit():
+    try:
+        return float(os.environ.get("FORGE_SIM_CACHE_MB", "1200")) * 1e6
+    except ValueError:
+        return 1.2e9
+
+
+def _mc_get(key):
+    ent = _MODEL.get(key)
+    if ent is not None:
+        _MODEL.move_to_end(key)
+        return ent[0]
+    return None
+
+
+def _mc_put(key, obj, nbytes):
+    _MODEL[key] = (obj, int(nbytes))
+    _MODEL.move_to_end(key)
+    lim = model_cache_limit()
+    while len(_MODEL) > 1 and (len(_MODEL) > MODEL_MAX or sum(v[1] for v in _MODEL.values()) > lim):
+        _MODEL.popitem(last=False)
+
+
+def clear_model_cache():
+    _MODEL.clear()
+
+
+def model_cache_info():
+    return {"entries": len(_MODEL), "bytes": sum(v[1] for v in _MODEL.values()), **MSTATS}
+
+
+def _geo_key(job):
+    g = job.get("_geo")
+    if g is None:
+        import hashlib
+        g = job["_geo"] = hashlib.sha1(job["brep"]).hexdigest()
+    return g
+
+
+def _mesh_key(job, level, restrict=None):
+    import json
+    return "mesh:" + json.dumps([_geo_key(job), int(job["nfaces"]), repr(float(job["diag"])), level, job.get("size"),
+                                 sorted(int(f) for f in (job.get("refine") or ())),
+                                 [[list(map(float, p)), float(h)] for p, h in (restrict or [])]])
+
+
+def _mesh(job, level, prog, ms, restrict=None, key="mesh", keep=True):
+    """The job's mesh, from the model cache when the same geometry / level / size / refined faces were meshed before."""
+    from . import mesh as M
+    mk = _mesh_key(job, level, restrict)
+    hit = _mc_get(mk)
+    if hit is not None:
+        MSTATS["meshHits"] += 1
+        prog(0.05 if key == "mesh" else 0.52, "Meshing: reusing the mesh")
+        ms[key] = 0
+        mesh, warns = hit
+        mesh._key = mk
+        return mesh, list(warns)
+    MSTATS["meshMisses"] += 1
+    prog(0.02 if key == "mesh" else 0.5, "Meshing" if key == "mesh" else "Meshing: refining at the weakest spot")
+    t = time.perf_counter()
+    mesh, warns = M.mesh_brep(job["brep"], job["nfaces"], job["diag"], level, job.get("size"), job.get("refine") or (),
+                              restrict=restrict, progress=prog)
+    ms[key] = round((time.perf_counter() - t) * 1000)
+    mesh._key = mk
+    if keep:
+        _mc_put(mk, (mesh, list(warns)), mesh.X.nbytes + mesh.T.nbytes + mesh.S.nbytes + mesh.SF.nbytes)
+    return mesh, warns
+
+
+def _pattern(mesh):
+    from . import fea
+    pt = getattr(mesh, "_pattern", None)
+    if pt is None:
+        pt = mesh._pattern = fea.Pattern(mesh.T, len(mesh.X))
+    return pt
 
 
 def element_scale(job, mesh):
@@ -123,23 +213,22 @@ def run_orient(job, prog):
     Returns {orient: True, options: [...ranked best first], best, current, summary: {text}}. The ranking is the safety factor
     (the load at which the part breaks); options within 3 % of the best are ordered by print cost (fewer supports first),
     and ones that do not fit the bed come last."""
-    from . import materials, mesh as M
+    from . import materials
     t0 = time.perf_counter()
     opts = [dict(o) for o in job["orient"]]
     level = job.get("level") or "draft"
-    prog(0.02, "Meshing")
-    mesh, warns = M.mesh_brep(job["brep"], job["nfaces"], job["diag"], "normal" if level == "fine" else level, job.get("size"),
-                              job.get("refine") or (), progress=prog)
+    ms = {}
+    mesh, warns = _mesh(job, "normal" if level == "fine" else level, prog, ms)
     scale = element_scale(job, mesh)
     mat = job["material"]
     load = _load_of(job)
-    ms = {}
     for i, o in enumerate(opts):
         f0 = 0.1 + 0.88 * i / len(opts)
         f1 = 0.1 + 0.88 * (i + 1) / len(opts)
-        prog(f0, f"Orientation {i + 1} of {len(opts)}")
+        lab = f"Orientation {i + 1} of {len(opts)}"
+        prog(f0, lab)
         jb = dict(job, layer=o["layer"], C=materials.stiffness(mat, o["layer"], True).tolist())
-        sol = _solve(jb, mesh, lambda f, m, _p=prog: _p(f, m), ms, f0, f1, scale)
+        sol = _solve(jb, mesh, lambda f, m, _p=prog, _l=lab: _p(f, f"{_l}: {m}"), ms, f0, f1, scale, keep=False)
         bn, sf = sol["bn"], sol["sf"]
         k = int(np.argmin(sf[bn]))
         sfmin = float(sf[bn][k])
@@ -175,33 +264,66 @@ def _wants_strain(job):
     return job.get("study") == "snap" or any(l["kind"] == "displacement" for l in job["loads"])
 
 
-def _solve(job, mesh, prog, ms, f0, f1, scale="auto"):
-    from . import fea, loads as L, materials
+def _system_key(job, mesh_key, scale_key):
+    import json
+    from . import loads as L
+    return "sys:" + json.dumps([mesh_key, job["C"], float(job["material"]["E"]), scale_key, L.constraint_key(job),
+                                job.get("level") == "draft"], default=str)
+
+
+def _scale_key(job):
+    pr = job.get("print") or {}
+    if float(pr.get("infill", 100.0)) >= 99.99:
+        return None
+    return [float(pr.get("infill")), pr.get("pattern"), float(pr.get("wallT", 0.8))]
+
+
+def _solve(job, mesh, prog, ms, f0, f1, scale="auto", keep=True):
+    from . import fea, loads as L
     X, T = mesh.X, mesh.T
     ndof = 3 * len(X)
     C = np.asarray(job["C"], float)
-    if isinstance(scale, str):
-        scale = element_scale(job, mesh)
-    ssn = 1.0
-    if scale is not None:
-        C = scale[0][:, None, None] * C[None]
-        ssn = scale[1]
+    skey = None
+    if isinstance(scale, str) and getattr(mesh, "_key", None):   # the job's own print settings (a given scale = an orientation trial)
+        skey = _system_key(job, mesh._key, _scale_key(job))
+    ent = _mc_get(skey) if skey else None
+    reused = ent is not None
+    if ent is None:
+        if skey:
+            MSTATS["sysMisses"] += 1
+        if isinstance(scale, str):
+            scale = element_scale(job, mesh)
+        t = time.perf_counter()
+        prog(f0, f"Assembling ({len(T):,} elements)")
+        se = None if scale is None else scale[0]
+        K = fea.assemble_stiffness(X, T, C, escale=se, pattern=_pattern(mesh),
+                                   progress=lambda f: prog(f0 + (f1 - f0) * 0.3 * f, f"Assembling ({len(T):,} elements)"))
+        con = L.constraints(job, mesh, K, ndof)
+        ms["assemble"] = ms.get("assemble", 0) + round((time.perf_counter() - t) * 1000)
+        t = time.perf_counter()
+        prog(f0 + (f1 - f0) * 0.33, f"Solving: preparing the solver ({ndof:,} unknowns)")
+        system = fea.System(con.pop("K"), con["fd"], X, T, rtol=1e-6 if job.get("level") == "draft" else 1e-8)
+        ms["prepare"] = ms.get("prepare", 0) + round((time.perf_counter() - t) * 1000)
+        ent = dict(con, sys=system, scale=scale)
+        if skey and keep:
+            nb = system.nbytes() + sum(fea._nbytes(r[1]) for r in con["disp_pen"]) + _pattern(mesh).nbytes()
+            _mc_put(skey, ent, nb)
+    else:
+        MSTATS["sysHits"] += 1
+        scale = ent["scale"]
+        prog(f0, "Assembling: reusing the stiffness matrix and the solver")
+    ssn = 1.0 if scale is None else scale[1]
     t = time.perf_counter()
-    prog(f0, f"Stiffness ({len(T)} elements)")
-    K = fea.assemble_stiffness(X, T, C, progress=lambda f: prog(f0 + (f1 - f0) * 0.3 * f, "Stiffness"))
-    K, F, fd, fv, groups, disp_pen, sg = L.apply(job, mesh, K, ndof)
-    ms["assemble"] = ms.get("assemble", 0) + round((time.perf_counter() - t) * 1000)
-    t = time.perf_counter()
-    prog(f0 + (f1 - f0) * 0.4, f"Solving ({ndof} unknowns)")
-    u, R, info = fea.solve(K, F, fd, fv, lambda f: prog(f0 + (f1 - f0) * (0.4 + 0.45 * f), f"Solving ({ndof} unknowns)"), X=X, T=T,
-                         rtol=1e-6 if job.get("level") == "draft" else 1e-8)   # draft: looser CG tolerance (stresses to ~0.1 %)
+    F, fv = L.rhs(job, mesh, ndof, ent)
+    groups, disp_pen = ent["groups"], ent["disp_pen"]
+    prog(f0 + (f1 - f0) * 0.4, f"Solving ({ndof:,} unknowns)")
+    u, R, info = ent["sys"].solve(F, fv, lambda f: prog(f0 + (f1 - f0) * (0.4 + 0.45 * f), f"Solving ({ndof:,} unknowns)"))
     ms["solve"] = ms.get("solve", 0) + round((time.perf_counter() - t) * 1000)
     if float(np.abs(u).max()) > 10.0 * float(job["diag"]):   # a free rigid motion that round-off kept finite
-        from . import fea as _f
-        raise _f._not_held()
+        raise fea._not_held()
     t = time.perf_counter()
-    prog(f0 + (f1 - f0) * 0.9, "Stresses")
-    sig = fea.nodal_stress(X, T, C, u)
+    prog(f0 + (f1 - f0) * 0.9, "Results: stresses")
+    sig = fea.nodal_stress(X, T, C, u, escale=None if scale is None else scale[0])
     ms["stress"] = ms.get("stress", 0) + round((time.perf_counter() - t) * 1000)
     vm = fea.von_mises(sig)
     layer = fea.normal_stress(sig, job["layer"])
@@ -223,12 +345,13 @@ def _solve(job, mesh, prog, ms, f0, f1, scale="auto"):
         v = np.zeros(3)
         np.add.at(v, d % 3, R[d])
         reac[gid] = v
-    for lid, Kp, surf, d, val in disp_pen:
-        f_pen = surf.load(ndof, np.broadcast_to(1e3 * float(mat["E"]) / mesh.h * val * d, surf.P.shape))
+    dval = {l["id"]: l["value"] for l in job["loads"] if l["kind"] == "displacement"}
+    for lid, Kp, surf, d in disp_pen:
+        f_pen = surf.load(ndof, np.broadcast_to(1e3 * float(mat["E"]) / mesh.h * dval[lid] * d, surf.P.shape))
         reac[lid] = (f_pen - Kp @ u).reshape(-1, 3).sum(0)
     return {"strain": strain, "u": u.reshape(-1, 3), "sig": sig, "vm": vm, "layer": layer, "sf": sf, "sf_vm": sf_vm, "sf_z": sf_z,
             "sf_p": X[i_sf].tolist(), "bn": bn, "scale": scale, "reactions": {k: np.asarray(v).tolist() for k, v in reac.items()},
-            "solver": info, "applied": F.reshape(-1, 3).sum(0).tolist()}
+            "solver": info, "applied": F.reshape(-1, 3).sum(0).tolist(), "reused": reused}
 
 
 # =========================================================================== summary + surface fields
@@ -305,9 +428,64 @@ def _max_load(job, load, factor):
     return max_load
 
 
-def _burst(job, max_load):
-    """Burst pressure of a closed part / pocket: the applied pressure x the safety factor (linear), when pressure is the load."""
+def _mixed_pressure(job):
+    """Pressure next to other (non-displacement) loads: the burst pressure scales the pressure loads only."""
+    ks = [l["kind"] for l in job["loads"]]
+    return "pressure" in ks and any(k not in ("pressure", "displacement") for k in ks) and "displacement" not in ks
+
+
+def _burst_mixed(job, mesh, sol, prog, ms):
+    """Burst with other loads present (8D): the factor lam on the pressure loads that brings the safety factor to 1 with the
+    other loads kept as applied. Linear superposition: one more solve with the pressure loads alone gives sigma_p, the combined
+    result minus it gives sigma_o; per boundary node von Mises^2 of (lam sigma_p + sigma_o) is quadratic in lam (and the
+    layer stress linear), so the largest lam that keeps every node within the strength is solved exactly.
+    Returns {lam, applied (MPa), alone: True when the other loads alone already break it}."""
+    from . import fea
+    t = time.perf_counter()
+    jp = dict(job, loads=[l for l in job["loads"] if l["kind"] == "pressure"])
+    solp = _solve(jp, mesh, lambda f, m: prog(0.9, "Burst: pressure alone"), ms, 0.9, 0.92, scale=sol.get("scale"))
+    sp = solp["sig"]
+    so = sol["sig"] - sp
+    mat = job["material"]
+    S, SZ = float(mat["strength"]), float(mat["strengthZ"])
+    sc = sol.get("scale")
+    ssn = sc[1] if sc is not None else np.ones(len(sp))
+    bn = sol["bn"]
+    ssn = ssn[bn] if np.ndim(ssn) else ssn
+    P, O = sp[bn], so[bn]
+    q = lambda s: fea.von_mises(s) ** 2  # noqa: E731
+    a, c = q(P), q(O)
+    b = q(O + P) - a - c                      # = 2 B (cross term), vm2(lam) = c + b lam + a lam^2
+    lim = (S * ssn) ** 2
+    with np.errstate(divide="ignore", invalid="ignore"):
+        disc = np.sqrt(np.maximum(b * b + 4 * a * (lim - c), 0.0))
+        lam = np.where(a > 1e-18, (-b + disc) / (2 * a), np.inf)
+    lam = np.where(c > lim, 0.0, lam)
+    if mat.get("layered"):                     # across the layers: sigma_n(lam) = lo + lam lp <= SZ
+        lp = fea.normal_stress(P, job["layer"])
+        lo = fea.normal_stress(O, job["layer"])
+        with np.errstate(divide="ignore", invalid="ignore"):
+            lz = np.where(lp > 1e-12, (SZ * ssn - lo) / lp, np.inf)
+        lz = np.where(lo > SZ * ssn, 0.0, np.maximum(lz, 0.0))
+        lam = np.minimum(lam, lz)
+    ms["burst"] = round((time.perf_counter() - t) * 1000)
+    k = float(np.min(lam)) if len(lam) else float("inf")
+    if not math.isfinite(k):
+        return None
+    ap = max(abs(l["value"]) for l in job["loads"] if l["kind"] == "pressure")
+    return {"lam": max(k, 0.0), "applied": ap, "alone": k <= 0.0}
+
+
+def _burst(job, max_load, mixed=None):
+    """Burst pressure of a closed part / pocket: the applied pressure x the safety factor (linear), when pressure is the load.
+    With other loads next to it (`mixed`, see _burst_mixed) only the pressure is scaled."""
     pres = [l for l in job["loads"] if l["kind"] == "pressure"]
+    if mixed is not None:
+        p = mixed["applied"] * mixed["lam"]
+        txt = ("The other loads alone already break it, before any pressure is added" if mixed["alone"]
+               else f"Bursts at about {p * 10:.3g} bar ({p:.3g} MPa) with the other loads applied")
+        return {"bar": round(p * 10, 3), "MPa": round(p, 4), "text": txt, "mixed": True,
+                "applied": {"bar": round(mixed["applied"] * 10, 4), "MPa": round(mixed["applied"], 5)}}
     if not pres or not max_load.get("pressure"):
         return None
     if not (len(pres) == len(job["loads"]) or job.get("study") == "burst"):
@@ -330,14 +508,20 @@ def _snap(job, mesh, sol, sg, bn, node_face, mat):
     if pushed:
         skip[np.unique(mesh.S[np.isin(mesh.SF, list(pushed))].ravel())] = True
     sb = np.where(skip[bn], -1.0, strain[bn])
+    root = {f for l in disp for f in (l.get("root") or [])}
+    if root:      # 8D: the strain is read on the picked root faces only
+        on_root = np.zeros(len(mesh.X), dtype=bool)
+        on_root[np.unique(mesh.S[np.isin(mesh.SF, list(root))].ravel())] = True
+        sb = np.where(on_root[bn], sb, -1.0)
     order = np.argsort(-sb)
     pick = None
     for k in order[:300]:
         if sb[k] <= 0:
             break
-        if not _concave_at(mesh, bn[k], sg):
-            pick = int(bn[k])
-            break
+        if not root and _concave_at(mesh, bn[k], sg):
+            continue
+        pick = int(bn[k])
+        break
     if pick is None:
         pick = int(bn[order[0]])
     peak = float(strain[pick])
@@ -408,7 +592,7 @@ def summarize(job, mesh, sol, warns):
     max_load = _max_load(job, load, factor)
     verdict = "ok" if sfmin >= target else ("low" if sfmin >= 1 else "fail")
     where = _loc(job, mesh, i_sf, node_face)
-    burst = _burst(job, max_load)
+    burst = _burst(job, max_load, sol.get("burst_mixed"))
     snap = _snap(job, mesh, sol, sg, bn, node_face, mat)
     if max_load.get("text"):
         head = f"holds {max_load['text']}"
@@ -566,6 +750,7 @@ class _Proc:
 
 
 _PROC = None
+_PROC_LOCK = threading.Lock()
 _RUN_LOCK = threading.Lock()
 _CACHE: "OrderedDict[str, dict]" = OrderedDict()
 _CACHE_MAX = 40
@@ -575,19 +760,34 @@ STATS = {"hits": 0, "misses": 0, "killed": 0}
 
 def _proc():
     global _PROC
-    if _PROC is not None and not _PROC.alive():
-        _PROC = None
-    if _PROC is None:
-        p = _Proc()
-        r = p.wait_ready(90)
-        if r is None:
-            p.kill()
-            raise SimError("The solver process did not start")
-        if r.get("depError"):
-            p.kill()
-            raise SimError(r["depError"])
-        _PROC = p
-    return _PROC
+    with _PROC_LOCK:      # the start-up warm-up and a first run may ask at the same time: one process
+        if _PROC is not None and not _PROC.alive():
+            _PROC = None
+        if _PROC is None:
+            p = _Proc()
+            r = p.wait_ready(90)
+            if r is None:
+                p.kill()
+                raise SimError("The solver process did not start")
+            if r.get("depError"):
+                p.kill()
+                raise SimError(r["depError"])
+            _PROC = p
+        return _PROC
+
+
+def warm_up():
+    """Start the solver process ahead of the first run (the server calls this from its background start-up thread),
+    so the first check does not wait ~1-2 s for it. Nothing when FORGE_SIM_WORKER=0 or the solver libraries are missing."""
+    if os.environ.get("FORGE_SIM_WORKER", "1") == "0":
+        return False
+    try:
+        from . import check_deps
+        check_deps()
+        _proc()
+        return True
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _drop_proc():
@@ -602,13 +802,26 @@ def shutdown():
     _drop_proc()
 
 
+PHASES = ("meshing", "assembling", "solving", "results")
+
+
+def phase_of(msg):
+    """The run phase a progress message belongs to (meshing / assembling / solving / results), or None."""
+    m = str(msg or "").lower()
+    for k, words in (("results", ("results", "stresses", "done")), ("solving", ("solving",)),
+                     ("assembling", ("assembling",)), ("meshing", ("meshing",))):
+        if any(w in m for w in words):
+            return k
+    return None
+
+
 def _execute(rec, job, limit):
     """Run a job for registry entry `rec` (updates progress / status in place). Returns the result or raises."""
     if os.environ.get("FORGE_SIM_WORKER", "1") == "0":
         def prog(f, m):
             if rec.get("cancel"):
                 raise SimError("Cancelled")
-            rec.update(progress=f, message=m)
+            rec.update(progress=f, message=m, phase=phase_of(m))
         return run_job(job, prog)
     p = _proc()
     rec["pid"] = p.proc.pid
@@ -631,7 +844,7 @@ def _execute(rec, job, limit):
             _drop_proc()
             raise SimError("The solver process stopped unexpectedly (out of memory?): try a coarser mesh")
         if "progress" in m:
-            rec.update(progress=m["progress"], message=m["msg"])
+            rec.update(progress=m["progress"], message=m["msg"], phase=phase_of(m["msg"]))
             continue
         if m.get("ok"):
             return m["result"]
@@ -712,6 +925,8 @@ class _SubRec(dict):
             self.parent["progress"] = round((self.i + float(kw["progress"])) / self.n, 3)
         if "message" in kw:
             self.parent["message"] = f"{self.label}: {kw['message']}"
+        if "phase" in kw:
+            self.parent["phase"] = kw["phase"]
         if "pid" in kw:
             self.parent["pid"] = kw["pid"]
 
@@ -720,6 +935,7 @@ def _sweep_step(rec, i, n, label, value, make_job, limit, points):
     from . import sweep as SW
     try:
         job = make_job(value)
+        job["noModelCache"] = True     # every step is new geometry: keep the cached model of the load case itself
     except SimError as exc:
         pt = {"value": value, "error": str(exc)}
         if points is not None:

@@ -59,8 +59,25 @@ export const AsmMixin = {
     return { kind: 'balloon', view: st.vid, target: this.targetOfKey(st.key), q: vc.toModel(tip), n: this.ann.asm.items[st.key], at: [r6(cursor[0]), r6(cursor[1])] };
   },
 
+  // stacked balloons: several components in one balloon group (the annotation's `stack` list)
+  startStack(id) {
+    this.annSel = null;
+    this.setTool('balloon', { stackFor: id });
+    this.app.setHint('Click a component in a view to add it to this balloon (Esc: done)');
+    this.requestAnnots();
+  },
+
   balloonClick(p) {
     const st = this.toolState || (this.toolState = {});
+    if (st.stackFor) {
+      const h = this.pickComp(p), a = this.annotation(st.stackFor);
+      if (!h || !a) { this.app.toast('Click a component in a view'); return; }
+      const t = this.targetOfKey(h.key), same = (x) => JSON.stringify(x) === JSON.stringify(t);
+      if (same(a.target) || (a.stack || []).some(same)) { this.app.toast('That component is already in this balloon'); return; }
+      this.edit(() => { a.stack = [...(a.stack || []), t]; }, 'annots');
+      this.annSel = a.id; this.setTool(null);
+      return;
+    }
     if (!st.key) {
       const h = this.pickComp(p);
       if (!h) { this.app.toast('Click a component in a view'); return; }
@@ -77,7 +94,7 @@ export const AsmMixin = {
   balloonMove(p) {
     const st = this.toolState || {};
     this._cursor = p;
-    if (st.key) { const a = this.balloonFrom(st, p); if (a) this.previewAnnot({ ...a, id: '__pv' }); }
+    if (st.key && !st.stackFor) { const a = this.balloonFrom(st, p); if (a) this.previewAnnot({ ...a, id: '__pv' }); }
     return true;
   },
 

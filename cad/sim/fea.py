@@ -1,7 +1,9 @@
 """Linear elasticity on quadratic tetrahedra (Tet10, isoparametric: curved faces follow the geometry).
 
 Units: mm, N, MPa (N/mm2), N*mm; displacement in mm.
-Assembly is vectorised numpy over element chunks (bounded memory), the global matrix scipy sparse CSR; the element
+Assembly is vectorised numpy over element chunks (bounded memory, a few chunks at a time on a thread pool) summed into
+3x3 node blocks through the mesh's sparsity `Pattern`, the global matrix scipy sparse CSR; `System` keeps a factorised /
+multigrid-preconditioned system for many right-hand sides (8B); the element
 quadrature rules come from scikit-fem (`skfem.quadrature`); tests/sim_test.py checks this kernel against scikit-fem's own
 `linear_elasticity` form on a small mesh. The material enters only as a 6x6 Voigt matrix C (xx, yy, zz, yz, xz, xy,
 engineering shears), one per mesh or one per element (`C` shaped (6, 6) or (ne, 6, 6)), so the 7B transversely isotropic
@@ -79,13 +81,24 @@ NODES10 = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1],
 def grads(Xe, dN):
     """Physical gradients (ne, 10, 3) and det J (ne,) for elements Xe (ne, 10, 3) at a point with reference
     gradients dN (10, 3)."""
-    J = np.einsum("eai,aj->eij", Xe, dN)            # dx_i / dxi_j
-    det = np.linalg.det(J)
+    J = np.matmul(Xe.transpose(0, 2, 1), dN)        # dx_i / dxi_j (matmul: several times faster than einsum here)
+    det, Jinv = _det_inv3(J)                        # Jinv = dxi_j / dx_i
     if np.any(np.abs(det) < 1e-14):
         raise SimError("The mesh has a degenerate element (zero volume)")
-    Jinv = np.linalg.inv(J)                         # dxi_j / dx_i
-    G = np.einsum("aj,eji->eai", dN, Jinv)
+    G = np.matmul(dN, Jinv)                         # (ne, 10, 3)
     return G, det
+
+
+def _det_inv3(J):
+    """Determinants (n,) and inverses (n, 3, 3) of 3x3 matrices by cofactors (much faster than LAPACK per matrix)."""
+    a0, a1, a2 = J[:, 0], J[:, 1], J[:, 2]
+    c0 = np.cross(a1, a2)
+    c1 = np.cross(a2, a0)
+    c2 = np.cross(a0, a1)
+    det = np.einsum("ei,ei->e", a0, c0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        inv = np.stack([c0, c1, c2], 2) / det[:, None, None]
+    return det, inv
 
 
 def bmatrix(G):
@@ -109,32 +122,157 @@ def element_dofs(T):
     return (3 * T[:, :, None] + np.arange(3)[None, None, :]).reshape(len(T), 30)
 
 
-def assemble_stiffness(X, T, C, chunk=8000, progress=None):
-    """Global stiffness (CSR, 3n x 3n)."""
+def _ke_chunk(Xe, C, shp, qw, escale=None):
+    """Element stiffness matrices (m, 30, 30) of elements Xe (m, 10, 3): sum over the quadrature points of
+    B^T C B |det J| w, done as one batched product (B of all points stacked: (m, 6 nq, 30))."""
+    m = len(Xe)
+    nq = len(qw)
+    Bt = np.empty((m, 6 * nq, 30))
+    CBt = np.empty((m, 6 * nq, 30))
+    for q, ((_N, dN), w) in enumerate(zip(shp, qw)):
+        G, det = grads(Xe, dN)
+        B = bmatrix(G)
+        B *= np.sqrt(np.abs(det) * w)[:, None, None]
+        Bt[:, 6 * q:6 * q + 6] = B
+        CBt[:, 6 * q:6 * q + 6] = np.matmul(C, B)
+    Ke = np.matmul(Bt.transpose(0, 2, 1), CBt)
+    if escale is not None:
+        Ke *= escale[:, None, None]
+    return Ke
+
+
+class Pattern:
+    """Sparsity of the global matrix of a Tet10 mesh as 3x3 node blocks: `inv` (ne * 100,) = block index of every
+    (element, node a, node b) pair, `indptr` / `bcol` = the block rows (BSR, sorted). Kept with a cached mesh."""
+
+    def __init__(self, T, n):
+        key = (T[:, :, None].astype(np.int64) * n + T[:, None, :]).ravel()
+        order = np.argsort(key, kind="stable")
+        ks = key[order]
+        new = np.empty(len(ks), bool)
+        new[0] = True
+        np.not_equal(ks[1:], ks[:-1], out=new[1:])
+        uk = ks[new]
+        self.inv = np.empty(len(key), np.int64 if len(uk) >= 2 ** 31 else np.int32)
+        self.inv[order] = np.cumsum(new) - 1
+        self.n = n
+        self.nb = len(uk)
+        self.bcol = (uk % n).astype(np.int32)
+        self.indptr = np.searchsorted(uk // n, np.arange(n + 1)).astype(np.int32)
+
+    def nbytes(self):
+        return self.inv.nbytes + self.bcol.nbytes + self.indptr.nbytes
+
+
+def assemble_stiffness(X, T, C, chunk=6000, progress=None, escale=None, pattern=None):
+    """Global stiffness (CSR, 3n x 3n). C = one Voigt matrix (6, 6) (optionally times a per-element factor `escale`
+    (ne,)) or one per element (ne, 6, 6). Element matrices are computed in chunks on a few threads (numpy releases the
+    GIL) and summed into 3x3 node blocks through the mesh's `Pattern` (made here when not given)."""
     n = len(X)
     qx, qw = _quad_tet(2)
     shp = [shape10(x) for x in qx]
-    K = None
     Cs = np.asarray(C, float)
     ne = len(T)
-    for c0 in range(0, ne, chunk):
-        Tc = T[c0:c0 + chunk]
-        Xe = X[Tc]
+    if pattern is None:
+        pattern = Pattern(T, n)
+    blocks = np.zeros((pattern.nb, 9))
+    starts = list(range(0, ne, chunk))
+
+    def work(c0):
+        Xe = X[T[c0:c0 + chunk]]
         Cc = Cs if Cs.ndim == 2 else Cs[c0:c0 + chunk]
-        Ke = np.zeros((len(Tc), 30, 30))
-        for (N, dN), w in zip(shp, qw):
-            G, det = grads(Xe, dN)
-            B = bmatrix(G)
-            CB = (Cc @ B) if Cc.ndim == 3 else np.einsum("ij,ejk->eik", Cc, B)
-            Ke += (np.abs(det) * w)[:, None, None] * (B.transpose(0, 2, 1) @ CB)
-        D = element_dofs(Tc)
-        rows = np.repeat(D, 30, axis=1).ravel()
-        cols = np.tile(D, (1, 30)).ravel()
-        Kc = sp.csr_matrix((Ke.ravel(), (rows, cols)), shape=(3 * n, 3 * n))
-        K = Kc if K is None else K + Kc
+        es = None if escale is None else np.asarray(escale, float)[c0:c0 + chunk]
+        Ke = _ke_chunk(Xe, Cc, shp, qw, es)
+        m = len(Ke)
+        return c0, Ke.reshape(m, 10, 3, 10, 3).transpose(0, 1, 3, 2, 4).reshape(m * 100, 9)
+
+    done = 0
+    for c0, Kb in _map(work, starts, ahead=2):
+        np.add.at(blocks, pattern.inv[c0 * 100:c0 * 100 + len(Kb)], Kb)
+        done += len(Kb) // 100
         if progress:
-            progress(min(1.0, (c0 + chunk) / ne))
+            progress(min(1.0, done / max(ne, 1)))
+    K = sp.bsr_matrix((blocks.reshape(-1, 3, 3), pattern.bcol, pattern.indptr), shape=(3 * n, 3 * n)).tocsr()
     return K
+
+
+# --------------------------------------------------------------------------- threads
+_POOL = None
+
+
+def _threads():
+    import os
+    try:
+        k = int(os.environ.get("FORGE_SIM_THREADS", "0"))
+    except ValueError:
+        k = 0
+    return max(1, k or min(8, (os.cpu_count() or 2)))
+
+
+def _pool():
+    global _POOL
+    if _POOL is None:
+        from concurrent.futures import ThreadPoolExecutor
+        _POOL = ThreadPoolExecutor(_threads(), thread_name_prefix="sim")
+    return _POOL
+
+
+def _map(fn, items, ahead=2):
+    """Ordered map of fn over items on the thread pool, at most `ahead` + threads items in flight (bounded memory)."""
+    items = list(items)
+    if _threads() == 1 or len(items) < 2:
+        for it in items:
+            yield fn(it)
+        return
+    pool = _pool()
+    win = _threads() + ahead
+    futs = [pool.submit(fn, it) for it in items[:win]]
+    nxt = len(futs)
+    i = 0
+    while i < len(futs):
+        r = futs[i].result()
+        futs[i] = None
+        if nxt < len(items):
+            futs.append(pool.submit(fn, items[nxt]))
+            nxt += 1
+        i += 1
+        yield r
+
+
+class ParCSR:
+    """A CSR matrix whose products with a vector run on the thread pool in row blocks (scipy's sparse kernels release
+    the GIL; every row is summed in the same order, so the result is identical to `A @ x`)."""
+
+    MIN_NNZ = 400000
+
+    def __init__(self, A):
+        A = A.tocsr()
+        self.shape = A.shape
+        self.dtype = A.dtype
+        k = _threads()
+        self.A, self.blocks = A, None
+        if k > 1 and A.nnz >= self.MIN_NNZ:     # row blocks of about equal nnz (the whole matrix is not kept twice)
+            ip = A.indptr
+            cuts = np.searchsorted(ip, np.linspace(0, ip[-1], k + 1)[1:-1])
+            b = [0] + sorted(set(int(c) for c in cuts)) + [A.shape[0]]
+            self.blocks = [A[b[i]:b[i + 1]] for i in range(len(b) - 1) if b[i + 1] > b[i]]
+            self.A = None
+
+    def __matmul__(self, x):
+        if self.blocks is None:
+            return self.A @ x
+        return np.concatenate(list(_pool().map(lambda B: B @ x, self.blocks)))
+
+    def nbytes(self):
+        return _nbytes(self.A) + sum(_nbytes(B) for B in (self.blocks or ()))
+
+
+def _nbytes(M):
+    if M is None:
+        return 0
+    if hasattr(M, "data") and hasattr(M, "indices"):
+        return M.data.nbytes + M.indices.nbytes + M.indptr.nbytes
+    return 0
 
 
 def body_force(X, T, b):
@@ -251,63 +389,118 @@ def _not_held():
 
 
 def solve(K, F, fixed_dofs, fixed_vals, progress=None, X=None, T=None, method=None, rtol=1e-8):
-    """Solve K u = F with u[fixed_dofs] = fixed_vals. Returns (u, reactions (ndof,), info).
+    """Solve K u = F with u[fixed_dofs] = fixed_vals. Returns (u, reactions (ndof,), info). One-off use of `System`."""
+    return System(K, fixed_dofs, X, T, method, rtol).solve(F, fixed_vals, progress)
 
-    Small systems: SuperLU on the free unknowns. Big ones (or method="cg"): conjugate gradients on the whole system
+
+class System:
+    """K u = F with the displacements of `fixed_dofs` prescribed, prepared once for many right-hand sides (8B: a changed
+    load value / direction re-uses the factorisation or the multigrid hierarchy).
+
+    Small systems: SuperLU factor of the free unknowns. Big ones (or method="cg"): conjugate gradients on the whole system
     (fixed rows / columns replaced by identity) preconditioned by a multigrid V-cycle: Tet10 -> its vertex (P1) space
     (geometric, mid-edge nodes = mean of the edge ends), then smoothed aggregation with the six rigid-body modes
-    until the coarsest system is small enough for SuperLU. Damped Jacobi smoothing. Needs the mesh (X, T)."""
-    import scipy.sparse.linalg as spla
-    import warnings as _w
-    ndof = K.shape[0]
-    fixed = np.zeros(ndof, bool)
-    fixed[fixed_dofs] = True
-    ud = np.zeros(ndof)
-    ud[fixed_dofs] = fixed_vals
-    K = K.tocsr()
-    nfree = int((~fixed).sum())
-    info = {"dofs": nfree}
-    method = method or ("direct" if nfree <= DIRECT_MAX or X is None else "cg")
-    if method == "direct":
-        free = np.flatnonzero(~fixed)
-        Kff = K[free][:, free].tocsc()
-        rhs = F[free] - K[free] @ ud
-        with _w.catch_warnings():
-            _w.simplefilter("error", spla.MatrixRankWarning)
-            try:
-                uf = spla.spsolve(Kff, rhs, permc_spec="MMD_AT_PLUS_A")
-            except (spla.MatrixRankWarning, RuntimeError) as exc:
-                raise _not_held() from exc
-        if not np.all(np.isfinite(uf)):
-            raise _not_held()
-        u = ud.copy()
-        u[free] = uf
-        info["solver"] = "direct"
-    else:
-        keep = sp.diags((~fixed).astype(float))
-        A = (keep @ K @ keep + sp.diags(fixed.astype(float))).tocsr()
-        rhs = F - K @ ud
-        rhs[fixed] = ud[fixed]
-        pre = Multigrid(A, X, T, fixed)
-        it = [0]
-        nb = float(np.linalg.norm(rhs)) or 1.0
+    until the coarsest system is small enough for SuperLU. Damped Jacobi smoothing. Needs the mesh (X, T).
+    Only the rows of the fixed dofs of K are kept (reactions, and the right-hand side of non-zero prescribed values)."""
 
-        def cb(_xk):
-            it[0] += 1
-            if progress and it[0] % 5 == 0:
-                progress(min(0.99, it[0] / 300.0))
-        u, ok = spla.cg(A, rhs, x0=ud.copy(), M=pre.operator(), rtol=rtol, maxiter=2500, callback=cb)
-        res = float(np.linalg.norm(A @ u - rhs)) / nb
-        if not np.all(np.isfinite(u)) or res > max(1e-5, 10 * rtol):
-            raise SimError("The solver did not converge: the part may not be held enough (add supports), or the mesh is "
-                           "badly shaped; try another mesh size")
-        info.update(solver="cg+multigrid", iterations=it[0], residual=res, levels=pre.sizes)
-    R = K @ u - F
-    return u, R, info
+    def __init__(self, K, fixed_dofs, X=None, T=None, method=None, rtol=1e-8, progress=None):
+        import scipy.sparse.linalg as spla
+        import warnings as _w
+        K = K.tocsr()
+        ndof = K.shape[0]
+        self.ndof = ndof
+        self.rtol = rtol
+        fixed = np.zeros(ndof, bool)
+        self.fd = np.asarray(fixed_dofs, dtype=np.int64)     # order of the prescribed values given to solve()
+        fixed[self.fd] = True
+        self.fixed = fixed
+        self.fidx = np.flatnonzero(fixed)
+        self.Kfix = K[self.fidx]                     # rows of the fixed dofs (= columns: K is symmetric)
+        nfree = int((~fixed).sum())
+        self.info = {"dofs": nfree}
+        method = method or ("direct" if nfree <= DIRECT_MAX or X is None else "cg")
+        self.method = method
+        if method == "direct":
+            free = np.flatnonzero(~fixed)
+            self.free = free
+            Kf = K[free]
+            self.Kfc = Kf[:, self.fidx]             # free rows, fixed columns (prescribed values -> right-hand side)
+            Kff = Kf[:, free].tocsc()
+            with _w.catch_warnings():
+                _w.simplefilter("error", spla.MatrixRankWarning)
+                try:
+                    self.lu = spla.splu(Kff, permc_spec="MMD_AT_PLUS_A")
+                except (spla.MatrixRankWarning, RuntimeError) as exc:
+                    raise _not_held() from exc
+            d = self.lu.U.diagonal()
+            if not np.all(np.isfinite(d)) or np.any(d == 0):
+                raise _not_held()
+            self.info["solver"] = "direct"
+        else:
+            A = _identity_rows(K, fixed)
+            self.pre = Multigrid(A, X, T, fixed)
+            self.A = self.pre.levels[0][0]           # the same row blocks as the finest multigrid level
+            self.info.update(solver="cg+multigrid", levels=self.pre.sizes)
+
+    def nbytes(self):
+        if self.method == "direct":
+            return _nbytes(self.Kfix) + _nbytes(self.Kfc) + 12 * int(self.lu.L.nnz + self.lu.U.nnz)
+        return _nbytes(self.Kfix) + self.pre.nbytes()        # self.A = the finest level's matrix
+
+    def solve(self, F, fixed_vals, progress=None):
+        import scipy.sparse.linalg as spla
+        ndof = self.ndof
+        F = np.asarray(F, float)
+        info = dict(self.info)
+        ud = np.zeros(ndof)
+        if fixed_vals is not None and len(self.fd):
+            ud[self.fd] = np.asarray(fixed_vals, float)
+        ud_f = ud[self.fidx]
+        nz = bool(np.any(ud_f != 0))
+        if self.method == "direct":
+            rhs = F[self.free] - (self.Kfc @ ud_f if nz else 0.0)
+            uf = self.lu.solve(rhs)
+            if not np.all(np.isfinite(uf)):
+                raise _not_held()
+            u = ud.copy()
+            u[self.free] = uf
+        else:
+            rhs = F - (self.Kfix.T @ ud_f if nz else 0.0)
+            rhs[self.fixed] = ud[self.fixed]
+            it = [0]
+            nb = float(np.linalg.norm(rhs)) or 1.0
+            A = spla.LinearOperator(self.A.shape, matvec=self.A.__matmul__, dtype=float)
+
+            def cb(_xk):
+                it[0] += 1
+                if progress and it[0] % 5 == 0:
+                    progress(min(0.99, it[0] / 300.0))
+            u, _ok = spla.cg(A, rhs, x0=ud.copy(), M=self.pre.operator(), rtol=self.rtol, maxiter=2500, callback=cb)
+            res = float(np.linalg.norm(self.A @ u - rhs)) / nb
+            if not np.all(np.isfinite(u)) or res > max(1e-5, 10 * self.rtol):
+                raise SimError("The solver did not converge: the part may not be held enough (add supports), or the mesh is "
+                               "badly shaped; try another mesh size")
+            info.update(iterations=it[0], residual=res)
+        R = np.zeros(ndof)                     # reactions on the fixed dofs (the only ones used)
+        if len(self.fidx):
+            R[self.fidx] = self.Kfix @ u - F[self.fidx]
+        return u, R, info
+
+
+def _identity_rows(K, fixed):
+    """K with the rows / columns of the fixed dofs replaced by identity (same as diag(keep) K diag(keep) + diag(fixed))."""
+    A = K.tocsr(copy=True)
+    rows = np.repeat(np.arange(A.shape[0]), np.diff(A.indptr))
+    A.data[fixed[rows] | fixed[A.indices]] = 0.0
+    A.eliminate_zeros()
+    if fixed.any():
+        A = (A + sp.diags(fixed.astype(float))).tocsr()
+    A.sort_indices()
+    return A
 
 
 class Multigrid:
-    """V-cycle preconditioner (see solve)."""
+    """V-cycle preconditioner (see System)."""
 
     COARSE = 3000
     SWEEPS = 1
@@ -316,7 +509,7 @@ class Multigrid:
         self.sweeps = sweeps or self.SWEEPS
         import scipy.sparse.linalg as spla
         import warnings as _w
-        self.levels = []          # (A, Dinv, omega, P to the next level)
+        self.levels = []          # (A, omega * Dinv, omega, P to the next level, P^T)
         n = len(X)
         P0 = _p2_to_p1(T, n)
         verts = np.unique(T[:, :4])
@@ -359,19 +552,28 @@ class Multigrid:
         d = A.diagonal().copy()
         d[np.abs(d) < 1e-300] = 1.0
         Dinv = 1.0 / d
-        rho = _spectral_radius(A, Dinv)
-        self.levels.append((A, Dinv, 1.0 / rho, P.tocsr()))
+        Ap = ParCSR(A)
+        rho = _spectral_radius(Ap, Dinv)
+        P = P.tocsr()
+        om = 1.0 / rho
+        self.levels.append((Ap, om * Dinv, om, ParCSR(P), ParCSR(P.T.tocsr())))   # om * Dinv kept (same numbers as om * Dinv * r)
+
+    def nbytes(self):
+        tot = 12 * int(self.lu.L.nnz + self.lu.U.nnz)
+        for A, W, _om, P, PT in self.levels:
+            tot += A.nbytes() + W.nbytes + P.nbytes() + PT.nbytes()
+        return tot
 
     def vcycle(self, r, k=0):
         if k == len(self.levels):
             return self.lu.solve(r)
-        A, Dinv, om, P = self.levels[k]
-        x = om * Dinv * r
+        A, W, _om, P, PT = self.levels[k]
+        x = W * r
         for _ in range(self.sweeps - 1):
-            x = x + om * Dinv * (r - A @ x)
-        x = x + P @ self.vcycle(P.T @ (r - A @ x), k + 1)
+            x += W * (r - A @ x)
+        x += P @ self.vcycle(PT @ (r - A @ x), k + 1)
         for _ in range(self.sweeps):
-            x = x + om * Dinv * (r - A @ x)
+            x += W * (r - A @ x)
         return x
 
     def operator(self):
@@ -405,9 +607,13 @@ def _p2_to_p1(T, n):
     r = np.concatenate(rows)
     c = np.concatenate(cols)
     # each mid-edge node appears once per element around the edge: keep one entry per (row, col)
-    key = np.unique(np.stack([r, c], 1), axis=0)
-    v = np.where(np.isin(key[:, 0], verts), 1.0, 0.5)
-    Pn = sp.csr_matrix((v, (key[:, 0], key[:, 1])), shape=(n, len(verts)))
+    nv = len(verts)
+    key = np.unique(r.astype(np.int64) * nv + c)
+    kr, kc = key // nv, key % nv
+    isv = np.zeros(n, bool)
+    isv[verts] = True
+    v = np.where(isv[kr], 1.0, 0.5)
+    Pn = sp.csr_matrix((v, (kr, kc)), shape=(n, nv))
     return sp.kron(Pn, sp.identity(3), format="csr")
 
 
@@ -492,39 +698,42 @@ def _sa_prolongator(A, B, node, theta=0.08):
 
 
 # --------------------------------------------------------------------------- stresses
-def nodal_stress(X, T, C, u):
-    """Voigt stress (n, 6) averaged at the nodes from each element's own value at its 10 nodes."""
+def _strain_at(Xe, ue3, j):
+    """Voigt strain (ne, 6; engineering shear) of every element at its own node j."""
+    _N, dN = shape10(NODES10[j])
+    G, _det = grads(Xe, dN)
+    Gu = np.matmul(ue3.transpose(0, 2, 1), G)       # du_i / dx_k
+    return np.stack([Gu[:, 0, 0], Gu[:, 1, 1], Gu[:, 2, 2], Gu[:, 1, 2] + Gu[:, 2, 1], Gu[:, 0, 2] + Gu[:, 2, 0],
+                     Gu[:, 0, 1] + Gu[:, 1, 0]], 1)
+
+
+def _nodal_average(X, T, u, fn):
     n = len(X)
     Xe = X[T]
-    ue = u.reshape(-1, 3)[T].reshape(len(T), 30)
+    ue3 = u.reshape(-1, 3)[T]
     acc = np.zeros((n, 6))
-    cnt = np.zeros(n)
-    Cs = np.asarray(C, float)
-    for j in range(10):
-        _N, dN = shape10(NODES10[j])
-        G, _det = grads(Xe, dN)
-        B = bmatrix(G)
-        eps = np.einsum("eij,ej->ei", B, ue)
-        sig = np.einsum("eij,ej->ei", Cs, eps) if Cs.ndim == 3 else eps @ Cs.T
-        np.add.at(acc, T[:, j], sig)
-        np.add.at(cnt, T[:, j], 1.0)
+    cnt = np.bincount(T.ravel(), minlength=n).astype(float)
+    for j in range(10):     # serial: small numpy ops do not gain from threads here
+        np.add.at(acc, T[:, j], fn(_strain_at(Xe, ue3, j)))
     return acc / np.maximum(cnt, 1)[:, None]
+
+
+def nodal_stress(X, T, C, u, escale=None):
+    """Voigt stress (n, 6) averaged at the nodes from each element's own value at its 10 nodes. C (6, 6) (times the
+    per-element factor `escale`) or (ne, 6, 6)."""
+    Cs = np.asarray(C, float)
+
+    def sig(eps):
+        if Cs.ndim == 3:
+            return np.einsum("eij,ej->ei", Cs, eps)
+        out = eps @ Cs.T
+        return out if escale is None else out * np.asarray(escale, float)[:, None]
+    return _nodal_average(X, T, u, sig)
 
 
 def nodal_strain(X, T, u):
     """Voigt strain (n, 6; engineering shear) averaged at the nodes like `nodal_stress` (snap-fit check)."""
-    n = len(X)
-    Xe = X[T]
-    ue = u.reshape(-1, 3)[T].reshape(len(T), 30)
-    acc = np.zeros((n, 6))
-    cnt = np.zeros(n)
-    for j in range(10):
-        _N, dN = shape10(NODES10[j])
-        G, _det = grads(Xe, dN)
-        eps = np.einsum("eij,ej->ei", bmatrix(G), ue)
-        np.add.at(acc, T[:, j], eps)
-        np.add.at(cnt, T[:, j], 1.0)
-    return acc / np.maximum(cnt, 1)[:, None]
+    return _nodal_average(X, T, u, lambda eps: eps)
 
 
 def principal_strain(e):

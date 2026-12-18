@@ -37,8 +37,10 @@ export class PrintMode {
     this.app.selection = []; V.setSelection([]);
     V.setPickMode({});
     this._buildPanel();
-    if (!this.info) this.info = await fetch('/api/print/slicers').then((r) => r.json()).catch(() => null);
+    // the slicer list loads beside the layout (never ahead of it); the check only runs when asked for
+    const inf = this.info ? null : fetch('/api/print/slicers').then((r) => r.json()).catch(() => null).then((i) => { this.info = i; if (this.active && this.layout) this._renderPanel(); });
     await this.refresh(true);
+    if (inf) await inf;
   }
 
   exit() {

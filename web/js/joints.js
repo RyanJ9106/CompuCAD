@@ -228,7 +228,7 @@ export const JointsPart = {
       this._jointHoverKey = key;
       this._jointHover = s;
       this.updateJointGlyphs();
-      if (s) this.status(`${{ face_center: 'Face centre', circle_center: 'Circle centre', edge_mid: 'Edge midpoint', vertex: 'Vertex' }[s.kind]}: click to place the joint origin`);
+      if (s) this.hoverStatus(`${{ face_center: 'Face centre', circle_center: 'Circle centre', edge_mid: 'Edge midpoint', vertex: 'Vertex' }[s.kind]}: click to place the joint origin`);
     }
     return false;
   },

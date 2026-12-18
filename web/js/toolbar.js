@@ -122,6 +122,7 @@ export const COMMANDS = [
   { name: 'sim_settings', group: 'STUDY', title: 'Load case settings: part, material, print layers, mesh, safety target', label: 'Simulate: Load Case Settings' },
   { name: 'sim_fixed', group: 'SUPPORTS', title: 'Fixed support: click the faces that are held (screwed, glued, clamped)', label: 'Simulate: Fixed Support' },
   { name: 'sim_pin', group: 'SUPPORTS', title: 'Pin support: click hole or shaft faces (held in place, free to turn)', label: 'Simulate: Pin Support' },
+  { name: 'sim_slider', group: 'SUPPORTS', title: 'Slider support: click flat faces that rest on something (they slide but cannot move off it)', label: 'Simulate: Slider Support' },
   { name: 'sim_force', group: 'LOADS', title: 'Force: click the faces the load acts on (5 kg, 20 N, ...)', label: 'Simulate: Force / Weight' },
   { name: 'sim_pressure', group: 'LOADS', title: 'Pressure: click the faces under pressure (2 bar, 0.1 MPa)', label: 'Simulate: Pressure' },
   { name: 'sim_torque', group: 'LOADS', title: 'Torque: click a shaft or hole face (1.5 N*m about its axis)', label: 'Simulate: Torque' },

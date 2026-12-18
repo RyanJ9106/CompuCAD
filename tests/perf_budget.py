@@ -5,7 +5,9 @@
 
 Fixtures: tests/regress/library_hinge_tray (a tray with patterned filleted pockets, magnet holes, an engraved lid
 and a print-in-place hinge: components, joints, many faces), tests/drawing_bracket. The user's CPU storage tray
-(projects/, read only) is measured too when it exists, else skipped. Budgets are generous (about 2x the time on a
+(projects/, read only) is measured too when it exists, else skipped. 8B adds the strength check: the bracket of
+tests/sim_bracket (Draft and Normal first runs with the solver process warmed as at server start, a load-value edit that
+re-uses the mesh and the solver) and the user's tray (Draft, 2 kg on a pocket floor). Budgets are generous (about 2x the time on a
 quiet machine) so a busy machine does not fail them; every number is the best of `RUNS` tries where that is cheap.
 """
 from __future__ import annotations
@@ -29,6 +31,7 @@ from cad.model import _CACHE  # noqa: E402
 
 TRAY = ROOT / "tests/regress/library_hinge_tray.cadproj.json"
 BRACKET = ROOT / "tests/drawing_bracket.cadproj.json"
+SIM_BRACKET = ROOT / "tests/sim_bracket.cadproj.json"
 USER_TRAY = Path(os.environ.get("FORGE_PERF_TRAY") or ROOT / "projects/LGA4677 CPU Storage Tray.cadproj.json")
 
 # ms; about 2x the quiet-machine time measured when 8A was built
@@ -46,6 +49,12 @@ BUDGET = {
     "user tray cold open": 7000,
     "user tray print check": 6000,
     "user tray print orient": 3000,
+    # 8B strength check (solver process warmed as at server start; draft = direct solver, normal = multigrid CG)
+    "bracket sim draft first run": 1500,
+    "bracket sim normal first run": 8000,
+    "bracket sim normal load edit": 3000,
+    "user tray sim draft first run": 36000,
+    "user tray sim draft load edit": 9000,
 }
 RES: dict = {}
 
@@ -72,6 +81,50 @@ def param_edit(project, name="D"):
     v = resolve_parameters(p.get("parameters", {}))[0][name]
     p["parameters"][name]["expr"] = repr(round(float(v) * 1.03, 4))
     return p
+
+
+def sim_done(project, sim):
+    """One strength-check run to the end (the result cache of the job registry is bypassed by a changed key)."""
+    st = service.sim_run(project, sim, wait=True, limit=900)
+    if st["status"] != "done":
+        raise RuntimeError(f"strength check failed: {st.get('error')}")
+    return st["result"]
+
+
+def sim_budget(ut):
+    """8B: bracket draft / normal first runs and a load-value edit (re-uses the mesh and the solver), and the same on the
+    user's tray (2 kg on a pocket floor, bottom fixed) when it is here."""
+    from cad.sim import worker as sim_worker
+    os.environ.pop("FORGE_SIM_WORKER", None)
+    if not sim_worker.warm_up():
+        print("skip  strength check (solver libraries not installed)")
+        return
+    sb = load(SIM_BRACKET)
+    sim_worker.clear_cache()
+    sim_worker.clear_model_cache()
+    service.sim_job(copy.deepcopy(sb), "sim1")    # model build is not part of the budget
+    timed("bracket sim draft first run", lambda: sim_done(copy.deepcopy(sb), "sim1"))
+    sn = copy.deepcopy(sb)
+    sn["simulations"][0]["mesh"] = {"level": "normal"}
+    timed("bracket sim normal first run", lambda: sim_done(copy.deepcopy(sn), "sim1"))
+    sn["simulations"][0]["loads"][0]["value"] = "3 kg"
+    r = timed("bracket sim normal load edit", lambda: sim_done(copy.deepcopy(sn), "sim1"))
+    if not r.get("reused"):
+        RES["bracket sim normal load edit"] = 10 ** 6     # not re-used = a failure of the cache
+    if ut is not None:
+        ut = copy.deepcopy(ut)
+        ut["simulations"] = [{"id": "t", "name": "2 kg in a pocket", "bodies": ["ex_tray"], "material": "PETG",
+                              "supports": [{"id": "s", "kind": "fixed", "faces": {"items": [{"tag": "ex_tray/start", "p": [0, 0, 0], "n": [0, 0, -1]}]}}],
+                              "loads": [{"id": "l", "kind": "force", "value": "2 kg",
+                                         "faces": {"items": [{"tag": "ex_pocket/end", "p": [-46.25, -36.6, 2], "n": [0, 0, 1]}]}}],
+                              "mesh": {"level": "draft"}}]
+        service.sim_job(copy.deepcopy(ut), "t")
+        timed("user tray sim draft first run", lambda: sim_done(copy.deepcopy(ut), "t"))
+        ut["simulations"][0]["loads"][0]["value"] = "3 kg"
+        r = timed("user tray sim draft load edit", lambda: sim_done(copy.deepcopy(ut), "t"))
+        if not r.get("reused"):
+            RES["user tray sim draft load edit"] = 10 ** 6
+    sim_worker.shutdown()
 
 
 def drag_p95(project, fids=("fl_pk", "H1_eb")):
@@ -131,8 +184,10 @@ def main():
         timed("user tray print check", lambda: service.print_check(copy.deepcopy(ut)))
         timed("user tray print orient", lambda: service.print_orient(copy.deepcopy(ut), "auto"))
     else:
+        ut = None
         print("skip  user tray (projects/LGA4677 CPU Storage Tray.cadproj.json not here)")
     hlr.shutdown()
+    sim_budget(ut)
 
     fails = 0
     for name, ms in RES.items():

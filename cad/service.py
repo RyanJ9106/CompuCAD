@@ -1020,8 +1020,14 @@ def drawing_balloons(project: dict, drawing=None, sheet=None, view=None) -> dict
     d, s = dm.find(project, drawing, sheet)
     ctx = {}
     vres = drawing_views(project, d.get("id"), s.get("id"), [view] if view else None, _ctx=ctx)["views"]
+    obstacles = []     # 8D: dimensions, callouts, notes, the parts list and earlier balloons stay clear of the new ones
+    if s.get("annotations"):
+        try:
+            obstacles = [r["bbox"] for r in drawing_annotations(project, d.get("id"), s.get("id"), asm=True)["annotations"].values() if r.get("bbox")]
+        except Exception:  # noqa: BLE001
+            obstacles = []
     with GEOM_LOCK:
-        info = dasm.auto_balloons(project, d, s, view, vres, ctx["state"], ctx["values"])
+        info = dasm.auto_balloons(project, d, s, view, vres, ctx["state"], ctx["values"], obstacles)
         parts = dasm.parts(project, ctx["state"], ctx["values"])
     return {"balloons": info, "items": parts["items"]}
 

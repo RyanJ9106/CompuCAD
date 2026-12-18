@@ -34,6 +34,10 @@ export default {
             row.append(l2, exprInput(app, L[n] ?? '', (v) => { if (v === '') delete L[n]; else L[n] = v; dlg.change(false); }));
             wrap.appendChild(row);
           }
+          const rb = document.createElement('button'); rb.className = 'btn'; rb.dataset.rest = key; rb.textContent = 'Set value to rest';
+          rb.title = 'Put this motion at its rest value';
+          rb.onclick = () => { f.value = f.value || {}; f.value[key] = L.rest !== undefined && L.rest !== '' ? String(L.rest) : '0'; dlg.change(true); };
+          wrap.appendChild(rb);
         }
       }
     };

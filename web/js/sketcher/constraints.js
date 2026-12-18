@@ -76,7 +76,9 @@ export class ConstraintsPart {
     const sk = this.f;
     const st = await this._checkConstraints(cs);
     if (!this.active || this.f !== sk) return;
-    const keep = cs.filter((_, i) => st[i] !== 'redundant' && st[i] !== 'conflict');
+    // a tangent that already holds at a shared end point (line to arc) is first-order singular for the solver and reads as
+    // 'redundant' although it constrains the shape: only a real conflict refuses a tangent (same rule as _flushChecks)
+    const keep = cs.filter((c, i) => st[i] !== 'conflict' && (st[i] !== 'redundant' || c.type === 'tangent'));
     const refused = cs.length - keep.length;
     if (refused) {
       const what = cs.length > 1 ? `${refused} of ${cs.length} ${t} constraints` : `The ${t} constraint`;

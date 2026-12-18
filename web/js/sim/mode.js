@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { api } from '../api.js';
 import { faceItem, toComponentFrame } from '../selection.js';
+import { axisFromHit, axisLabel } from '../dialogs/fields/axis2.js';
 import { SIM_GRADIENT } from '../viewer/sim.js';
 import { tryOrientations } from './orient.js';
 import { currentParams, deleteSweep, downloadReport, keepReference, openCompare, openSweep, sweepPanelHtml, useSweepValue } from './limits.js';
@@ -15,6 +16,12 @@ import { fmtForce, fmtPressure, fmtSF, fmtTorque, faceLabel, sig3 } from './form
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// 8B: the run phases the status reports (`phase`): done ones ticked, the current one highlighted
+const PHASES = [['meshing', 'Meshing'], ['assembling', 'Assembling'], ['solving', 'Solving'], ['results', 'Results']];
+const phaseSteps = (cur) => {
+  const k = PHASES.findIndex(([id]) => id === cur);
+  return PHASES.map(([id, label], i) => `<span class="sm-ph${i < k ? ' done' : i === k ? ' cur' : ''}" data-ph="${id}">${label}</span>`).join('<span class="sm-phsep">›</span>');
+};
 
 export const SIM_MATERIALS = ['PLA', 'PETG', 'ABS', 'ASA', 'PC', 'Nylon', 'Resin', 'Aluminium', 'Steel'];
 const SUPPORTS = {
@@ -25,7 +32,7 @@ const SUPPORTS = {
 const LOADS = {
   force: { label: 'Force', color: 0xf39c34, def: '5 kg', hint: 'Click the faces the load acts on. A weight (g / kg / lb) pulls down; a force in N pushes into the face unless you pick a direction.' },
   pressure: { label: 'Pressure', color: 0xe5736b, def: '1 bar', hint: 'Click the faces under pressure (pushes into the face).' },
-  torque: { label: 'Torque', color: 0xc58ae0, def: '1 N*m', hint: 'Click the shaft or hole face (cylinder): the torque turns about its axis.' },
+  torque: { label: 'Torque', color: 0xc58ae0, def: '1 N*m', hint: 'Click the faces the torque acts on. It turns about the axis of the first cylinder face, or about the axis you choose (World X / Y / Z, or Pick an edge / cylinder).' },
   gravity: { label: 'Gravity', color: 0xe8c95a },
   displacement: { label: 'Deflection', color: 0x8fb8e0, def: '1 mm', hint: 'Snap fit: click the faces that are pushed a set distance (the clip hook or arm tip); the check reads the strain at the root and the force needed. Pick the direction it moves.' },
 };
@@ -306,7 +313,9 @@ export class SimMode {
     if (!meta) return;
     this.edit = { list, kind, id: ex ? ex.id : null, faces: ex ? JSON.parse(JSON.stringify((ex.faces && ex.faces.items) || [])) : [],
       value: ex ? ex.value ?? '' : meta.def || '', dir: ex && typeof ex.dir === 'string' ? ex.dir : '',
-      inner: !!(ex && ex.faces && ex.faces.inner) };
+      inner: !!(ex && ex.faces && ex.faces.inner),
+      axis: ex && ex.axis ? JSON.parse(JSON.stringify(ex.axis)) : null, pickAxis: false,
+      root: ex && ex.root && ex.root.items ? JSON.parse(JSON.stringify(ex.root.items)) : [], pickRoot: false };
     if (kind === 'gravity') { this.edit.faces = null; this.edit.value = ex ? ex.g ?? '9.81' : '9.81'; }
     this.tool = 'sim_' + kind;
     this.viewer.setPickMode(kind === 'gravity' ? {} : { faces: true });
@@ -329,6 +338,8 @@ export class SimMode {
         if (!x) { x = { id: this._newId(e.list === 'supports' ? 's' : 'l', arr), kind: e.kind }; arr.push(x); }
         if (e.faces) x.faces = e.inner && e.kind === 'pressure' ? { inner: true } : { items: e.faces };
         if (e.list === 'loads') {
+          if (e.kind === 'torque') { if (e.axis) x.axis = e.axis; else delete x.axis; }
+          if (e.kind === 'displacement') { if (e.root && e.root.length) x.root = { items: e.root }; else delete x.root; }
           if (e.kind === 'gravity') { if (String(e.value).trim() && String(e.value).trim() !== '9.81') x.g = String(e.value).trim(); else delete x.g; }
           else x.value = String(e.value).trim();
           if (e.kind === 'force' || e.kind === 'displacement') { if (e.dir) x.dir = e.dir; else delete x.dir; }
@@ -361,21 +372,29 @@ export class SimMode {
 
   onPick(hit, e) {
     if (!this.edit || !this.edit.faces) return;
-    if (!hit || hit.kind !== 'face') return;
+    if (!hit || (hit.kind !== 'face' && !(this.edit.pickAxis && hit.kind === 'edge'))) return;
     hit = toComponentFrame(hit);
     const ids = this.simBodies();
+    if (this.edit.pickAxis) {   // torque axis: a straight / circular edge or a cylinder face
+      const a = axisFromHit(hit);
+      if (!a) { this.app.toast('Pick a straight or circular edge, or a cylinder face, for the axis', 'err'); return; }
+      this.edit.axis = a; this.edit.pickAxis = false; this.viewer.setPickMode({ faces: true });
+      this._renderPanel(); this.redraw(); return;
+    }
     if (!ids.includes(hit.bodyId)) { this.app.toast(`That face is not on ${this.partName(this.sim())}: the load case checks that part`); return; }
     if (this.edit.kind === 'pin' && hit.info && hit.info.t !== 'cylinder') { this.app.toast('A pin support needs a hole or shaft face (cylinder)'); return; }
     const it = faceItem(hit);
     const same = (a) => (a.tag && it.tag ? a.tag === it.tag : Math.hypot(a.p[0] - it.p[0], a.p[1] - it.p[1], a.p[2] - it.p[2]) < 1e-6);
-    const k = this.edit.faces.findIndex(same);
-    if (k >= 0) this.edit.faces.splice(k, 1); else this.edit.faces.push(it);
+    const list = this.edit.pickRoot ? this.edit.root : this.edit.faces;   // snap fit: root faces where the strain is read
+    const k = list.findIndex(same);
+    if (k >= 0) list.splice(k, 1); else list.push(it);
+    if (this.edit.pickRoot) this._renderPanel();
     this.redraw();
     void e;
   }
 
   onHover(hit) {
-    if (this.edit && this.edit.faces && hit && hit.kind === 'face') this.app.status(`${faceLabel(hit.info.tag, this.project.features) || 'Face'}: click to ${this.edit.faces.some((f) => f.tag && f.tag === hit.info.tag) ? 'remove' : 'add'}`);
+    if (this.edit && this.edit.faces && hit && hit.kind === 'face') this.app.hoverStatus(`${faceLabel(hit.info.tag, this.project.features) || 'Face'}: click to ${this.edit.faces.some((f) => f.tag && f.tag === hit.info.tag) ? 'remove' : 'add'}`);
   }
 
   onKey(e) {
@@ -459,7 +478,7 @@ export class SimMode {
       job.id = st.id;
       if (job.cancel) api.post('/api/sim/cancel', { id: st.id }).catch(() => {});
       while (st.status === 'queued' || st.status === 'running') {
-        job.progress = st.progress || 0; job.message = st.message || ''; job.elapsed = st.elapsed;
+        job.progress = st.progress || 0; job.message = st.message || ''; job.elapsed = st.elapsed; job.phase = st.phase || null;
         this._renderProgress();
         await sleep(250);
         st = await api.get(`/api/sim/status?id=${encodeURIComponent(st.id)}&surface=false`);
@@ -626,6 +645,8 @@ export class SimMode {
     const bar = el.querySelector('.sm-bar i'), msg = el.querySelector('.sm-msg');
     if (bar) bar.style.width = Math.round((j.progress || 0) * 100) + '%';
     if (msg) msg.textContent = `${j.message || 'Working'}${j.elapsed != null ? ` · ${(+j.elapsed).toFixed(1)} s` : ''}`;
+    const ph = el.querySelector('.sm-phases');
+    if (ph) ph.innerHTML = phaseSteps(j.phase);
   }
 
   _row(list, x) {
@@ -657,13 +678,15 @@ export class SimMode {
       ${e.kind === 'pressure' ? `<label class="sm-erow sm-inner"><input type="checkbox" data-e="inner"${e.inner ? ' checked' : ''}> All inner faces (closed hollow part: burst pressure)</label>` : ''}
       ${isLoad ? `<div class="sm-erow"><label>${valLabel}</label><input data-e="value" type="text" value="${esc(e.value)}" placeholder="${esc(ph)}"></div>` : ''}
       ${e.kind === 'force' || e.kind === 'displacement' ? `<div class="sm-erow"><label>Direction</label><select data-e="dir">${DIRS.map(([v, l]) => `<option value="${v}"${(e.dir || '') === v ? ' selected' : ''}>${l}${v === '' ? (e.kind === 'force' ? (MASS_RE.test(String(e.value)) ? ' (down)' : ' (into the face)') : ' (into the face)') : ''}</option>`).join('')}</select></div>` : ''}
+      ${e.kind === 'torque' ? `<div class="sm-erow"><label>Axis</label><select data-e="axis"><option value="">Auto (first cylinder face)</option>${['X', 'Y', 'Z'].map((w) => `<option value="w:${w}"${e.axis && e.axis.world === w ? ' selected' : ''}>World ${w}</option>`).join('')}${e.axis && !e.axis.world ? `<option value="picked" selected>${esc(axisLabel(this.app, e.axis))}</option>` : ''}</select><button class="btn${e.pickAxis ? ' primary' : ''}" data-e="pickaxis" title="Click a straight or circular edge, or a cylinder face, on the model">${e.pickAxis ? 'Click an edge…' : 'Pick…'}</button></div>` : ''}
+      ${e.kind === 'displacement' ? `<div class="sm-erow"><label>Root</label><button class="btn${e.pickRoot ? ' primary' : ''}" data-e="pickroot" title="Optional: click the faces where the strain is read (the root of the clip). Without them the largest strain away from the pushed faces is used.">${e.pickRoot ? 'Click root faces…' : 'Pick root faces'}</button><span class="muted">${e.root.length ? `${e.root.length} picked` : 'auto'}</span>${e.root.length ? '<button class="btn" data-e="clearroot" title="Back to automatic">Clear</button>' : ''}</div>` : ''}
       <div class="sm-ebtns"><button class="btn primary" data-a="ok"${e.faces && !n && !e.inner ? ' disabled' : ''}>OK</button><button class="btn" data-a="cancel">Cancel</button></div></div>`;
   }
 
   _resultHtml() {
     const s = this.sim(), rec = s && this.results[s.id];
     if (this.job && this.job.simId === (s && s.id)) {
-      return `<div class="sm-run"><div class="sm-bar"><i style="width:${Math.round((this.job.progress || 0) * 100)}%"></i></div>
+      return `<div class="sm-run"><div class="sm-phases">${phaseSteps(this.job.phase)}</div><div class="sm-bar"><i style="width:${Math.round((this.job.progress || 0) * 100)}%"></i></div>
         <div class="sm-runrow"><span class="sm-msg">${esc(this.job.message || 'Working')}</span><button class="btn" data-a="cancel-run">Cancel</button></div></div>`;
     }
     if (!rec) return '<div class="sm-empty">Run the check to see how much the part holds.</div>';
@@ -714,7 +737,7 @@ export class SimMode {
       ${this._editHtml()}
       <div class="pp-sec">Supports <span class="tcount">${sups.length}</span></div>
       <div class="sm-list">${sups.map((x) => this._row('supports', x)).join('') || '<div class="sm-none">None: add Fixed or Pin</div>'}</div>
-      <div class="sm-adds"><button data-add="fixed">+ Fixed</button><button data-add="pin">+ Pin</button></div>
+      <div class="sm-adds"><button data-add="fixed">+ Fixed</button><button data-add="pin">+ Pin</button><button data-add="slider" title="Flat faces that rest on something: they slide but cannot move off it">+ Slider</button></div>
       <div class="pp-sec">Loads <span class="tcount">${lds.length}</span></div>
       <div class="sm-list">${lds.map((x) => this._row('loads', x)).join('') || '<div class="sm-none">None: add a force, pressure, torque or gravity</div>'}</div>
       <div class="sm-adds"><button data-add="force">+ Force</button><button data-add="pressure">+ Pressure</button><button data-add="torque">+ Torque</button><button data-add="gravity">+ Gravity</button><button data-add="deflect" title="Snap fit: push faces a set distance, read the strain at the root">+ Deflect</button></div>
@@ -762,6 +785,14 @@ export class SimMode {
       if (vi) vi.oninput = () => { this.edit.value = vi.value; clearTimeout(this._gt); this._gt = setTimeout(() => this._drawGlyphs(), 250); };
       const ii = ed.querySelector('[data-e=inner]');
       if (ii) ii.onchange = () => { this.edit.inner = ii.checked; this._renderPanel(); };
+      const ax = ed.querySelector('[data-e=axis]');
+      if (ax) ax.onchange = () => { this.edit.axis = ax.value.startsWith('w:') ? { world: ax.value.slice(2) } : ax.value === 'picked' ? this.edit.axis : null; this.edit.pickAxis = false; this._renderPanel(); this._drawGlyphs(); };
+      const pa = ed.querySelector('[data-e=pickaxis]');
+      if (pa) pa.onclick = () => { this.edit.pickAxis = !this.edit.pickAxis; this.edit.pickRoot = false; this.viewer.setPickMode(this.edit.pickAxis ? { faces: true, edges: true } : { faces: true }); this._renderPanel(); };
+      const pr = ed.querySelector('[data-e=pickroot]');
+      if (pr) pr.onclick = () => { this.edit.pickRoot = !this.edit.pickRoot; this._renderPanel(); };
+      const cr = ed.querySelector('[data-e=clearroot]');
+      if (cr) cr.onclick = () => { this.edit.root = []; this.edit.pickRoot = false; this._renderPanel(); };
       const di = ed.querySelector('[data-e=dir]');
       if (di) di.onchange = () => { this.edit.dir = di.value; this._drawGlyphs(); };
     }

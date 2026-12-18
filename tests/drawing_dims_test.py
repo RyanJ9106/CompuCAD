@@ -354,6 +354,24 @@ def main():
     hr4 = service.drawing_annotations(hp4)
     check("callout follows a hole edit (tap depth 6 -> 5)", hr4["annotations"]["c1"]["lines"][0] == "M5 - 6H ↧ 5", hr4["annotations"]["c1"]["lines"])
 
+    # 8D: labels that overlap are moved apart automatically (layout only); a label the user dragged (manual) stays
+    p5 = bracket_drawing()
+    s5, _vr, vc5 = views_of(p5)
+    v1 = vc5["v1"]
+    mk = lambda i, **kw: {"id": i, "kind": "dim", "type": "linear", "view": "v1", "refs": [R(v1, L1), R(v1, R1)], "orient": "h", "off": [0, 12], **kw}  # noqa: E731
+    s5["annotations"] = [mk("a"), mk("b"), mk("c", manual=True, off=[0, 12])]
+    before = copy.deepcopy(s5["annotations"])
+    r5 = service.drawing_annotations(p5)["annotations"]
+    rect = lambda k: an._label_rect(r5[k])  # noqa: E731
+    boxes = {k: rect(k) for k in "abc"}
+    ov = lambda a, b: not (a[2] <= b[0] or b[2] <= a[0] or a[3] <= b[1] or b[3] <= a[1])  # noqa: E731
+    check("3 identical dimensions: label boxes no longer overlap", not (ov(boxes["a"], boxes["b"]) or ov(boxes["a"], boxes["c"]) or ov(boxes["b"], boxes["c"])), boxes)
+    check("the manual one stays, the others moved", not r5["c"].get("moved") and r5["a"].get("moved") and r5["b"].get("moved") is not None, [r5[k].get("moved") for k in "abc"])
+    check("stored annotations unchanged by the layout", s5["annotations"] == before)
+    check("values unaffected (60 each)", all(abs(r5[k]["value"] - 60) < 1e-3 for k in "abc"))
+    r5b = service.drawing_annotations(p5)["annotations"]
+    check("layout is deterministic", {k: r5b[k]["bbox"] for k in "abc"} == {k: r5["bbox"] if False else r5[k]["bbox"] for k in "abc"})
+
     print("PASSED" if not FAILS else f"FAILED: {len(FAILS)} check(s)")
     return 1 if FAILS else 0
 

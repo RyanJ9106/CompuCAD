@@ -89,11 +89,26 @@ def t_burst_lame():
     check("text names bar first, MPa in brackets", re.search(r"about [\d.]+ bar \([\d.]+ MPa\)", sm["text"]) is not None, sm["text"])
     check("burst bar = 10 x MPa", abs(sm["burst"]["bar"] - 10 * sm["burst"]["MPa"]) < 0.01 * sm["burst"]["bar"])
     check("applied pressure recorded (50 bar)", abs(sm["burst"]["applied"]["bar"] - 50) < 1e-6, sm["burst"])
-    # the same load plus a weight is not a burst case (mixed loads do not scale to a pressure)
+    # 8D: the same load plus other loads: only the pressure scales (burst with mixed loads)
     p2 = copy.deepcopy(p)
-    p2["simulations"][0]["loads"].append({"id": "g", "kind": "gravity"})
+    p2["simulations"][0]["loads"].append({"id": "g", "kind": "gravity", "g": 5.0e5, "dir": "Z"})     # a big body load
+    r1 = run(p, "draft")
     r2 = run(p2, "draft")
-    check("pressure + gravity: no burst claim", r2["summary"]["burst"] is None, r2["summary"]["text"])
+    b1, b2 = r1["summary"]["burst"], r2["summary"]["burst"]
+    check("pressure + gravity: burst claimed, marked mixed, text says other loads", b2 and b2.get("mixed") and "other loads" in r2["summary"]["text"],
+          r2["summary"]["text"])
+    check("applied pressure unchanged (50 bar)", abs(b2["applied"]["bar"] - 50) < 1e-6, b2)
+    check("the extra load lowers the burst pressure", b2["bar"] < 0.98 * b1["bar"], [b1["bar"], b2["bar"]])
+    # re-run with the pressure set to the answer, the other load as before: the weakest safety factor must be 1
+    p3 = copy.deepcopy(p2)
+    p3["simulations"][0]["loads"][0]["value"] = f"{b2['bar']} bar"
+    r3 = run(p3, "draft")
+    close("safety factor at the mixed burst pressure", r3["summary"]["minSafety"]["value"], 1.0, 0.03)
+    # a pressure-only case still reports exactly what it did, and gravity alone far past the strength = no pressure room
+    p4 = copy.deepcopy(p)
+    p4["simulations"][0]["loads"].append({"id": "g", "kind": "gravity", "g": 5.0e8, "dir": "Z"})
+    r4 = run(p4, "draft")
+    check("other loads alone already break it: says so, 0 bar", r4["summary"]["burst"]["bar"] == 0 and "alone" in r4["summary"]["text"], r4["summary"]["text"])
 
 
 def t_inner_faces():
@@ -178,6 +193,14 @@ def t_snap_clip():
     sn2 = r2["summary"]["snap"]
     check("PLA (2 % allowed): will crack, text says so", not sn2["ok"] and "will crack" in r2["summary"]["text"]
           and r2["summary"]["verdict"] == "fail", r2["summary"]["text"])
+    # 8D: root picker: the strain is read on the picked faces only (the lid top is far from the root: smaller, and on that face)
+    cp3 = copy.deepcopy(cp)
+    cp3["simulations"][0]["loads"][0]["root"] = {"items": [fi("b2/top")]}
+    r3 = run(cp3, "draft", "sn")
+    sn3 = r3["summary"]["snap"]
+    r0 = run(cp, "draft", "sn")
+    check("root picker: strain read on the picked face (lid top), lower than the free peak", sn3["strain"] < 0.8 * r0["summary"]["snap"]["strain"]
+          and abs(sn3["p"][2] - bb.zmax) < 0.01, [sn3["strain"], r0["summary"]["snap"]["strain"], sn3["p"]])
     return r
 
 

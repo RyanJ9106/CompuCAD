@@ -798,14 +798,20 @@ async def _startup():
 
 
 def _warm_up():
-    """Background start-up work so the first drawing view / PDF does not wait for it: the projection worker
-    process and matplotlib (fonts, PDF backend). FORGE_WARMUP=0 switches it off."""
+    """Background start-up work so the first drawing view / PDF / strength check does not wait for it: the projection
+    worker process, matplotlib (fonts, PDF backend) and the strength-check solver process (8B). FORGE_WARMUP=0
+    switches it off."""
     time.sleep(1.0)   # let the first page load go first
     try:
         from .drawing import export as dexport
         from .drawing import hlr
         hlr.warm_up()
         dexport.warm_up()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from .sim import worker as sim_worker
+        sim_worker.warm_up()
     except Exception:  # noqa: BLE001
         pass
 

@@ -258,6 +258,15 @@ async def run_stale(b, out, r0):
     await click_sel(b, '#sim-panel .pp-foot [data-a=run]', 1.2)
     running = await b.js("!!app.sim.job || JSON.stringify([app.sim.sim().mesh, (app.sim.results[app.sim.cur] || {}).error || null])")
     check("long run: running with a progress bar", running is True and await b.js("!!document.querySelector('#sim-panel .sm-bar')"), running)
+    # 8B: the run phases above the bar (meshing / assembling / solving / results), the current one highlighted
+    ph = None
+    for _ in range(40):
+        ph = await b.js("(() => { const c = document.querySelector('#sim-panel .sm-phases .sm-ph.cur'); return [document.querySelectorAll('#sim-panel .sm-phases .sm-ph').length, c ? c.dataset.ph : null, (document.querySelector('#sim-panel .sm-msg') || {}).textContent || '']; })()")
+        if ph[1]:
+            break
+        await asyncio.sleep(0.1)
+    check("long run: phase steps shown, current phase named in the message", ph[0] == 4 and ph[1] in ("meshing", "assembling", "solving", "results")
+          and ph[1][:4] in ph[2].lower(), ph)
     await click_sel(b, '#sim-panel [data-a=cancel-run]', 0.2)
     ok = await wait_job(b, 30)
     st = await b.js(STATE)
