@@ -67,6 +67,9 @@ def resolve(project: dict, state, compute=None) -> Resolved:
         why = {k: v for k, v in why.items() if base.sources.get(k) == "rule"}
     r = Resolved(base, goal, switches=why, notes=list(base.notes), names=names)
     for c in changes:
+        if c.get("note"):
+            r.notes.append(str(c["note"]))
+            continue
         key, scope = c.get("key"), c.get("scope") or "plate"
         if key in rules.SWITCH:
             continue
@@ -104,7 +107,29 @@ def resolve(project: dict, state, compute=None) -> Resolved:
             d.pop(key)
             r.rules.pop((bid, key), None)
     _groups(r)
+    _solid(r)
     return r
+
+
+def _solid(r: Resolved):
+    """100 % infill only exists with straight lines: the slicer refuses the whole file with a pattern such as gyroid. A
+    pattern the user typed for the same scope is left alone (with a note)."""
+    from .rules import SOLID_PATTERNS
+    dk, pk, why = "sparse_infill_density", "sparse_infill_pattern", "Solid parts are filled with straight lines"
+    base = r.base.scalar
+
+    def fix(scope, d, density, pattern):
+        if not K.same_value(density, "100%") or pattern in SOLID_PATTERNS:
+            return
+        if (scope, pk) in r.user:
+            r.notes.append(f"100 % infill does not work with the pattern {_words(pk, pattern)}: choose Zig-zag")
+            return
+        d[pk] = "zig-zag"
+        r.rules[(scope, pk)] = {"value": "zig-zag", "reason": why}
+    fix("plate", r.plate, r.plate.get(dk, base(dk)), r.plate.get(pk, base(pk)))
+    for bid, d in r.bodies.items():
+        if dk in d or pk in d:
+            fix(bid, d, d.get(dk, r.plate.get(dk, base(dk))), d.get(pk, r.plate.get(pk, base(pk))))
 
 
 def _groups(r: Resolved):
@@ -194,6 +219,7 @@ def payload(project: dict, state) -> dict:
     return {"available": True, "message": "", "enabled": enabled(project), "goal": r.goal,
             "base": {"machine": b.machine, "process": b.process, "filament": b.filament, "plateType": b.plateType, "sources": b.sources,
                      "reasons": r.switches},
+            "plateTypes": P.plate_types(b.store, b.machine, b.parts["filament"]),
             "settings": its, "bodies": r.names, "invalid": r.invalid, "notes": r.notes,
             "changed": sum(1 for i in its if i["source"] != "preset")}
 

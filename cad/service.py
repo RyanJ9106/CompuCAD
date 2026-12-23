@@ -68,12 +68,16 @@ def load_project(path) -> dict:
     return data
 
 
-def save_project(path, project):
+def save_project(path, project, before=None):
+    """Write the project file in one step. `before(mtime)` is called with the new file's time just before it appears under
+    its name, so the file watcher can tell our own save from a change made by someone else."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         json.dump(project, fh, indent=1)
+    if before:
+        before(os.stat(tmp).st_mtime)
     os.replace(tmp, path)
 
 

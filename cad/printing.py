@@ -16,13 +16,17 @@ Coordinates: the layout is centred on the bed (viewer convention, bed drawn from
 """
 from __future__ import annotations
 
+import copy
 import glob
+import hashlib
+import json
 import math
 import os
 import platform
 import shutil
 import subprocess
 import zipfile
+from collections import OrderedDict
 from pathlib import Path
 
 import numpy as np
@@ -706,7 +710,6 @@ def _thin_walls(shape, R, pr, limit_faces=400):
     only on the shape and minWall (not on the rotation), so it is cached per shape (a re-check after an orient or a
     layout change costs nothing)."""
     global _THIN_CACHE
-    from collections import OrderedDict
     if _THIN_CACHE is None:
         _THIN_CACHE = OrderedDict()
     lim = pr["minWall"]
@@ -847,9 +850,67 @@ def _round_features(shape, R, pr):
     return out
 
 
+def _region_kind(r, gid, z0):
+    """(kind, span) of an overhanging region of `_check`: "bridge" | "overhang" | "narrow" (under 1 mm wide inside a
+    print-in-place group) | "tiny" (flat ceiling under 1 mm) | "low" (curved underside just above the bed)."""
+    ext = np.ptp(np.array(r["pts"])[:, :2], axis=0)
+    span = float(min(ext)) if len(r["pts"]) > 2 else 0.0
+    if gid and span <= 1.0:
+        return "narrow", span
+    if r["flat"] > 0.9 * r["a"] and span <= 1.0:
+        return "tiny", span
+    if r["flat"] < 0.5 * r["a"] and max(p_[2] for p_ in r["pts"]) < z0 + NEAR_BED:
+        return "low", span
+    if r["flat"] > 0.9 * r["a"] and span <= 15:
+        return "bridge", span
+    return "overhang", span
+
+
+_CHECKS = None        # OrderedDict: project text hash + body ids -> (shapes, result, facts) of the last whole-plate checks
+
+
+def _check_key(project):
+    """Everything of the project a check depends on (print choices of the slicer settings and other tabs left out)."""
+    skip = {"simulations", "drawings", "history"}
+    q = {k: v for k, v in project.items() if k not in skip}
+    if isinstance(q.get("print"), dict):
+        q["print"] = {k: v for k, v in q["print"].items() if k not in ("slicing", "autoSettings")}
+        if not q["print"]:
+            q.pop("print")
+    return hashlib.sha1(json.dumps(q, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def check_facts(project, state):
+    """(check result, facts) of everything on the plates; kept for the last few models, so the PRINT tab's check and the
+    automatic print settings share one run. facts = {body id: {"regions": [{"kind", "a" (mm2), "flat" (mm2), "span", "z"
+    (lowest point above the bed), "c" (centre, print coords)}...], "thin": [thin-wall entries], "metrics": orient_metrics}, "gaps": {group id: [(id, id, clearance mm,
+    overlap mm3)]}}. Read only: the result is shared."""
+    global _CHECKS
+    if _CHECKS is None:
+        _CHECKS = OrderedDict()
+    key = _check_key(project)
+    shapes = [b["shape"].wrapped for b in state.bodies]
+    hit = _CHECKS.get(key)
+    if hit is not None and len(hit[0]) == len(shapes) and all(a.IsEqual(b) for a, b in zip(hit[0], shapes)):
+        _CHECKS.move_to_end(key)
+        return hit[1], hit[2]
+    facts = {"bodies": {}, "gaps": {}}
+    res = _check(project, state, None, facts)
+    _CHECKS[key] = (shapes, res, facts)
+    while len(_CHECKS) > 4:
+        _CHECKS.popitem(last=False)
+    return res, facts
+
+
 def check(project, state, bodies=None):
     """Printability issues of the bodies in their print orientation. Each issue: {body, name, kind, severity, message,
     p (model coords), pp (print coords)}."""
+    if bodies is None:
+        return copy.deepcopy(check_facts(project, state)[0])
+    return _check(project, state, bodies)
+
+
+def _check(project, state, bodies=None, facts=None):
     pr = printer_of(project)
     meshes = {}
     for b in _bodies(project, state, bodies):
@@ -873,6 +934,9 @@ def check(project, state, bodies=None):
             R, tr, zb = Mm[:3, :3], Mm[:3, 3], 0.0
         m = orient_metrics(V, T, R, pr, Pl, tr, zb)
         bi = []
+        own = {"regions": [], "thin": [], "metrics": m}
+        if facts is not None:
+            facts["bodies"][bid] = own
 
         def add(kind, severity, message, p):
             bi.append({"body": bid, "name": name, "kind": kind, "severity": severity, "message": message,
@@ -933,24 +997,29 @@ def check(project, state, bodies=None):
                 regs.append({"a": a_, "c": cm[near] * a_, "flat": float(area[tri][n[tri, 2] < -0.995].sum()),
                              "pts": list(c[tri])})
             regs.sort(key=lambda r: -r["a"])
+            if facts is not None:
+                for r in regs:
+                    kind, span = _region_kind(r, gid, z0) if r["a"] >= 2.0 else ("tiny", 0.0)
+                    own["regions"].append({"kind": kind, "a": r["a"], "flat": r["flat"], "span": span,
+                                           "z": float(min(p_[2] for p_ in r["pts"]) - z0),
+                                           "c": np.mean(np.array(r["pts"]), axis=0).tolist()})
             shown = narrow = tiny = 0
             low = []
             for r in regs:
                 if r["a"] < 2.0 or shown >= 6:
                     continue
-                ext = np.ptp(np.array(r["pts"])[:, :2], axis=0)
-                span = float(min(ext)) if len(r["pts"]) > 2 else 0.0
-                if gid and span <= 1.0:
+                kind, span = _region_kind(r, gid, z0)
+                if kind == "narrow":
                     narrow += 1    # print in place: a strip under 1 mm wide between supports on the other part
                     continue
-                if r["flat"] > 0.9 * r["a"] and span <= 1.0:
+                if kind == "tiny":
                     tiny += 1      # a flat ceiling under 1 mm across (a teardrop hole's cut-off tip): nothing to report
                     continue
-                if r["flat"] < 0.5 * r["a"] and max(p_[2] for p_ in r["pts"]) < z0 + NEAR_BED:
+                if kind == "low":
                     low.append(r)  # the curved underside of a part lying on its side, just above the bed
                     continue
                 shown += 1
-                if r["flat"] > 0.9 * r["a"] and span <= 15:
+                if kind == "bridge":
                     add("bridge", "info", f"Flat ceiling about {max(span, 1):.0f} mm across: prints as a bridge (no support "
                         "needed on most printers)", r["c"] / r["a"])
                 else:
@@ -976,6 +1045,7 @@ def check(project, state, bodies=None):
                 add("contact", "warning", f"Small first layer ({m['contact']:.0f} mm² for a {m['height']:.0f} mm tall part): "
                     "use a brim, or lay the part down", ctr)
         thin = sorted(_thin_walls(b["shape"], R, pr), key=lambda t: t["t"])
+        own["thin"] = thin
         if len(thin) > 6:
             add("thin_wall", "warning", f"{len(thin)} faces have walls thinner than {pr['minWall']:g} mm (thinnest "
                 f"{thin[0]['t']:.2f} mm): thin walls and fine detail (small text) print with gaps or not at all", thin[0]["p"])
@@ -993,7 +1063,7 @@ def check(project, state, bodies=None):
     for g in lay.get("inPlace") or []:
         if bodies is not None and not any(x in bodies for x in g["members"]):
             continue
-        issues.extend(_group_issues(g, lay, state, inplace_rest))
+        issues.extend(_group_issues(g, lay, state, inplace_rest, None if facts is None else facts["gaps"]))
     if bodies is None and lay["plates"] > 1:
         issues.append({"body": None, "name": "", "kind": "plate", "severity": "info", "p": [0, 0, 0], "pp": [0, 0, 0],
                        "message": f"The bodies need {lay['plates']} plates: they are laid out side by side "
@@ -1096,7 +1166,7 @@ def _min_distance(a, b):
         return float(d.Value()) if d.IsDone() else float("nan")
 
 
-def _group_issues(g, lay, state, rest):
+def _group_issues(g, lay, state, rest, gaps_out=None):
     """Issues of a print-in-place group: overlap / clearance between its parts as laid out."""
     names = g["names"]
     shapes = {oid: _print_shape(lay, state, oid) for oid in g["members"]}
@@ -1113,6 +1183,8 @@ def _group_issues(g, lay, state, rest):
                 inter = shapes[a].intersect(shapes[b])
                 vol = float(inter.Volume()) if inter.Solids() else 0.0
             gaps.append((a, b, dist, vol))
+    if gaps_out is not None:
+        gaps_out[g["id"]] = list(gaps)
     jn = ", ".join(f"'{j['name']}' at " + ", ".join(f"{k} {v:g}" for k, v in j["pose"].items()) for j in g["joints"])
     parts = " + ".join(names.get(o, o) for o in g["members"])
     out = []

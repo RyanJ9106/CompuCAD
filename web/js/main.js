@@ -138,13 +138,17 @@ class App {
     this.project = JSON.parse(this.redoStack.pop());
     this.afterHistory(before !== this._modelKey(this.project));
   }
-  // the project without its drawings / load cases: a step that only changed those needs no rebuild (Stages 6, 7)
-  _modelKey(p) { return JSON.stringify({ ...p, drawings: undefined, simulations: undefined }); }
+  // the project without its drawings / load cases / print setting choices: a step that only changed those needs no rebuild (Stages 6, 7, 9)
+  _modelKey(p) {
+    const pr = { ...(p.print || {}), autoSettings: undefined, slicing: undefined };
+    return JSON.stringify({ ...p, drawings: undefined, simulations: undefined, print: Object.values(pr).some((v) => v !== undefined) ? pr : undefined });
+  }
   afterHistory(modelChanged = true) {
     if (!modelChanged && !this.sketcher.active) {
       this.renderBrowser();
       this.drawing.afterHistory();
       this.sim.afterHistory();
+      this.print.afterHistory();
       this.scheduleSave();
       this.updateUndoButtons();
       return;
@@ -179,7 +183,7 @@ class App {
     // spinner: at once while there is nothing on screen yet (cold open), else only when a rebuild takes long
     const busy = $('#vp-busy');
     clearTimeout(this._busyT);
-    const showBusy = () => { if (busy) { busy.classList.add('on'); $('#vp-busy-text').textContent = this.payload ? 'Rebuildingâ€¦' : 'Building modelâ€¦'; } };
+    const showBusy = () => { if (busy) { busy.classList.add('on'); $('#vp-busy-text').textContent = this.payload ? 'Rebuilding…' : 'Building model…'; } };
     if (!this.payload) showBusy(); else this._busyT = setTimeout(showBusy, 400);
     try { await this._rebuildOnce(upto); } finally {
       this._rbBusy = false;

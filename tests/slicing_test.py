@@ -391,6 +391,25 @@ try:
 finally:
     SV.EXPORTS, SV._rel, printing.find_slicers = real_exports, real_rel, find
 
+# panel additions: plate types and "last used" for the pickers, the checkbox choice for new projects
+FX.install(TMP / "panel")
+q = api(SV.api_slicing_settings, project=two(ov))[1]
+check("payload: plate types of the chosen filament", {"value", "label", "filamentOk", "default"} <= set(q["plateTypes"][0]) and any(p["value"] == q["base"]["plateType"] for p in q["plateTypes"]), q["plateTypes"][:2])
+q = api(SV.api_slicing_presets, project=two())[1]
+check("lists: what the slicer had last, names only", set(q["lastUsed"]) == {"machine", "process", "filament", "plateType"}
+      and (q["lastUsed"]["process"], q["lastUsed"]["filament"]) == ("0.28 Draft", "My PLA"), q["lastUsed"])
+keep = SV.PROJECTS, SV._set_current
+SV.PROJECTS, SV._set_current = TMP / "new", lambda p: None
+try:
+    prefs.save({"autoSettings": True})
+    a = SV.new_project(SV.NewReq(name="n"))["project"]
+    prefs.save({"autoSettings": False})
+    b = SV.new_project(SV.NewReq(name="n"))["project"]
+    check("new project: ticked only when the box was ticked last", a.get("print") == {"autoSettings": True} and "print" not in b, [a.get("print"), b.get("print")])
+finally:
+    SV.PROJECTS, SV._set_current = keep
+    prefs.save({"autoSettings": None})
+
 # broken presets
 FX.install(TMP / "broken")
 (TMP / "broken/profiles/BBL/process/0.20 Normal.json").write_text("{ not json")
@@ -447,7 +466,7 @@ def real():
     check("real: values on one of two parts change that part only", one["verified"] and abs(one["grams"] - (base["grams"] + both["grams"]) / 2) < 0.02 * one["grams"], [base["grams"], one["grams"], both["grams"]])
     sup = proj([{"id": "s", "type": "box", "size": [10, 10, 20], "position": [0, 0, 0], "operation": "new"},
                 {"id": "t", "type": "box", "size": [50, 30, 4], "position": [0, 0, 20], "operation": "join"}], {})
-    off, on = run(p=json.loads(json.dumps(sup))), run(plate={"enable_support": True}, p=sup)
+    off, on = run(plate={"enable_support": False}, p=json.loads(json.dumps(sup))), run(plate={"enable_support": True}, p=sup)
     check("real: supports switched on are printed and weighed", not off["support"]["used"] and on["support"]["used"] and 0 < on["support"]["g"] < on["grams"]
           and abs(on["grams"] - on["support"]["g"] - off["grams"]) < 0.25 * off["grams"], [off["grams"], on["grams"], on["support"]])
     big = proj([box("p1", [200, 200, 2]), box("p2", [200, 200, 2], 300)], {})

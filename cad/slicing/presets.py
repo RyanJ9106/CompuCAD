@@ -505,6 +505,7 @@ def listing(project: dict) -> dict:
             "plateTypes": plate_types(st, base.machine, base.parts["filament"]),
             "base": {"machine": base.machine, "process": base.process, "filament": base.filament, "plateType": base.plateType,
                      "sources": base.sources},
+            "lastUsed": {k: v for k, v in last_used(st.inst).items() if k != "version"},
             "prefs": prefs.load(), "notes": base.notes}
 
 

@@ -8,6 +8,7 @@ import json
 import os
 import time
 import traceback
+from collections import deque
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
@@ -31,7 +32,7 @@ class Hub:
     def __init__(self):
         self.clients: set[WebSocket] = set()
         self.current: Path | None = None
-        self.own_write_mtime = 0.0
+        self.own_writes: deque = deque(maxlen=50)   # file times of our own saves, noted before the file appears
         self.last_mtime = 0.0
         self.pending: dict[str, asyncio.Future] = {}
 
@@ -159,10 +160,9 @@ def put_project(req: SaveReq):
     p = _resolve(req.path) if req.path else hub.current
     if p is None:
         raise HTTPException(400, "No path")
-    service.save_project(p, req.project)
+    # noted before the file is swapped in: a save the watcher takes for an outside change would reload it over newer edits
+    service.save_project(p, req.project, before=hub.own_writes.append)
     _set_current(p)
-    hub.own_write_mtime = p.stat().st_mtime
-    hub.last_mtime = hub.own_write_mtime
     return {"path": _rel(p), "saved": time.time()}
 
 
@@ -179,6 +179,9 @@ def new_project(req: NewReq):
         p = PROJECTS / f"{safe} {k}.cadproj.json"
         k += 1
     proj = service.new_project(safe)
+    from .slicing import prefs
+    if prefs.load().get("autoSettings"):     # Stage 9: the last choice of the checkbox; existing projects are never touched
+        proj["print"] = {"autoSettings": True}
     service.save_project(p, proj)
     _set_current(p)
     hub.last_mtime = p.stat().st_mtime
@@ -871,7 +874,7 @@ async def _watch():
             continue
         if m != hub.last_mtime:
             hub.last_mtime = m
-            if abs(m - hub.own_write_mtime) > 1e-6:
+            if not any(abs(m - t) <= 1e-6 for t in list(hub.own_writes)):
                 await hub.broadcast({"type": "reload", "path": _rel(p)})
 
 

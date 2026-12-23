@@ -4,6 +4,7 @@
 // joint (`printPose`) come back as one group (same size, `inPlace` group id) unless project.print.inPlace is false.
 import * as THREE from 'three';
 import { api } from './api.js';
+import { AutoSettings } from './print/settings.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = (v, d = 1) => (+v).toFixed(d).replace(/\.0+$/, '');
@@ -19,6 +20,7 @@ export class PrintMode {
     this.focus = -1;           // highlighted issue index
     this.info = null;          // /api/print/slicers (slicers, printer presets, fit parameters)
     this._seq = 0;
+    this.auto = new AutoSettings(this);   // automatic print settings (print/settings.js)
   }
 
   get project() { return this.app.project; }
@@ -83,8 +85,27 @@ export class PrintMode {
       this._renderPanel();
       this.app.updateMarkers();
       if (fit) this.fitPlates();
+      this.auto.load();     // in the background: the layout never waits for the presets
     } catch (e) { this.app.toast('Print layout failed: ' + e.message, 'err'); }
     this._setBusy('');
+  }
+
+  // undo / redo of a step that only changed the print settings: no new layout, only the panel
+  afterHistory() {
+    if (!this.active) return;
+    this.auto.errors = {};
+    this.auto.note = '';
+    this._renderPanel();
+    this.auto.load();
+  }
+
+  // a choice was just stored: an estimate shown below is out of date at once, without redrawing the controls
+  _renderStale() {
+    const r = document.querySelector('#print-panel .as-result');
+    if (r && !r.classList.contains('stale') && this.auto.stale()) {
+      r.classList.add('stale');
+      r.insertAdjacentHTML('afterbegin', '<div class="as-stale">Out of date: something changed since this estimate.</div>');
+    }
   }
 
   _drawPlates(r) {
@@ -201,7 +222,9 @@ export class PrintMode {
     this._setBusy(`Sending to ${sl.label}…`);
     try {
       const r = await api.post('/api/print/send', { project: this.project });
-      this.app.toast(`Opened in ${r.slicer.label} (${r.bodies} bod${r.bodies === 1 ? 'y' : 'ies'}); file saved as ${r.path}`, 'ok');
+      const a = r.auto, n = `${r.bodies} bod${r.bodies === 1 ? 'y' : 'ies'}${a && a.used ? ' with automatic settings' : ''}`;
+      this.app.toast(`Opened in ${r.slicer.label} (${n}); file saved as ${r.path}`, 'ok');
+      this._autoNote(a && !a.used ? a.message : '');
     } catch (e) { this.app.toast('Send failed: ' + e.message, 'err'); }
     this._setBusy('');
   }
@@ -215,8 +238,16 @@ export class PrintMode {
       const cd = res.headers.get('Content-Disposition') || ''; const m = cd.match(/filename="([^"]+)"/);
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = m ? m[1] : 'print.3mf'; a.click();
       this.app.toast(`3MF saved (${res.headers.get('X-Saved-Path') || ''})`, 'ok');
+      this._autoNote(res.headers.get('X-Print-Auto') === '0' ? res.headers.get('X-Print-Note') || 'Saved without automatic print settings' : '');
     } catch (e) { this.app.toast('3MF failed: ' + e.message, 'err'); }
     this._setBusy('');
+  }
+
+  // the file went out without the automatic settings: say why (toast and, until the next change, in the panel)
+  _autoNote(msg) {
+    this.auto.note = msg;
+    if (msg) this.app.toast(msg);
+    this._renderPanel();
   }
 
   _slicer(pr) {
@@ -306,6 +337,10 @@ export class PrintMode {
     const hasPip = (this.project.joints || []).some((j) => j && j.printPose && !j.suppressed);
     const groups = Object.fromEntries(((r && r.inPlace) || []).map((g) => [g.id, g]));
     const inPlaceTip = (gid) => { const g = groups[gid]; if (!g) return ''; return `Printed in place with ${g.members.map((m) => g.names[m] || m).join(' + ')} (${g.joints.map((j) => `${j.name} at ${Object.entries(j.pose).map(([k, v]) => `${k} ${fmt(v)}`).join(', ')}`).join('; ')}): oriented and placed together`; };
+    // a redraw (answer from the server, layout) keeps the scroll position and the box being typed in
+    const old = el.querySelector('.pp-scroll'), top = old ? old.scrollTop : 0;
+    const act = document.activeElement, fk = act && el.contains(act) ? act.dataset.fk : null;
+    const typed = fk && act.tagName === 'INPUT' && act.type !== 'checkbox' && act.value !== act.defaultValue ? act.value : null;
     el.innerHTML = `
       <div class="pp-head"><span class="pp-title">Print</span><span class="pp-printer" title="Printer & slicer setup">${esc(pr.name || '')} · ${pr.bed ? pr.bed.map((v) => fmt(v, 0)).join('×') : ''} · ${fmt(pr.nozzle || 0.4, 2)} mm</span></div>
       <div class="pp-busy${this._busy ? '' : ' hidden'}">${esc(this._busy || '')}</div>
@@ -314,14 +349,19 @@ export class PrintMode {
         <button class="btn${this.picking ? ' on' : ''}" data-g="flat">${this.picking ? 'Click a face…' : 'Lay flat'}</button>
         <button class="btn" data-g="check">Check</button>
       </div>
+      <div class="pp-scroll">
       <label class="pp-toggle"><input type="checkbox" data-g="overhang"${this.showOverhang === false ? '' : ' checked'}> Show overhangs (red = needs support)</label>
       ${hasPip ? `<label class="pp-toggle" title="Parts joined by a print-in-place joint (hinge) are laid out together, open at the joint's print pose, and print as one job"><input type="checkbox" data-g="inplace"${(this.project.print || {}).inPlace === false ? '' : ' checked'}> Print hinged parts in place</label>` : ''}
       ${hasComps ? `<label class="pp-toggle" title="Parts of one component are placed next to each other on the plate"><input type="checkbox" data-g="group"${(this.project.print || {}).groupBy === 'component' ? ' checked' : ''}> Group by component</label>` : ''}
+      ${this.auto.toggleHtml()}
+      ${this.auto.sectionHtml()}
       <div class="pp-sec">Bodies <span class="tcount">${bodies.length}</span>${r && r.plates > 1 ? `<span class="pp-note">${r.plates} plates</span>` : ''}</div>
       <div class="pp-list">${bodies.length ? bodies.map(row).join('') : '<div class="muted">No visible bodies. Show a body in the browser to print it.</div>'}</div>
       ${ck ? `<div class="pp-sec">Printability <span class="tcount">${issues.length}</span></div>
       <div class="pp-issues">${issues.length ? issues.map((i, k) => `<div class="pp-issue ${i.severity}${k === this.focus ? ' focus' : ''}" data-k="${k}"><span class="pp-num">${i.body ? k + 1 : '·'}</span><span class="pp-msg">${i.name ? `<b>${esc(i.name)}</b>: ` : ''}${esc(i.message)}</span></div>`).join('') : '<div class="pp-ok">No problems found.</div>'}</div>`
         : this.check && this.check.stale ? '<div class="pp-note pp-stale">Layout changed: run Check again.</div>' : ''}
+      </div>
+      ${this.auto.footHtml()}
       <div class="pp-foot">
         <button class="btn primary" data-g="send" ${sl ? '' : 'disabled'}>${sl ? `Send to ${esc(sl.label)}` : 'No slicer found'}</button>
         <button class="btn" data-g="3mf" title="Download the layout as 3MF">3MF</button>
@@ -346,5 +386,11 @@ export class PrintMode {
       }));
     });
     el.querySelectorAll('.pp-issue').forEach((d) => (d.onclick = () => this.focusIssue(+d.dataset.k)));
+    this.auto.bind(el);
+    el.querySelector('.pp-scroll').scrollTop = top;
+    if (fk) {
+      const n = el.querySelector(`[data-fk="${CSS.escape(fk)}"]`);
+      if (n) { n.focus({ preventScroll: true }); if (typed !== null) n.value = typed; }
+    }
   }
 }

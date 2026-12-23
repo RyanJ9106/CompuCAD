@@ -21,6 +21,7 @@ Settings payload (`settings.payload`, POST /api/slicing/settings), the contract 
     {"available": true, "message": "",            # false: reason (no slicer, unknown printer ...); then no "settings"
      "goal", "base": {"machine", "process", "filament", "plateType",
                       "sources": {<the same four>: "project" | "rule" | "preference" | "last used" | "printer default"}},
+     "plateTypes": [{"value", "label", "filamentOk", "default"}],   # for this printer and the chosen filament
      "settings": [item ...], "bodies": [{"id", "name", "group"?}],
      "invalid": [{"scope", "key", "value", "message"}],     # stored overrides that were refused (not used)
      "notes": [text ...], "changed": number of items whose source is not "preset"}
@@ -41,7 +42,7 @@ or a factor "x0.8" applied to every entry. Overrides are written to `print.slici
 `.bodies[body id][key]` as typed; deleting the key = back to automatic; the base value itself = pinned to the preset.
 
 Rules hook: `rules.compute(project, state, base, goal)` -> `[{"key", "value", "reason", "scope": "plate" | body id}]`
-(see rules.py: the `base` object, preset switches through the keys "process" / "filament" / "plateType").
+(see rules.py: the `base` object, preset switches through the keys "process" / "filament" / "plateType", `{"note": text}`).
 """
 from __future__ import annotations
 
