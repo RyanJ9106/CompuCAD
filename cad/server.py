@@ -439,8 +439,17 @@ def api_print_3mf(req: PrintReq):
         data = Path(r["path"]).read_bytes()
         return Response(content=data, media_type="application/octet-stream",
                         headers={"Content-Disposition": f'attachment; filename="{Path(r["path"]).name}"',
-                                 "X-Saved-Path": _rel(Path(r["path"]))})
+                                 "X-Saved-Path": _rel(Path(r["path"])), **_auto_headers(r)})
     return _guard(run)
+
+
+def _auto_headers(r):
+    """Automatic settings of a downloaded 3MF: X-Print-Auto 1 | 0 (0 = plain file, reason in X-Print-Note); absent when off."""
+    a = r.get("auto")
+    if a is None:
+        return {}
+    note = "".join(c if " " <= c <= "~" else "?" for c in a["message"])[:400]
+    return {"X-Print-Auto": "1" if a["used"] else "0", **({"X-Print-Note": note} if note else {})}
 
 
 @app.post("/api/print/send")
@@ -455,11 +464,90 @@ def api_print_send(req: PrintReq):
             raise ValueError("No slicer found (Bambu Studio, OrcaSlicer, Creality Print, PrusaSlicer or Cura): "
                              "set its program path in Print setup")
         out = EXPORTS / "print" / f"{_print_name(req.project)}.3mf"
-        r = service.print_3mf(req.project, out, req.bodies)
+        project = req.project
+        if req.slicer:         # the file is made for the slicer it is opened in
+            pb = dict(project.get("print") or {})
+            pb["printer"] = {**(pb.get("printer") or {}), "slicer": req.slicer}
+            project = {**project, "print": pb}
+        r = service.print_3mf(project, out, req.bodies)
         if not req.dry and os.environ.get("FORGE_NO_SLICER") != "1":
             printing.launch(sl, str(Path(r["path"]).resolve()))
-        return {"path": _rel(Path(r["path"])), "slicer": sl, "bodies": len(r["layout"]["bodies"])}
+        res = {"path": _rel(Path(r["path"])), "slicer": sl, "bodies": len(r["layout"]["bodies"])}
+        if r.get("auto"):
+            res["auto"] = r["auto"]      # automatic settings: {used, message, notes, base?, changed?}
+        return res
     return _guard(run)
+
+
+# ------------------------------------------------------------------ automatic print settings (Stage 9, cad/slicing/)
+
+class SlicingReq(BaseModel):
+    project: dict
+    bodies: list[str] | None = None
+    limit: float | None = None       # time limit s (default FORGE_SLICE_LIMIT / 300)
+    peek: bool = False               # only a cached result (status "none" without one); never starts a slice
+
+
+class SliceJobReq(BaseModel):
+    id: str
+
+
+def _slicing(fn):
+    """Slicer problems (not installed, preset missing, refused plate) -> 400 {error, sliceError: true}."""
+    def run():
+        from .slicing import SliceError
+        try:
+            return fn()
+        except SliceError as exc:
+            return JSONResponse({"error": str(exc), "sliceError": True}, status_code=400)
+    return _guard(run)
+
+
+@app.get("/api/slicing/presets")
+def api_slicing_presets_get(printer: str | None = None, nozzle: float | None = None):
+    """Presets for a printer of the PRINT tab (default printer without one); {available: false, message} without a slicer."""
+    pr = {k: v for k, v in (("name", printer), ("nozzle", nozzle)) if v}
+    return _slicing(lambda: service.slicing_presets({"print": {"printer": pr}}))
+
+
+@app.post("/api/slicing/presets")
+def api_slicing_presets(req: SlicingReq):
+    return _slicing(lambda: service.slicing_presets(req.project))
+
+
+@app.get("/api/slicing/prefs")
+def api_slicing_prefs_get():
+    from .slicing import prefs
+    return _slicing(prefs.load)
+
+
+@app.post("/api/slicing/prefs")
+def api_slicing_prefs(req: dict):
+    """Choices kept on this computer: any of {machine, process, filament, plateType, goal, autoSettings}; null removes one."""
+    from .slicing import prefs
+    return _slicing(lambda: prefs.save(req))
+
+
+@app.post("/api/slicing/settings")
+def api_slicing_settings(req: SlicingReq):
+    """The settings payload (contract: cad/slicing/__init__.py)."""
+    return _slicing(lambda: service.slicing_settings(req.project))
+
+
+@app.post("/api/slicing/slice")
+def api_slicing_slice(req: SlicingReq):
+    """Start the background test slice: {id, status queued | running | done | error | cancelled | none, progress, message, result?}."""
+    return _slicing(lambda: service.slice_start(req.project, req.bodies, req.limit, peek=req.peek))
+
+
+@app.get("/api/slicing/status")
+def api_slicing_status(id: str):
+    return _slicing(lambda: service.slice_status(id))
+
+
+@app.post("/api/slicing/cancel")
+def api_slicing_cancel(req: SliceJobReq):
+    return _slicing(lambda: service.slice_cancel(req.id))
 
 
 # ------------------------------------------------------------------ 2D drawings (Stage 6)
@@ -799,8 +887,8 @@ async def _startup():
 
 def _warm_up():
     """Background start-up work so the first drawing view / PDF / strength check does not wait for it: the projection
-    worker process, matplotlib (fonts, PDF backend) and the strength-check solver process (8B). FORGE_WARMUP=0
-    switches it off."""
+    worker process, matplotlib (fonts, PDF backend), the strength-check solver process (8B) and the slicer's preset
+    lists (Stage 9). FORGE_WARMUP=0 switches it off."""
     time.sleep(1.0)   # let the first page load go first
     try:
         from .drawing import export as dexport
@@ -814,6 +902,8 @@ def _warm_up():
         sim_worker.warm_up()
     except Exception:  # noqa: BLE001
         pass
+    from .slicing import presets as slicer_presets
+    slicer_presets.warm_up()       # ~2000 small preset files: slow only the first time after a computer start
 
 
 @app.get("/")

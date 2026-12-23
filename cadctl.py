@@ -8,6 +8,7 @@
   python cadctl.py new     "Part name"                         # create an empty project
   python cadctl.py test    tests/regress [-k pattern] [-v]     # rebuild projects, check their "expect" blocks
   python cadctl.py simulate projects/Part.cadproj.json --sim sim1 [--level draft|normal|fine] [--png out.png]
+  python cadctl.py slice   projects/Part.cadproj.json [--process NAME] [--filament NAME] [--set [body:]key=value] [-o out.3mf] [--no-run]
 """
 from __future__ import annotations
 
@@ -867,6 +868,70 @@ def cmd_simulate(a):
     return 0
 
 
+def cmd_slice(a):
+    """Test slice with the automatic print settings: time, grams, and whether the slicer really used the settings."""
+    from cad import service
+    from cad.slicing import SliceError
+    from cad.slicing import bambu3mf, slicer
+    _, proj = _load(a.project)
+    sl = proj.setdefault("print", {}).setdefault("slicing", {})      # only this run: the project file is not changed
+    for k, v in (("process", a.process), ("filament", a.filament), ("machine", a.machine), ("plateType", a.plate), ("goal", a.goal)):
+        if v:
+            sl[k] = v
+    ov = sl.setdefault("overrides", {})
+    for s in a.set or []:
+        key, eq, val = s.partition("=")
+        if not eq:
+            print(f"error: --set needs key=value, got '{s}'")
+            return 1
+        body, _, key = key.strip().rpartition(":")
+        (ov.setdefault("bodies", {}).setdefault(body, {}) if body else ov.setdefault("plate", {}))[key] = val.strip()
+    try:
+        pay = service.slicing_settings(proj)
+        if not pay["available"]:
+            raise SliceError(pay["message"])
+        b = pay["base"]
+        print(f"Printer:  {b['machine']}\nProcess:  {b['process']} ({b['sources']['process']})\n"
+              f"Filament: {b['filament']} ({b['sources']['filament']})\nPlate:    {b['plateType']} ({b['sources']['plateType']})")
+        for i in pay["settings"]:
+            if i["source"] != "preset":
+                where = "" if i["scope"] == "plate" else f" [{i['scope']}]"
+                print(f"  {i['label']}{where}: {i['base']} -> {i['value']} ({i['source']}{': ' + i['reason'] if i['reason'] else ''})")
+        for i in pay["invalid"]:
+            print(f"  not used: {i['key']} = {i['value']}: {i['message']}")
+        for n in pay["notes"]:
+            print("  note:", n)
+        if a.out:
+            with service.GEOM_LOCK:
+                job = service._slicing_job(proj, service.rebuild(proj)[0])
+            print("wrote", bambu3mf.write(a.out, job["files"]))
+        if a.no_run:
+            return 1 if pay["invalid"] else 0
+        st = service.slice_start(proj, limit=a.limit, wait=True)
+    except (SliceError, ValueError) as exc:
+        print("error:", exc)
+        return 1
+    finally:
+        slicer.shutdown()
+    if st["status"] != "done":
+        print("error:", st.get("error") or st["message"])
+        return 1
+    r = st["result"]
+    hm = lambda s: f"{int(s // 3600)}h {int(s % 3600 // 60)}m" if s >= 3600 else f"{int(s // 60)}m {int(s % 60)}s"  # noqa: E731
+    print(f"Time:     {hm(r['time_s'])} (printing the parts {hm(r['model_time_s'])})\nFilament: {r['grams']:g} g")
+    sup = r["support"]
+    print("Supports: " + (f"used, {hm(sup['time_s'])}" + (f", {sup['g']:g} g" if sup["g"] is not None else "") if sup["used"] else "none needed"))
+    for p in r["plates"] if len(r["plates"]) > 1 else []:
+        print(f"  plate {p['plate']}: {hm(p['time_s'])}, {p['grams']:g} g")
+    for w in r["warnings"]:
+        print("  warning:", w)
+    c = r["checked"]
+    print(f"Verified: {'yes' if r['verified'] else 'NO'} ({c['plate']} plate values, {c['parts']} per part)")
+    for m in r["missing"]:
+        print(f"  {m['scope']} {m['key']}: wanted {m['want']}, the slicer has {m['got']}")
+    return 0 if r["verified"] else 2
+
+
 def _simulate_sweep(a, proj):
     import time as _time
     from cad import service
@@ -1010,8 +1075,15 @@ def main():
     m.add_argument("--orient", action="store_true", help="try the PRINT tab's candidate orientations, best first (7B)")
     m.add_argument("--apply", action="store_true", help="with --orient: write the best orientation into the project's print block")
     m.add_argument("--in-process", action="store_true", help="solve in this process (no worker, no time limit)")
+    q = sub.add_parser("slice", help="test slice with the automatic print settings (Bambu Studio, no window): time, grams, verified")
+    q.add_argument("project"); q.add_argument("--process", help="process preset (default: the project's / this computer's / last used)")
+    q.add_argument("--filament", help="filament preset"); q.add_argument("--machine", help="printer preset"); q.add_argument("--plate", help="plate type")
+    q.add_argument("--goal", choices=["strong", "balanced", "fast", "least"])
+    q.add_argument("--set", action="append", metavar="[BODY:]KEY=VALUE", help="own value for the plate or one part (repeatable)")
+    q.add_argument("-o", "--out", help="write the 3MF with the settings"); q.add_argument("--no-run", action="store_true", help="don't slice")
+    q.add_argument("--limit", type=float, help="time limit in s (default FORGE_SLICE_LIMIT or 300)")
     a = ap.parse_args()
-    fn = {"simulate": cmd_simulate, "build": cmd_build, "export": cmd_export, "render": cmd_render, "sketch": cmd_sketch, "open": cmd_open, "new": cmd_new,
+    fn = {"slice": cmd_slice, "simulate": cmd_simulate, "build": cmd_build, "export": cmd_export, "render": cmd_render, "sketch": cmd_sketch, "open": cmd_open, "new": cmd_new,
           "test": cmd_test}[a.cmd]
     sys.exit(fn(a))
 

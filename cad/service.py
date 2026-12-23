@@ -775,8 +775,77 @@ def print_check(project: dict, bodies=None) -> dict:
 def print_3mf(project: dict, out_path, bodies=None) -> dict:
     from . import printing
     state, _st, _v, _e = rebuild(project)
+    note = None
+    if (project.get("print") or {}).get("autoSettings"):      # Stage 9: presets and settings inside the file
+        from .slicing import SliceError, bambu3mf
+        try:
+            job = _slicing_job(project, state, bodies)
+            return {"path": bambu3mf.write(out_path, job["files"]), "layout": job["layout"],
+                    "auto": {"used": True, "message": "", "notes": job["notes"], "base": job["base"], "changed": job["changed"]}}
+        except SliceError as exc:
+            note = {"used": False, "message": f"Saved without automatic print settings: {exc}", "notes": []}
     path, lay = printing.print_3mf(project, state, out_path, bodies)
-    return {"path": path, "layout": lay}
+    return {"path": path, "layout": lay} if note is None else {"path": path, "layout": lay, "auto": note}
+
+
+# ------------------------------------------------------------------ automatic print settings (Stage 9, cad/slicing/)
+def _slicing_job(project, state, bodies=None) -> dict:
+    """The 3MF project file of a print with its settings (files, info for the echo check, slicer program, content key).
+    The PRINT tab's slicer must be Bambu Studio (or auto with it installed)."""
+    from . import printing
+    from .slicing import SliceError, bambu3mf, settings as ss
+    want = printing.printer_of(project).get("slicer") or "auto"
+    if want not in ("auto", "bambu"):
+        raise SliceError("they are only available for Bambu Studio (Print setup > Slicer)")
+    r = ss.resolve(project, state)
+    items, lay = bambu3mf.print_items(project, state, bodies)
+    files, info = bambu3mf.build(items, lay, r)
+    b = r.base
+    return {"files": files, "info": info, "layout": lay, "key": bambu3mf.content_key(files, b.version), "exe": b.store.inst["exe"],
+            "version": b.version, "notes": r.notes + [f"{i['key']}: {i['message']}" for i in r.invalid],
+            "base": {"machine": b.machine, "process": b.process, "filament": b.filament, "plateType": b.plateType},
+            "changed": len(r.plate) + sum(len(d) for d in r.bodies.values())}
+
+
+def slicing_presets(project: dict | None = None) -> dict:
+    """Presets that fit the project's printer, the resolved base and this computer's preferences."""
+    from .slicing import SliceError, prefs, presets
+    try:
+        return presets.listing(project or {})
+    except SliceError as exc:
+        return {"available": False, "message": str(exc), "prefs": prefs.load()}
+
+
+@locked
+def slicing_settings(project: dict) -> dict:
+    """The settings payload (contract: cad/slicing/__init__.py)."""
+    from .slicing import settings as ss
+    state, _st, _v, _e = rebuild(project)
+    return ss.payload(project, state)
+
+
+def slice_start(project: dict, bodies=None, limit=None, wait=False, peek=False) -> dict:
+    """Background test slice of the print with its automatic settings (whether or not they are switched on): {id, status, ...}
+    (+ `result` when cached / wait). GEOM_LOCK is only held while the file is prepared, never during the slice."""
+    from .slicing import SliceError, slicer
+    with GEOM_LOCK:
+        state, _st, _v, _e = rebuild(project)
+        job = _slicing_job(project, state, bodies)
+    if not job["exe"]:
+        raise SliceError("Bambu Studio was not found on this computer")
+    st = slicer.public(slicer.start(job, limit, wait, peek))
+    st.update(base=job["base"], notes=job["notes"], changed=job["changed"])
+    return st
+
+
+def slice_status(job_id: str) -> dict:
+    from .slicing import slicer
+    return slicer.status(job_id)
+
+
+def slice_cancel(job_id: str) -> dict:
+    from .slicing import slicer
+    return slicer.cancel(job_id)
 
 
 def list_projects():

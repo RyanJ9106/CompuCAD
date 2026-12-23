@@ -8,3 +8,4 @@ logs/
 /dist/
 /site/
 library/user/
+.printprefs.json
