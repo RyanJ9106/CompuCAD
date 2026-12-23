@@ -57,6 +57,7 @@ export class PrintMode {
     if (!s.overhang) V.setBodies(this.app.payload.bodies);
     V.setPickMode({ faces: true });
     const p = document.querySelector('#print-panel'); if (p) p.remove();
+    this.auto.compare.close();
     this.app.setHint('');
     this.app.updateMarkers();
     V.fit();
@@ -101,6 +102,7 @@ export class PrintMode {
 
   // a choice was just stored: an estimate shown below is out of date at once, without redrawing the controls
   _renderStale() {
+    this.auto.compare.render();
     const r = document.querySelector('#print-panel .as-result');
     if (r && !r.classList.contains('stale') && this.auto.stale()) {
       r.classList.add('stale');
@@ -181,6 +183,7 @@ export class PrintMode {
 
   onKey(e) {
     if (e.key === 'Escape' && this.picking) { this.togglePick(false); return true; }
+    if (e.key === 'Escape' && this.auto.compare.open) { this.auto.compare.close(); return true; }
     if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'f' && !e.shiftKey) { this.togglePick(); return true; }
     return false;
   }
@@ -387,6 +390,7 @@ export class PrintMode {
     });
     el.querySelectorAll('.pp-issue').forEach((d) => (d.onclick = () => this.focusIssue(+d.dataset.k)));
     this.auto.bind(el);
+    this.auto.compare.render();
     el.querySelector('.pp-scroll').scrollTop = top;
     if (fk) {
       const n = el.querySelector(`[data-fk="${CSS.escape(fk)}"]`);

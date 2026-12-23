@@ -9,6 +9,7 @@
   python cadctl.py test    tests/regress [-k pattern] [-v]     # rebuild projects, check their "expect" blocks
   python cadctl.py simulate projects/Part.cadproj.json --sim sim1 [--level draft|normal|fine] [--png out.png]
   python cadctl.py slice   projects/Part.cadproj.json [--process NAME] [--filament NAME] [--set [body:]key=value] [-o out.3mf] [--no-run]
+  python cadctl.py slice   projects/Part.cadproj.json --compare [--sim sim1]
 """
 from __future__ import annotations
 
@@ -886,6 +887,8 @@ def cmd_slice(a):
             return 1
         body, _, key = key.strip().rpartition(":")
         (ov.setdefault("bodies", {}).setdefault(body, {}) if body else ov.setdefault("plate", {}))[key] = val.strip()
+    if a.compare:
+        return cmd_compare(a, proj)
     try:
         pay = service.slicing_settings(proj)
         if not pay["available"]:
@@ -930,6 +933,56 @@ def cmd_slice(a):
     for m in r["missing"]:
         print(f"  {m['scope']} {m['key']}: wanted {m['want']}, the slicer has {m['got']}")
     return 0 if r["verified"] else 2
+
+
+def cmd_compare(a, proj):
+    """`slice --compare`: the goals side by side, with time, grams and (with a load case) the strength."""
+    from cad import service
+    from cad.slicing import SliceError, slicer
+    from cad.sim import worker
+    try:
+        st = service.compare_start(proj, a.sim, a.level, a.limit, wait=True)
+    except (SliceError, ValueError) as exc:
+        print("error:", exc)
+        return 1
+    finally:
+        slicer.shutdown()
+        worker.shutdown()
+    if st["status"] != "done":
+        print("error:", st.get("error") or st["message"])
+        return 1
+    case = next((s["name"] for s in st["sims"] if s["id"] == st["sim"]), None)
+    if st["simProblem"]:
+        print(st["simProblem"])
+    else:
+        print(f"Load case: {case} (safety target {st['target']:g}, {st['level']} mesh)")
+    hm = lambda s: f"{int(s // 3600)}h {int(s % 3600 // 60):02d}m" if s >= 3600 else f"{int(s // 60)}m {int(s % 60):02d}s"  # noqa: E731
+    names = {r["id"]: r["label"] for r in st["rows"]}
+    print(f"  {'':<28}{'walls':>5}{'infill':>8}  {'pattern':<14}{'time':>8}{'grams':>8}  {'safety':>6}  {'max load':<20} checked")
+    bad = False
+    for r in st["rows"]:
+        label = ("* " if r["current"] else "  ") + r["label"]
+        sl, sg, v = r["slice"] or {}, r["strength"] or {}, r["values"]
+        if r.get("none"):
+            print(f"{label:<30}{r['none']}")
+            continue
+        sf = "-" if "meets" not in sg else "inf" if sg["sf"] is None else f"{sg['sf']:.0f}" if sg["sf"] >= 10 else f"{sg['sf']:.2g}"
+        line = f"{label:<30}{v['walls']:>5}{v['infill']:>6g} %  {v['pattern']:<14}"
+        if "grams" in sl:
+            line += f"{hm(sl['time_s']):>8}{sl['grams']:>8g}  {sf:>6}  {sg.get('maxLoad') or '-':<20} {'yes' if sl['verified'] else 'NO'}"
+            bad = bad or not sl["verified"]
+        else:
+            line += f"error: {sl.get('error')}"
+            bad = True
+        if r["sameAs"]:
+            line += f"  (same as {names[r['sameAs']]})"
+        print(line)
+        if sg.get("error"):
+            print(f"      no strength: {sg['error']}")
+    for n in st["notes"]:
+        print("  note:", n)
+    print("  * = what Send would use now")
+    return 2 if bad else 0
 
 
 def _simulate_sweep(a, proj):
@@ -1082,6 +1135,9 @@ def main():
     q.add_argument("--set", action="append", metavar="[BODY:]KEY=VALUE", help="own value for the plate or one part (repeatable)")
     q.add_argument("-o", "--out", help="write the 3MF with the settings"); q.add_argument("--no-run", action="store_true", help="don't slice")
     q.add_argument("--limit", type=float, help="time limit in s (default FORGE_SLICE_LIMIT or 300)")
+    q.add_argument("--compare", action="store_true", help="the four goals side by side, and the lightest that meets the load case")
+    q.add_argument("--sim", help="with --compare: load case (default: the first usable one)")
+    q.add_argument("--level", choices=["draft", "normal", "fine"], help="with --compare: strength mesh level (default draft)")
     a = ap.parse_args()
     fn = {"slice": cmd_slice, "simulate": cmd_simulate, "build": cmd_build, "export": cmd_export, "render": cmd_render, "sketch": cmd_sketch, "open": cmd_open, "new": cmd_new,
           "test": cmd_test}[a.cmd]

@@ -491,7 +491,8 @@ table.grid td.val { color: var(--muted); font-variant-numeric: tabular-nums; tex
   display: flex; flex-direction: column; gap: 6px; line-height: 1.4; }
 #print-panel .as-est > * { flex: none; }
 #print-panel .as-est + .pp-foot { border-top: 0; padding-top: 6px; }
-#print-panel .as-go { width: 100%; height: 28px; }
+#print-panel .as-btns { display: flex; gap: 6px; }
+#print-panel .as-go { flex: 1 1 auto; height: 28px; padding: 0 8px; white-space: nowrap; }
 #print-panel .as-big { display: flex; align-items: baseline; gap: 14px; font-size: 15px; color: var(--text); }
 #print-panel .as-big span { font-size: 11.5px; color: var(--muted); }
 #print-panel .as-sup { color: var(--text2); }
@@ -504,6 +505,36 @@ table.grid td.val { color: var(--muted); font-variant-numeric: tabular-nums; tex
 #print-panel .as-bar i { display: block; height: 100%; background: var(--accent2); transition: width .2s; }
 #print-panel .as-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 5px; }
 #print-panel .as-line .btn { height: 26px; }
+/* Stage 9C: compare print settings (web/js/print/compare.js): beside the PRINT panel, the 3D view stays usable */
+#compare-panel { position: absolute; top: 12px; left: 336px; width: min(760px, calc(100% - 348px)); max-height: calc(100% - 84px); display: flex; flex-direction: column;
+  background: rgba(24, 29, 36, .97); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); font-size: 12px; color: var(--text2); }
+#compare-panel .cp-head { display: flex; align-items: center; gap: 12px; padding: 9px 12px 6px; flex: none; }
+#compare-panel .cp-title { font-weight: 700; font-size: 13px; letter-spacing: .4px; text-transform: uppercase; color: var(--text); margin-right: auto; }
+#compare-panel .cp-case { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+#compare-panel .cp-case select { height: 24px; max-width: 200px; }
+#compare-panel .cp-x { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 13px; padding: 2px 4px; }
+#compare-panel .cp-x:hover { color: var(--text); }
+#compare-panel .cp-body { overflow: auto; min-height: 0; padding: 0 12px 10px; scrollbar-width: thin; scrollbar-color: var(--bg5) transparent; }
+#compare-panel .cp-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 2px 0 6px; line-height: 1.4; }
+#compare-panel .cp-line .btn { height: 26px; flex: none; }
+#compare-panel .as-bar { height: 5px; border-radius: 3px; background: var(--bg4); overflow: hidden; margin-bottom: 5px; }
+#compare-panel .as-bar i { display: block; height: 100%; background: var(--accent2); }
+#compare-panel .as-dot { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; border: 2px solid var(--line);
+  border-top-color: var(--accent2); border-radius: 50%; animation: as-turn 1s steps(8) infinite; }
+#compare-panel .cp-table { width: 100%; border-collapse: collapse; }
+#compare-panel .cp-table th { text-align: left; font-size: 10px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: var(--muted); padding: 2px 6px 4px; }
+#compare-panel .cp-table td { border-top: 1px solid var(--line2); padding: 6px; vertical-align: top; line-height: 1.4; }
+#compare-panel .cp-table tr.cur td { background: rgba(61, 157, 243, .1); }
+#compare-panel .cp-table tr[data-row=lightest] td { border-top: 2px solid var(--line); }
+#compare-panel .cp-table.stale td { opacity: .5; }
+#compare-panel .cp-table .btn { height: 26px; padding: 0 9px; white-space: nowrap; }
+#compare-panel .cp-main { color: var(--text); font-weight: 600; white-space: nowrap; }
+#compare-panel .cp-sub { color: var(--muted); font-size: 11px; }
+#compare-panel .cp-cur { margin-left: 6px; font-size: 10px; font-weight: 400; padding: 0 5px; border-radius: 8px; background: rgba(61, 157, 243, .22); color: #9fceff; }
+#compare-panel .cp-ok { color: var(--ok); }
+#compare-panel .cp-bad { color: var(--err); }
+#compare-panel .cp-warn, #compare-panel .cp-stale { color: var(--warn); }
+#compare-panel .cp-note { margin-top: 6px; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
 .print-setup { display: flex; flex-direction: column; gap: 8px; min-width: 440px; }
 .print-setup .ps-row { display: grid; grid-template-columns: 120px 1fr; align-items: center; gap: 10px; }
 .print-setup .ps-row label { color: var(--muted); }

@@ -495,6 +495,13 @@ class SliceJobReq(BaseModel):
     id: str
 
 
+class CompareReq(BaseModel):
+    project: dict
+    sim: str | None = None           # load case (default: the first usable one)
+    level: str | None = None         # strength mesh level (default draft)
+    limit: float | None = None       # time limit per test slice, s
+
+
 def _slicing(fn):
     """Slicer problems (not installed, preset missing, refused plate) -> 400 {error, sliceError: true}."""
     def run():
@@ -551,6 +558,22 @@ def api_slicing_status(id: str):
 @app.post("/api/slicing/cancel")
 def api_slicing_cancel(req: SliceJobReq):
     return _slicing(lambda: service.slice_cancel(req.id))
+
+
+@app.post("/api/slicing/compare")
+def api_slicing_compare(req: CompareReq):
+    """Compare print settings (the goals + the lightest that holds) in the background; rows fill as they finish."""
+    return _slicing(lambda: service.compare_start(req.project, req.sim, req.level, req.limit))
+
+
+@app.get("/api/slicing/compare/status")
+def api_slicing_compare_status(id: str):
+    return _slicing(lambda: service.compare_status(id))
+
+
+@app.post("/api/slicing/compare/cancel")
+def api_slicing_compare_cancel(req: SliceJobReq):
+    return _slicing(lambda: service.compare_cancel(req.id))
 
 
 # ------------------------------------------------------------------ 2D drawings (Stage 6)

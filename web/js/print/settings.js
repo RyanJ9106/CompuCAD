@@ -4,6 +4,7 @@
 // each edit is one undo step and never a rebuild. Nothing here waits in front of the 3D view: requests run in the
 // background, one at a time, and an answer that a newer request has overtaken is dropped.
 import { api } from '../api.js';
+import { Compare } from './compare.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const GOALS = [['strong', 'Strong'], ['balanced', 'Balanced'], ['fast', 'Fast'], ['least', 'Least filament']];
@@ -18,9 +19,32 @@ export const fmtTime = (s) => {
 };
 const fmtG = (g) => `${g >= 100 ? Math.round(g) : (+g).toFixed(1)} g`;
 
+// Takes out what "Use this" of the comparison stored (print.slicing.fromCompare: [[scope, key, value]]); a value that was
+// changed since is the user's own and stays. `only` = [scope, key]: just forget that one, keeping its value.
+export function dropCompared(s, only) {
+  const rows = s.fromCompare;
+  if (!Array.isArray(rows)) return;
+  if (only) {
+    s.fromCompare = rows.filter(([scope, key]) => scope !== only[0] || key !== only[1]);
+    if (!s.fromCompare.length) delete s.fromCompare;
+    return;
+  }
+  delete s.fromCompare;
+  const ov = s.overrides;
+  if (!ov) return;
+  for (const [scope, key, value] of rows) {
+    const d = scope === 'plate' ? ov.plate : (ov.bodies || {})[scope];
+    if (d && String(d[key]) === String(value)) delete d[key];
+    if (d && !Object.keys(d).length) { if (scope === 'plate') delete ov.plate; else delete ov.bodies[scope]; }
+  }
+  if (ov.bodies && !Object.keys(ov.bodies).length) delete ov.bodies;
+  if (!Object.keys(ov).length) delete s.overrides;
+}
+
 export class AutoSettings {
   constructor(mode) {
     this.mode = mode;
+    this.compare = new Compare(this);   // "Compare…" (compare.js)
     this.reset();
   }
 
@@ -48,6 +72,7 @@ export class AutoSettings {
   _checkPath() {
     if (this.path === this.app.path) return;
     if (this.est && this.est.id && this._running()) this.cancel();
+    if (this.compare.open) this.compare.close();
     this.reset();
     this.path = this.app.path;
   }
@@ -97,7 +122,11 @@ export class AutoSettings {
   _slicing(pb) { return (pb.slicing = pb.slicing || {}); }
 
   setChoice(key, value) {
-    this._commit((pb) => { const s = this._slicing(pb); if (value) s[key] = value; else delete s[key]; });
+    this._commit((pb) => {
+      const s = this._slicing(pb);
+      if (key === 'goal') dropCompared(s);       // the values that came with the compared goal go with it
+      if (value) s[key] = value; else delete s[key];
+    });
   }
 
   // value null = back to automatic (the key is deleted)
@@ -105,6 +134,7 @@ export class AutoSettings {
     delete this.errors[scope + '|' + key];
     this._commit((pb) => {
       const s = this._slicing(pb), ov = (s.overrides = s.overrides || {});
+      dropCompared(s, [scope, key]);
       let d;
       if (scope === 'plate') d = ov.plate = ov.plate || {};
       else { ov.bodies = ov.bodies || {}; d = ov.bodies[scope] = ov.bodies[scope] || {}; }
@@ -319,7 +349,8 @@ export class AutoSettings {
     const own = it.scope === scope;
     const id = scope + '|' + it.key, err = this.errors[id];
     const source = own ? it.source : 'preset';
-    const mark = source === 'rule' ? '<span class="as-mark auto">automatic</span>' : source === 'user' ? '<span class="as-mark user">yours</span>' : '';
+    const compared = source === 'user' && (this.choices.fromCompare || []).some((x) => x[0] === scope && x[1] === it.key);
+    const mark = source === 'rule' ? '<span class="as-mark auto">automatic</span>' : source === 'user' ? `<span class="as-mark user">${compared ? 'from Compare' : 'yours'}</span>` : '';
     const value = err ? err.text : it.factor || (it.type === 'percent' ? it.value.replace(/%$/, '') : it.value);
     const attrs = `data-as="value" data-k="${esc(it.key)}" data-s="${esc(scope)}" data-fk="${esc(id)}" aria-label="${esc(it.label)}"`;
     const range = it.min != null && it.max != null ? `${it.min} to ${it.max}${it.unit ? ' ' + it.unit : ''}` : '';
@@ -356,7 +387,7 @@ export class AutoSettings {
   footHtml() {
     if (!this.on || this.unavailable() || !this.data || !this.data.available) return this.note ? `<div class="as-est"><div class="as-warn">${esc(this.note)}</div></div>` : '';
     const e = this.est;
-    let out = '';
+    let out = '', estimate = '';
     if (this._running()) {
       out = `<div class="as-prog"><div class="as-bar"><i style="width:${Math.round(100 * Math.max(0.04, e.progress))}%"></i></div>
         <div class="as-line"><span class="as-msg">${esc(e.message)}…</span><button class="btn" data-as="cancel">Cancel</button></div></div>`;
@@ -365,8 +396,9 @@ export class AutoSettings {
       else if (e && e.error) out += `<div class="as-bad">No estimate: ${esc(e.error)}</div>`;
       else if (e && e.status === 'cancelled') out += '<div class="muted">Estimate cancelled.</div>';
       const label = e && e.res ? 'Estimate again' : 'Estimate time and material';
-      out += `<button class="btn as-go" data-as="estimate" title="Slice in the background (no window opens) to get the real time and grams">${label}</button>`;
+      estimate = `<button class="btn as-go" data-as="estimate" title="Slice in the background (no window opens) to get the real time and grams">${label}</button>`;
     }
+    out += `<div class="as-btns">${estimate}<button class="btn as-go" data-as="compare" title="Strong, Balanced, Fast and Least filament side by side, and the lightest that still holds">Compare…</button></div>`;
     return `<div class="as-est">${this.note ? `<div class="as-warn">${esc(this.note)}</div>` : ''}${out}</div>`;
   }
 
@@ -454,6 +486,7 @@ export class AutoSettings {
       else if (a === 'unpick') c.onclick = () => this.setChoice(c.dataset.k, null);
       else if (a === 'estimate') c.onclick = () => this.estimate();
       else if (a === 'cancel') c.onclick = () => this.cancel();
+      else if (a === 'compare') c.onclick = () => this.compare.start(this.compare.job && this.compare.job.sim);
       // the app leaves keys typed into form controls alone: on a list or a tick box undo / redo still mean the model
       if (c.tagName === 'SELECT' || c.type === 'checkbox') c.addEventListener('keydown', (ev) => this._history(ev));
     });

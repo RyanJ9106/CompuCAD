@@ -808,7 +808,7 @@ def _slicing_job(project, state, bodies=None) -> dict:
     return {"files": files, "info": info, "layout": lay, "key": bambu3mf.content_key(files, b.version), "exe": b.store.inst["exe"],
             "version": b.version, "notes": r.notes + [f"{i['key']}: {i['message']}" for i in r.invalid],
             "base": {"machine": b.machine, "process": b.process, "filament": b.filament, "plateType": b.plateType},
-            "changed": len(r.plate) + sum(len(d) for d in r.bodies.values())}
+            "changed": len(r.plate) + sum(len(d) for d in r.bodies.values()), "resolved": r}
 
 
 def slicing_presets(project: dict | None = None) -> dict:
@@ -850,6 +850,23 @@ def slice_status(job_id: str) -> dict:
 def slice_cancel(job_id: str) -> dict:
     from .slicing import slicer
     return slicer.cancel(job_id)
+
+
+def compare_start(project: dict, sim=None, level=None, limit=None, wait=False) -> dict:
+    """Compare print settings in the background (cad/slicing/compare.py): {id, status, progress, message, rows, ...}.
+    The project passed in is never changed."""
+    from .slicing import compare
+    return compare.start(project, sim, level, limit, wait)
+
+
+def compare_status(job_id: str) -> dict:
+    from .slicing import compare
+    return compare.status(job_id)
+
+
+def compare_cancel(job_id: str) -> dict:
+    from .slicing import compare
+    return compare.cancel(job_id)
 
 
 def list_projects():
