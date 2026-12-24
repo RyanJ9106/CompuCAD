@@ -64,9 +64,14 @@ def plate_origin(k: int, count: int, w: float, d: float) -> tuple:
     return (k % cols) * w * (1 + PLATE_GAP), -(k // cols) * d * (1 + PLATE_GAP)
 
 
-def print_items(project, state, bodies=None, tol=0.01, ang=0.1):
-    """(items, layout): items = [{"name", "plate", "parts": [{"id", "body", "name", "V" (layout mm, on its plate), "T"}]}]."""
-    from .. import printing
+# the fins are two lines wide: walls only, closed at the foot
+FIN_SETTINGS = {"wall_loops": "3", "sparse_infill_density": "0%", "top_shell_layers": "2", "bottom_shell_layers": "3", "ironing_type": "no ironing"}
+
+
+def print_items(project, state, bodies=None, tol=0.01, ang=0.1, layers=None):
+    """(items, layout): items = [{"name", "plate", "parts": [{"id", "body", "name", "V" (layout mm, on its plate), "T"}], "fins"?: {"V", "T",
+    "blockers", "enforcers": (V, T), "bridges": [((V, T), degrees)]}}]. `layers`: layer heights the fins are made for (cad/fins.py)."""
+    from .. import fins, printing
     sel = printing.print_occurrences(project, state, bodies)
     if not sel:
         raise ValueError("No visible bodies to print")
@@ -74,7 +79,9 @@ def print_items(project, state, bodies=None, tol=0.01, ang=0.1):
     for o in sel:
         if o["body"] not in meshes:
             meshes[o["body"]] = printing.body_mesh(o["shape"], tol, ang)
-    lay = printing.layout(project, state, meshes)
+    fp = fins.plan(project, state, layers)
+    lay = printing.layout(project, state, meshes, fp)
+    at = fins.placed(fp, lay)
     step = lay["bed"][0] + lay["plateGap"]
     items, groups = [], {}
     gname = {g["id"]: " + ".join(g["names"].get(m, m) for m in g["members"]) for g in lay.get("inPlace", [])}
@@ -93,8 +100,37 @@ def print_items(project, state, bodies=None, tol=0.01, ang=0.1):
         it = {"name": gname.get(g, o["name"]) if g is not None else o["name"], "plate": e["plate"], "parts": [part]}
         if g is not None:
             groups[g] = it
+        key = g if g is not None else o["id"]
+        if key in at:
+            f, d = fp["items"][key], at[key] - np.array([e["plate"] * step, 0.0, 0.0])
+            it["fins"] = {"V": f["V"] + d, "T": f["F"], "blockers": _moved(fins._join(f["blockers"]), d), "enforcers": _moved(fins._join(f["enforcers"]), d),
+                          "bridges": [(_moved(m, d), deg) for m, deg in f["bridges"]]}
         items.append(it)
     return items, lay
+
+
+def _moved(mesh, d):
+    return mesh[0] + d, mesh[1]
+
+
+def _extras(it, supports, manual):
+    """What travels with the parts of an item: [(name, subtype, V, T, settings)]: the fins, the only places where the slicer adds supports of
+    its own (or, when the user wants them automatic, the places where it must not), and the direction of the bridge lines over fins where the slicer could choose another one."""
+    f = it.get("fins")
+    if f is None:
+        return []
+    out = [("Break-away fins", "normal_part", f["V"], f["T"], FIN_SETTINGS)]
+    if supports and not manual and len(f["blockers"][1]):
+        out.append(("No supports at the fins", "support_blocker", *f["blockers"], {}))
+    if supports and manual and len(f["enforcers"][1]):
+        out.append(("Supports where no fin fits", "support_enforcer", *f["enforcers"], {}))
+    out += [("Lines across the fins", "modifier_part", *m, {"bridge_angle": f"{deg if deg > 0.5 else 180:.1f}"}) for m, deg in f["bridges"]]
+    return out
+
+
+def _solids(it):
+    """Everything of an item that is printed."""
+    return it["parts"] + ([it["fins"]] if "fins" in it else [])
 
 
 def build(items, lay, r: S.Resolved) -> tuple:
@@ -105,8 +141,8 @@ def build(items, lay, r: S.Resolved) -> tuple:
     whole, per = plate_areas(cfg, bed)
     pw, pd = whole[2] - whole[0], whole[3] - whole[1]
     every = [max(a[0] for a in per), max(a[1] for a in per), min(a[2] for a in per), min(a[3] for a in per)]
-    lo = np.min([p["V"].min(0) for it in items for p in it["parts"]], axis=0)
-    hi = np.max([p["V"].max(0) for it in items for p in it["parts"]], axis=0)
+    lo = np.min([p["V"].min(0) for it in items for p in _solids(it)], axis=0)
+    hi = np.max([p["V"].max(0) for it in items for p in _solids(it)], axis=0)
     c = np.array([(whole[0] + whole[2]) / 2, (whole[1] + whole[3]) / 2])
     if lo[0] + c[0] < every[0] - 1e-6 or hi[0] + c[0] > every[2] + 1e-6:       # too wide for all nozzles: the first one's area
         c[0] = (per[0][0] + per[0][2]) / 2
@@ -118,18 +154,26 @@ def build(items, lay, r: S.Resolved) -> tuple:
     plates = {k: [] for k in range(count)}
     nid = 0
     for n, it in enumerate(items, 1):
-        lo, hi = np.min([p["V"].min(0) for p in it["parts"]], axis=0), np.max([p["V"].max(0) for p in it["parts"]], axis=0)
+        lo, hi = np.min([p["V"].min(0) for p in _solids(it)], axis=0), np.max([p["V"].max(0) for p in _solids(it)], axis=0)
         mid = (lo + hi) / 2
         own, comps, pinfo, pxml = {}, [], [], []
-        for p in it["parts"]:
-            nid += 1
-            V = np.asarray(p["V"] - mid, float)
+
+        def mesh(V, T):
+            V = np.asarray(V - mid, float)
             mod.append(f'  <object id="{nid}" type="model">\n   <mesh>\n    <vertices>\n')
             mod.append(('     <vertex x="%.5f" y="%.5f" z="%.5f"/>\n' * len(V)) % tuple(V.ravel().tolist()))
             mod.append("    </vertices>\n    <triangles>\n")
-            mod.append(('     <triangle v1="%d" v2="%d" v3="%d"/>\n' * len(p["T"])) % tuple(np.asarray(p["T"]).ravel().tolist()))
+            mod.append(('     <triangle v1="%d" v2="%d" v3="%d"/>\n' * len(T)) % tuple(np.asarray(T).ravel().tolist()))
             mod.append("    </triangles>\n   </mesh>\n  </object>\n")
             comps.append(f'    <component objectid="{nid}" transform="1 0 0 0 1 0 0 0 1 0 0 0"/>\n')
+
+        def part(name, sub, settings):
+            pxml.append(f'  <part id="{nid}" subtype="{sub}">\n   <metadata key="name" value="{esc(name)}"/>\n'
+                        '   <metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>\n   <metadata key="extruder" value="1"/>\n'
+                        + "".join(f'   <metadata key="{esc(k)}" value="{esc(v)}"/>\n' for k, v in settings.items()) + "  </part>\n")
+        for p in it["parts"]:
+            nid += 1
+            mesh(p["V"], p["T"])
             mine, single = {}, len(it["parts"]) == 1
             for key, v in S.body_values(r, p["id"], p["body"]).items():
                 if single or K.spec_of(key, r.base.config)["level"] == "object":
@@ -137,9 +181,14 @@ def build(items, lay, r: S.Resolved) -> tuple:
                 else:
                     mine[key] = v
             pinfo.append({"id": p["id"], "name": p["name"], "settings": mine})
-            pxml.append(f'  <part id="{nid}" subtype="normal_part">\n   <metadata key="name" value="{esc(p["name"])}"/>\n'
-                        '   <metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>\n   <metadata key="extruder" value="1"/>\n'
-                        + "".join(f'   <metadata key="{esc(k)}" value="{esc(v)}"/>\n' for k, v in mine.items()) + "  </part>\n")
+            part(p["name"], "normal_part", mine)
+        def value(key):
+            return str(own.get(key, cfg.get(key)))
+        for name, sub, V, T, sett in _extras(it, value("enable_support") in ("1", "true"), "manual" in value("support_type")):
+            nid += 1
+            mesh(V, T)
+            part(name, sub, sett)
+            pinfo.append({"id": it["parts"][0]["id"], "name": name, "settings": dict(sett), "extra": sub})
         nid += 1
         ox, oy = plate_origin(it["plate"], count, pw, pd)
         t = [mid[0] + c[0] + ox, mid[1] + c[1] + oy, mid[2]]

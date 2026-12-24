@@ -64,6 +64,7 @@ STEPS = [
     ("tests/autosave_test.py", [PY, "tests/autosave_test.py"], None),  # the file watcher never reloads the app's own saves
     ("tests/slicing_test.py", [PY, "tests/slicing_test.py"], None),  # 9.0: slicer presets, 3MF with settings, background slice + echo check
     ("tests/slicing_rules_test.py", [PY, "tests/slicing_rules_test.py"], None),  # 9A: rules: one part per rule, goals, per-part split, real slices
+    ("tests/fins_test.py", [PY, "tests/fins_test.py"], None),  # 10: break-away fins: exact clearances, coverage, files, outer walls in real slices
     ("tests/slicing_compare_test.py", [PY, "tests/slicing_compare_test.py"], None),  # 9C: goals side by side, strength per row, lightest that holds, real slices
     ("tests/perf_budget.py", [PY, "tests/perf_budget.py"], None),  # 8A: speed budget of open / edit / drag / print / export / drawing
 ]

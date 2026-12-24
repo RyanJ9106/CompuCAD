@@ -711,6 +711,41 @@ def print_layout(project: dict) -> dict:
 
 
 @locked
+def print_fins(project: dict) -> dict:
+    """Break-away fins of the print (cad/fins.py): what `fins.summary` says, the layout with room for them and their meshes in plate
+    coordinates [{id, pos, idx}] (base64 float32 / uint32)."""
+    from . import fins, printing
+    from .tessellate import b64
+    import numpy as np
+    state, _st, _v, _e = rebuild(project)
+    pl = fins.plan(project, state, _fin_layers(project, state))
+    lay = printing.layout(project, state, None, pl)
+    if pl is None:
+        return {"on": False, "fins": 0, "side": 0, "grams": 0.0, "text": "", "parts": [], "layout": lay, "meshes": []}
+    at = fins.placed(pl, lay)
+    return {"on": True, **fins.summary(pl, _density(project)), "layout": lay,
+            "meshes": [{"id": k, "pos": b64((pl["items"][k]["V"] + d).astype(np.float32)), "idx": b64(pl["items"][k]["F"].astype(np.uint32))}
+                       for k, d in at.items()]}
+
+
+def _density(project):
+    from .sim.materials import MATERIALS
+    return (MATERIALS.get(project.get("material") or "PLA") or MATERIALS["PLA"])["density"]
+
+
+def _fin_layers(project, state):
+    """The layer heights the automatic print settings will use (they decide where a fin ends); None without them."""
+    pb = project.get("print") or {}
+    if not pb.get("autoSettings") or not (pb.get("fins") or {}).get("on"):
+        return None
+    from .slicing import SliceError, settings as ss
+    try:
+        return ss.layer_heights(ss.resolve(project, state))
+    except SliceError:
+        return None
+
+
+@locked
 def print_orient(project: dict, mode: str, bodies=None, normal=None, axis=None, angle=90.0) -> dict:
     """New print rotations {id: rot[9]} for `bodies` (default: every visible body). mode auto | flat (normal, one body) |
     rotate (axis X/Y/Z, angle, about the print axes) | reset."""
@@ -802,7 +837,7 @@ def _slicing_job(project, state, bodies=None) -> dict:
     if want not in ("auto", "bambu"):
         raise SliceError("they are only available for Bambu Studio (Print setup > Slicer)")
     r = ss.resolve(project, state)
-    items, lay = bambu3mf.print_items(project, state, bodies)
+    items, lay = bambu3mf.print_items(project, state, bodies, layers=ss.layer_heights(r))
     files, info = bambu3mf.build(items, lay, r)
     b = r.base
     return {"files": files, "info": info, "layout": lay, "key": bambu3mf.content_key(files, b.version), "exe": b.store.inst["exe"],

@@ -592,8 +592,9 @@ def inplace_groups(project, state, occs=None, values=None):
     return out
 
 
-def layout(project, state, meshes=None):
+def layout(project, state, meshes=None, fin_plan=None):
     """Per occurrence: 4x4 model->print matrix (row-major), print size, bed fit. Parts are packed in rows on the bed.
+    Break-away fins (`print.fins`, cad/fins.py) take their room on the bed too (`fin_plan`: a plan made already).
     `print.groupBy == "component"`: parts of one component sit together (each component starts a new row)."""
     pr = printer_of(project)
     bed = pr["bed"]
@@ -639,9 +640,20 @@ def layout(project, state, meshes=None):
         P = np.vstack(it.pop("pts")) @ it["R"].T
         it["lo"], it["hi"] = P.min(0), P.max(0)
         it["size"] = it["hi"] - it["lo"]
+    for it in items:
+        it["room"] = it["size"]
+    if fin_plan is None:
+        from . import fins
+        fin_plan = fins.plan(project, state)
+    for it in items if fin_plan else ():
+        f = fin_plan["items"].get(it["id"])
+        if f is not None:
+            z = it["lo"][2]
+            it["lo"] = np.array([*np.minimum(it["lo"][:2], f["lo"][:2]), z])
+            it["room"] = np.array([*(np.maximum(it["hi"][:2], f["hi"][:2]) - it["lo"][:2]), it["size"][2]])
     # shelf packing per plate: deepest first, rows along X; a body that doesn't fit the rest of a plate starts the
     # next plate (plates sit side by side along +X, PLATE_GAP apart; plate 0 is the bed at the origin)
-    order = sorted(items, key=lambda it: (it["g"], -it["size"][1], -it["size"][0]))
+    order = sorted(items, key=lambda it: (it["g"], -it["room"][1], -it["room"][0]))
     plates = []          # each: {"items": [...], "x", "y", "row_d", "w", "d"}
 
     def new_plate():
@@ -649,7 +661,7 @@ def layout(project, state, meshes=None):
         return plates[-1]
 
     for it in order:
-        w, d = it["size"][0], it["size"][1]
+        w, d = it["room"][0], it["room"][1]
         target = None
         for pl in plates:
             x, y, row_d = pl["x"], pl["y"], pl["row_d"]
@@ -680,7 +692,7 @@ def layout(project, state, meshes=None):
             parts = it.get("parts") or [(it["id"], it["cid"], None)]
             for oid, cid, rel in parts:
                 Mo = M if rel is None else M @ rel
-                out[oid] = {"m": [float(v) for v in Mo.reshape(-1)], "size": size, "fits": _fits(size, bed),
+                out[oid] = {"m": [float(v) for v in Mo.reshape(-1)], "size": size, "fits": bool(_fits(it["room"], bed)),
                             "rot": clean_rot(Mo[:3, :3]), "plate": k}
                 if rel is not None:
                     g = it["group"]
@@ -915,7 +927,9 @@ def _check(project, state, bodies=None, facts=None):
     meshes = {}
     for b in _bodies(project, state, bodies):
         meshes[b["id"]] = body_mesh(b["shape"], planar=True)
-    lay = layout(project, state, meshes)
+    from . import fins
+    held = fins.plan(project, state)
+    lay = layout(project, state, meshes, held)
     issues, summary = [], {}
     inplace_rest = {}
     app = project.get("bodies", {})
@@ -934,7 +948,7 @@ def _check(project, state, bodies=None, facts=None):
             R, tr, zb = Mm[:3, :3], Mm[:3, 3], 0.0
         m = orient_metrics(V, T, R, pr, Pl, tr, zb)
         bi = []
-        own = {"regions": [], "thin": [], "metrics": m}
+        own = {"regions": [], "thin": [], "metrics": m, "mesh": (V, T)}   # the triangle numbers of the regions belong to this mesh
         if facts is not None:
             facts["bodies"][bid] = own
 
@@ -995,17 +1009,29 @@ def _check(project, state, bodies=None, facts=None):
                 ctr = (cm[tri] * area[tri][:, None]).sum(0) / max(a_, 1e-12)
                 near = tri[np.argmin(np.linalg.norm(cm[tri] - ctr, axis=1))]   # marker on the region itself
                 regs.append({"a": a_, "c": cm[near] * a_, "flat": float(area[tri][n[tri, 2] < -0.995].sum()),
-                             "pts": list(c[tri])})
+                             "pts": list(c[tri]), "tris": tri})
             regs.sort(key=lambda r: -r["a"])
             if facts is not None:
                 for r in regs:
                     kind, span = _region_kind(r, gid, z0) if r["a"] >= 2.0 else ("tiny", 0.0)
                     own["regions"].append({"kind": kind, "a": r["a"], "flat": r["flat"], "span": span,
                                            "z": float(min(p_[2] for p_ in r["pts"]) - z0),
-                                           "c": np.mean(np.array(r["pts"]), axis=0).tolist()})
-            shown = narrow = tiny = 0
+                                           "c": np.mean(np.array(r["pts"]), axis=0).tolist(), "tris": r["tris"]})
+            shown = narrow = tiny = by_fins = 0
             low = []
-            for r in regs:
+            hf = held["bodies"][bid]["regions"] if held and bid in held["bodies"] else {}
+            for i, r in enumerate(regs):
+                f = hf.get(i)
+                if f is not None:           # fins are on and looked at this spot
+                    by_fins += 1
+                    n = f"{f['fins']} break-away fin{'s' if f['fins'] != 1 else ''}"
+                    if f["served"]:
+                        add("overhang", "info", f"Overhang of {f['a']:.0f} mm² " + (f"held by {n}" if f["fins"] else "is narrow and held on "
+                            "both sides: prints without support"), r["c"] / r["a"])
+                    else:
+                        add("overhang", "warning", f"Overhang of {f['a']:.0f} mm²: " + (f"{n} hold part of it, {f['left']:.0f} mm² need"
+                            if f["fins"] else "needs") + f" slicer supports ({f['why']})", r["c"] / r["a"])
+                    continue
                 if r["a"] < 2.0 or shown >= 6:
                     continue
                 kind, span = _region_kind(r, gid, z0)
@@ -1028,9 +1054,12 @@ def _check(project, state, bodies=None, facts=None):
             if low:
                 add("overhang", "info", f"Curved underside just above the bed ({sum(r['a'] for r in low):.0f} mm² within "
                     f"{NEAR_BED:g} mm): prints from the first layers without support", low[0]["c"] / low[0]["a"])
-            if not shown and not (gid and narrow) and not low and not tiny:
+            if not shown and not by_fins and not (gid and narrow) and not low and not tiny:
                 add("overhang", "info", f"Small overhangs ({m['overhang']:.0f} mm²) - usually printable without support",
                     regs[0]["c"] / regs[0]["a"])
+        side = held["bodies"][bid]["side"] if held and bid in held["bodies"] else 0
+        if side:
+            add("fins", "info", f"Tall and thin: {side} side fins keep it from swaying (they stand {held['options']['clear']:g} mm away and are not joined to it)", ctr)
         # first layer
         lift = float(P[:, 2].min() - z0) if gid else 0.0
         if gid and lift > max(pr["layer"], 0.2):
@@ -1258,14 +1287,22 @@ def print_3mf(project, state, path, bodies=None, tol=0.01, ang=0.1):
     for o in sel:
         if o["body"] not in meshes:
             meshes[o["body"]] = body_mesh(o["shape"], tol, ang)
-    lay = layout(project, state, meshes)
+    from . import fins
+    fp = fins.plan(project, state)
+    lay = layout(project, state, meshes, fp)
+    at = fins.placed(fp, lay)
+    extra = {fp["items"][k]["anchor"]: (fp["items"][k]["V"] + t, fp["items"][k]["F"]) for k, t in at.items()}
     objs = []
     for o in sel:
         if o["id"] not in lay["bodies"]:
             continue
         M = np.array(lay["bodies"][o["id"]]["m"]).reshape(4, 4)
         V, T = meshes[o["body"]]
-        objs.append((o["name"], V @ M[:3, :3].T + M[:3, 3], T))
+        V = V @ M[:3, :3].T + M[:3, 3]
+        if o["id"] in extra:      # the fins are part of the object, so they can't be moved apart
+            Vf, Tf = extra[o["id"]]
+            V, T = np.vstack([V, Vf]), np.vstack([T, Tf + len(V)])
+        objs.append((o["name"], V, T))
     return write_3mf(path, objs, lay["bed"]), lay
 
 

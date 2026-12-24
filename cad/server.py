@@ -417,6 +417,11 @@ def api_print_layout(req: PrintReq):
     return _guard(lambda: service.print_layout(req.project))
 
 
+@app.post("/api/print/fins")
+def api_print_fins(req: PrintReq):
+    return _guard(lambda: service.print_fins(req.project))
+
+
 @app.post("/api/print/orient")
 def api_print_orient(req: PrintReq):
     return _guard(lambda: service.print_orient(req.project, req.mode or "auto", req.bodies, req.normal, req.axis, req.angle))

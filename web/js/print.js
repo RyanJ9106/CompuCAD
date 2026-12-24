@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { api } from './api.js';
 import { AutoSettings } from './print/settings.js';
+import { Fins } from './print/fins.js';
+import { disposeObject } from './viewer/dispose.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = (v, d = 1) => (+v).toFixed(d).replace(/\.0+$/, '');
@@ -21,6 +23,7 @@ export class PrintMode {
     this.info = null;          // /api/print/slicers (slicers, printer presets, fit parameters)
     this._seq = 0;
     this.auto = new AutoSettings(this);   // automatic print settings (print/settings.js)
+    this.fins = new Fins(this);           // break-away fins (print/fins.js)
   }
 
   get project() { return this.app.project; }
@@ -50,7 +53,8 @@ export class PrintMode {
     this.active = false; this.picking = false;
     const V = this.viewer, s = this._saved;
     V.setPrintLayout(null);
-    if (this.plates) { V.scene.remove(this.plates); this.plates = null; }
+    this.fins.exit();
+    if (this.plates) { V.scene.remove(this.plates); disposeObject(this.plates); this.plates = null; }
     V.setBed(...s.bedSize); V.bed.visible = s.bed; V.grid.visible = s.grid;
     for (const [g, vis] of s.groups) g.visible = vis;
     V.setOverhang(s.overhang || null);
@@ -72,23 +76,28 @@ export class PrintMode {
     const seq = ++this._seq;
     this._setBusy('Laying out…');
     try {
-      const r = await api.post('/api/print/layout', { project: this.project });
+      const r = await api.post('/api/print/layout', { project: this.fins.without() });
       if (seq !== this._seq || !this.active) return;
-      this.layout = r;
-      const mats = Object.fromEntries(Object.entries(r.bodies).map(([id, b]) => [id, b.m]));
-      const V = this.viewer;
-      V.setPrintLayout(mats);
-      this._drawPlates(r);
-      const pr = r.printer;
-      V.setOverhang(this.showOverhang === false ? null : { angle: pr.overhang + 2, floor: Math.max(pr.layer, 0.2) * 1.5 });
-      if (this.showOverhang === false) V.setBodies(this.app.payload.bodies);
+      this.fins.clear();
+      this._show(r);
       if (this.check) this.check.stale = true;
       this._renderPanel();
-      this.app.updateMarkers();
       if (fit) this.fitPlates();
+      this.fins.load();     // in the background too: they arrive with the layout that has room for them
       this.auto.load();     // in the background: the layout never waits for the presets
     } catch (e) { this.app.toast('Print layout failed: ' + e.message, 'err'); }
     this._setBusy('');
+  }
+
+  // draw a layout: the parts on the plates (called again with the one that has room for the fins)
+  _show(r) {
+    this.layout = r;
+    const V = this.viewer, pr = r.printer;
+    V.setPrintLayout(Object.fromEntries(Object.entries(r.bodies).map(([id, b]) => [id, b.m])));
+    this._drawPlates(r);
+    V.setOverhang(this.showOverhang === false ? null : { angle: pr.overhang + 2, floor: Math.max(pr.layer, 0.2) * 1.5 });
+    if (this.showOverhang === false) V.setBodies(this.app.payload.bodies);
+    this.app.updateMarkers();
   }
 
   // undo / redo of a step that only changed the print settings: no new layout, only the panel
@@ -96,6 +105,7 @@ export class PrintMode {
     if (!this.active) return;
     this.auto.errors = {};
     this.auto.note = '';
+    if (this.fins.key() !== this.fins.drawn) { this.refresh(); return; }
     this._renderPanel();
     this.auto.load();
   }
@@ -113,7 +123,7 @@ export class PrintMode {
   _drawPlates(r) {
     const V = this.viewer, [W, D] = r.bed;
     V.setBed(W, D); V.bed.visible = true;
-    if (this.plates) V.scene.remove(this.plates);
+    if (this.plates) { V.scene.remove(this.plates); disposeObject(this.plates); }
     this.plates = new THREE.Group();
     for (let k = 1; k < r.plates; k++) {
       const x0 = k * (W + r.plateGap);
@@ -356,6 +366,7 @@ export class PrintMode {
       <label class="pp-toggle"><input type="checkbox" data-g="overhang"${this.showOverhang === false ? '' : ' checked'}> Show overhangs (red = needs support)</label>
       ${hasPip ? `<label class="pp-toggle" title="Parts joined by a print-in-place joint (hinge) are laid out together, open at the joint's print pose, and print as one job"><input type="checkbox" data-g="inplace"${(this.project.print || {}).inPlace === false ? '' : ' checked'}> Print hinged parts in place</label>` : ''}
       ${hasComps ? `<label class="pp-toggle" title="Parts of one component are placed next to each other on the plate"><input type="checkbox" data-g="group"${(this.project.print || {}).groupBy === 'component' ? ' checked' : ''}> Group by component</label>` : ''}
+      ${this.fins.html()}
       ${this.auto.toggleHtml()}
       ${this.auto.sectionHtml()}
       <div class="pp-sec">Bodies <span class="tcount">${bodies.length}</span>${r && r.plates > 1 ? `<span class="pp-note">${r.plates} plates</span>` : ''}</div>
@@ -389,6 +400,7 @@ export class PrintMode {
       }));
     });
     el.querySelectorAll('.pp-issue').forEach((d) => (d.onclick = () => this.focusIssue(+d.dataset.k)));
+    this.fins.bind(el);
     this.auto.bind(el);
     this.auto.compare.render();
     el.querySelector('.pp-scroll').scrollTop = top;

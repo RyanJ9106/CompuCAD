@@ -172,6 +172,18 @@ def body_values(r: Resolved, occ_id: str, body_id: str) -> dict:
     return out
 
 
+def layer_heights(r: Resolved) -> dict:
+    """{occurrence id: layer height, "first": first layer height} the parts will print with."""
+    def num(v):
+        try:
+            return float(str(v[0] if isinstance(v, list) else v))
+        except (TypeError, ValueError, IndexError):
+            return 0.2
+    plate = r.plate.get("layer_height", r.base.scalar("layer_height"))
+    out = {n["id"]: num(body_values(r, n["id"], n.get("of", n["id"])).get("layer_height", plate)) for n in r.names}
+    return dict(out, first=num(r.plate.get("initial_layer_print_height", r.base.scalar("initial_layer_print_height"))))
+
+
 def items(r: Resolved) -> list[dict]:
     base, out = r.base, []
 

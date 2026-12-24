@@ -437,6 +437,16 @@ table.grid td.val { color: var(--muted); font-variant-numeric: tabular-nums; tex
 #print-panel .pp-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 #print-panel .pp-scroll, #print-panel .as-est { scrollbar-width: thin; scrollbar-color: var(--bg5) transparent; }
 #print-panel .pp-head, #print-panel .pp-busy, #print-panel .pp-actions, #print-panel .pp-foot { flex: none; }
+/* break-away fins (web/js/print/fins.js) */
+#print-panel .fn-box { margin: -3px 12px 10px 33px; font-size: 11.5px; line-height: 1.4; color: var(--text2); }
+#print-panel .fn-status b { color: #35dccf; font-weight: 600; }
+#print-panel .fn-part { margin-top: 3px; color: var(--muted); }
+#print-panel .fn-part.left > span { color: #e6b74a; }
+#print-panel .fn-name { display: flex; align-items: center; gap: 5px; color: var(--text2); cursor: pointer; }
+#print-panel .fn-name + span { display: block; margin-left: 19px; }
+#print-panel .fn-note { margin-top: 4px; color: var(--muted); }
+#print-panel .fn-opt { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
+#print-panel .fn-opt select { height: 24px; }
 /* automatic print settings (web/js/print/settings.js) */
 #print-panel .as-toggle { color: var(--text); font-weight: 600; }
 #print-panel .as-toggle.off { opacity: .55; cursor: default; font-weight: 400; }

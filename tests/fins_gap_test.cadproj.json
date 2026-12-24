@@ -1,0 +1,245 @@
+{
+ "format": "cadproj",
+ "version": 1,
+ "name": "Fin gap test",
+ "units": "mm",
+ "material": "PLA",
+ "parameters": {
+  "height": {
+   "expr": "12",
+   "comment": "room under the shelf"
+  },
+  "depth": {
+   "expr": "24",
+   "comment": ""
+  }
+ },
+ "features": [
+  {
+   "id": "gap1",
+   "type": "box",
+   "name": "Coupon 1",
+   "size": [
+    6,
+    "depth",
+    "height"
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "centered": false,
+   "operation": "new"
+  },
+  {
+   "id": "gap1r",
+   "type": "box",
+   "size": [
+    26,
+    "depth",
+    2.4
+   ],
+   "position": [
+    0,
+    0,
+    "height"
+   ],
+   "centered": false,
+   "operation": "join",
+   "targets": [
+    "gap1"
+   ]
+  },
+  {
+   "id": "gap1d0",
+   "type": "cylinder",
+   "diameter": 3,
+   "height": 1.2,
+   "position": [
+    8,
+    "depth/2",
+    "height + 1.2"
+   ],
+   "operation": "cut",
+   "targets": [
+    "gap1"
+   ]
+  },
+  {
+   "id": "gap2",
+   "type": "box",
+   "name": "Coupon 2",
+   "size": [
+    6,
+    "depth",
+    "height"
+   ],
+   "position": [
+    34,
+    0,
+    0
+   ],
+   "centered": false,
+   "operation": "new"
+  },
+  {
+   "id": "gap2r",
+   "type": "box",
+   "size": [
+    26,
+    "depth",
+    2.4
+   ],
+   "position": [
+    34,
+    0,
+    "height"
+   ],
+   "centered": false,
+   "operation": "join",
+   "targets": [
+    "gap2"
+   ]
+  },
+  {
+   "id": "gap2d0",
+   "type": "cylinder",
+   "diameter": 3,
+   "height": 1.2,
+   "position": [
+    42,
+    "depth/2",
+    "height + 1.2"
+   ],
+   "operation": "cut",
+   "targets": [
+    "gap2"
+   ]
+  },
+  {
+   "id": "gap2d1",
+   "type": "cylinder",
+   "diameter": 3,
+   "height": 1.2,
+   "position": [
+    47,
+    "depth/2",
+    "height + 1.2"
+   ],
+   "operation": "cut",
+   "targets": [
+    "gap2"
+   ]
+  },
+  {
+   "id": "gap3",
+   "type": "box",
+   "name": "Coupon 3",
+   "size": [
+    6,
+    "depth",
+    "height"
+   ],
+   "position": [
+    68,
+    0,
+    0
+   ],
+   "centered": false,
+   "operation": "new"
+  },
+  {
+   "id": "gap3r",
+   "type": "box",
+   "size": [
+    26,
+    "depth",
+    2.4
+   ],
+   "position": [
+    68,
+    0,
+    "height"
+   ],
+   "centered": false,
+   "operation": "join",
+   "targets": [
+    "gap3"
+   ]
+  },
+  {
+   "id": "gap3d0",
+   "type": "cylinder",
+   "diameter": 3,
+   "height": 1.2,
+   "position": [
+    76,
+    "depth/2",
+    "height + 1.2"
+   ],
+   "operation": "cut",
+   "targets": [
+    "gap3"
+   ]
+  },
+  {
+   "id": "gap3d1",
+   "type": "cylinder",
+   "diameter": 3,
+   "height": 1.2,
+   "position": [
+    81,
+    "depth/2",
+    "height + 1.2"
+   ],
+   "operation": "cut",
+   "targets": [
+    "gap3"
+   ]
+  },
+  {
+   "id": "gap3d2",
+   "type": "cylinder",
+   "diameter": 3,
+   "height": 1.2,
+   "position": [
+    86,
+    "depth/2",
+    "height + 1.2"
+   ],
+   "operation": "cut",
+   "targets": [
+    "gap3"
+   ]
+  }
+ ],
+ "bodies": {
+  "gap1": {
+   "name": "Gap 1 layer"
+  },
+  "gap2": {
+   "name": "Gap 2 layers"
+  },
+  "gap3": {
+   "name": "Gap 3 layers"
+  }
+ },
+ "rollback": null,
+ "print": {
+  "fins": {
+   "on": true,
+   "bodies": {
+    "gap1": {
+     "gap": 1
+    },
+    "gap2": {
+     "gap": 2
+    },
+    "gap3": {
+     "gap": 3
+    }
+   }
+  }
+ }
+}

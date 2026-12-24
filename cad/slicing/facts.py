@@ -4,6 +4,8 @@
 occurrence on the plates (instances included). The overhang regions, thin walls, first layer contact and clearances come from the
 printability check (`printing.check_facts`, shared with the PRINT tab); this module adds one pass over the display mesh of
 each face. Everything is kept with that check, so a changed print setting costs nothing here. Lengths mm, areas mm2.
+The fins of a part (`fins`) are listed beside it: everything else here is measured on the part alone, so a thin fin never counts as a thin
+wall or a small first layer.
 """
 from __future__ import annotations
 
@@ -19,6 +21,10 @@ def of(project, state) -> dict:
     res, facts = printing.check_facts(project, state)
     if "slicing" not in facts:
         facts["slicing"] = _parts(project, state, res, facts, printing)
+        from .. import fins
+        pl = fins.plan(project, state)
+        for p in facts["slicing"]["parts"] if pl else ():
+            p["fins"] = pl["bodies"].get(p["id"])       # break-away fins of the part (cad/fins.py), absent when they are off
     return facts["slicing"]
 
 

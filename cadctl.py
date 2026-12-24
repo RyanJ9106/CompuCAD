@@ -10,6 +10,7 @@
   python cadctl.py simulate projects/Part.cadproj.json --sim sim1 [--level draft|normal|fine] [--png out.png]
   python cadctl.py slice   projects/Part.cadproj.json [--process NAME] [--filament NAME] [--set [body:]key=value] [-o out.3mf] [--no-run]
   python cadctl.py slice   projects/Part.cadproj.json --compare [--sim sim1]
+  python cadctl.py fins    projects/Part.cadproj.json [-o out.3mf] [--gap LAYERS] [--json]      # break-away fins instead of supports
 """
 from __future__ import annotations
 
@@ -869,6 +870,35 @@ def cmd_simulate(a):
     return 0
 
 
+def _fins_on(proj, a):
+    f = proj.setdefault("print", {}).setdefault("fins", {})
+    f["on"] = True
+    for k in ("gap", "spacing"):
+        if getattr(a, k, None) is not None:
+            f[k] = getattr(a, k)
+
+
+def cmd_fins(a):
+    """Break-away fins under the overhangs of a print; -o writes the 3MF with them. The project file is not changed."""
+    from cad import service
+    _, proj = _load(a.project)
+    _fins_on(proj, a)
+    r = service.print_fins(proj)
+    if a.json:
+        print(json.dumps({k: v for k, v in r.items() if k not in ("meshes", "layout")}))
+    else:
+        print(r["text"])
+        for p in r["parts"]:
+            print(f"  {p['name']}: {p['text']}")
+    if a.out:
+        Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+        w = service.print_3mf(proj, a.out)
+        if w.get("auto") and not w["auto"]["used"]:
+            print(w["auto"]["message"], file=sys.stderr)
+        print("wrote", a.out, file=sys.stderr if a.json else sys.stdout)
+    return 2 if any(p["left"] for p in r["parts"]) else 0
+
+
 def cmd_slice(a):
     """Test slice with the automatic print settings: time, grams, and whether the slicer really used the settings."""
     from cad import service
@@ -879,6 +909,8 @@ def cmd_slice(a):
     for k, v in (("process", a.process), ("filament", a.filament), ("machine", a.machine), ("plateType", a.plate), ("goal", a.goal)):
         if v:
             sl[k] = v
+    if a.fins:
+        _fins_on(proj, a)
     ov = sl.setdefault("overrides", {})
     for s in a.set or []:
         key, eq, val = s.partition("=")
@@ -1138,8 +1170,14 @@ def main():
     q.add_argument("--compare", action="store_true", help="the four goals side by side, and the lightest that meets the load case")
     q.add_argument("--sim", help="with --compare: load case (default: the first usable one)")
     q.add_argument("--level", choices=["draft", "normal", "fine"], help="with --compare: strength mesh level (default draft)")
+    q.add_argument("--fins", action="store_true", help="with break-away fins instead of supports")
+    f = sub.add_parser("fins", help="break-away fins instead of supports: what they hold, and the 3MF with them (exit 2 = some spots still need supports)")
+    f.add_argument("project"); f.add_argument("-o", "--out", help="write the 3MF with the fins")
+    f.add_argument("--gap", type=int, help="empty layers between fin and part (default: 1, more for very thin layers)")
+    f.add_argument("--spacing", type=float, help="clear distance between two fins in mm (default 8)")
+    f.add_argument("--json", action="store_true", help="print the result as JSON")
     a = ap.parse_args()
-    fn = {"slice": cmd_slice, "simulate": cmd_simulate, "build": cmd_build, "export": cmd_export, "render": cmd_render, "sketch": cmd_sketch, "open": cmd_open, "new": cmd_new,
+    fn = {"fins": cmd_fins, "slice": cmd_slice, "simulate": cmd_simulate, "build": cmd_build, "export": cmd_export, "render": cmd_render, "sketch": cmd_sketch, "open": cmd_open, "new": cmd_new,
           "test": cmd_test}[a.cmd]
     sys.exit(fn(a))
 

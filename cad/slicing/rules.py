@@ -310,10 +310,30 @@ def _quality(c, p, w):
         w.set("seam_position", "back", f"Round outside (Ø{_n(p['round'])} mm) with no corner to hide the seam: one line at the back")
 
 
+def needs_support(r):
+    """An overhanging spot of the check that does not print by itself."""
+    return r["kind"] == "overhang" and r["a"] >= T["support_area"] and r["span"] >= T["support_span"] \
+        and not (r.get("hole") and r["hole"] <= T["lying_hole"])
+
+
+def _need(p):
+    """The spots that need slicer supports: all of them, or what break-away fins leave over."""
+    from .. import fins
+    return fins.unheld(p.get("fins"), p["regions"])
+
+
 def _supports(c, p, w):
     """On when the check finds a real overhang; an enabled preset stays on (nothing is printed where nothing is needed)."""
-    need = [r for r in p["regions"] if r["kind"] == "overhang" and r["a"] >= T["support_area"] and r["span"] >= T["support_span"]
-            and not (r.get("hole") and r["hole"] <= T["lying_hole"])]
+    need = _need(p)
+    f = p.get("fins")
+    fam = str(c.base.scalar("support_type")).split("(")[0]
+    if f and f["fins"] and not need:
+        # painted only: nothing is printed, and the slicer (which can't know what the fins are) does not ask for supports
+        why = f"{f['fins']} break-away fin{'s hold' if f['fins'] != 1 else ' holds'} the overhangs instead of supports"
+        if str(c.base.scalar("enable_support")) not in ("1", "true"):
+            w.set("enable_support", True, why + ": on, but only for places you paint in the slicer")
+        w.set("support_type", f"{fam}(manual)", why + ": supports only where you paint them in the slicer")
+        return
     if not need:
         return
     big = max(need, key=lambda r: r["a"])
@@ -330,6 +350,9 @@ def _supports(c, p, w):
         want, why = "tree(auto)", "Single spots: a tree touches the part less and comes off easier"
     elif kind.endswith("(manual)"):
         want, why = kind.replace("(manual)", "(auto)"), "The preset only supports painted areas, and nothing is painted"
+    if f and f["fins"]:         # the file marks the places the fins leave over (support enforcers): nothing is built at the fins
+        want = want.replace("(auto)", "(manual)")
+        why = f"{f['fins']} break-away fins hold most of it; only the {_area(sum(r['a'] for r in need))} they can't reach gets supports" + (f". {why}" if ceiling else "")
     if want != kind:
         w.set("support_type", want, why)
         style = str(c.base.scalar("support_style"))
@@ -395,8 +418,7 @@ def _in_place(c, fx, wishes, out):
             if speed and speed > T["tight_speed"]:
                 plate.append({"key": "outer_wall_speed", "value": T["tight_speed"], "scope": "plate",
                               "reason": f"{names}: slower outer walls keep the {g} clean"})
-        need = sum(r["a"] for p in parts for r in p["regions"] if r["kind"] == "overhang" and r["a"] >= T["support_area"]
-                   and r["span"] >= T["support_span"] and not (r.get("hole") and r["hole"] <= T["lying_hole"]))
+        need = sum(r["a"] for p in parts for r in _need(p))
         if need:
             out.append({"note": f"{names}: {_area(need)} of overhang gets no support, because supports could weld the joint that prints in place"})
     return plate

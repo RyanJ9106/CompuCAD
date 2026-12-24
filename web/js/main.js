@@ -138,9 +138,9 @@ class App {
     this.project = JSON.parse(this.redoStack.pop());
     this.afterHistory(before !== this._modelKey(this.project));
   }
-  // the project without its drawings / load cases / print setting choices: a step that only changed those needs no rebuild (Stages 6, 7, 9)
+  // the project without its drawings / load cases / print setting choices (fins too): a step that only changed those needs no rebuild (Stages 6, 7, 9)
   _modelKey(p) {
-    const pr = { ...(p.print || {}), autoSettings: undefined, slicing: undefined };
+    const pr = { ...(p.print || {}), autoSettings: undefined, slicing: undefined, fins: undefined };
     return JSON.stringify({ ...p, drawings: undefined, simulations: undefined, print: Object.values(pr).some((v) => v !== undefined) ? pr : undefined });
   }
   afterHistory(modelChanged = true) {

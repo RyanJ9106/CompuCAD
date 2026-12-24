@@ -1,6 +1,6 @@
 """Test server for slicing_browser.py: the app with made-up slicer presets and the stand-in slicer, everything written to a
 temp folder, no window ever. Test-only hooks are read from `<folder>/control.json` at every use:
-    {"mode": FAKE_SLICER mode, "installed": bool, "delay": seconds the settings take, "rules": [rule changes | {..., "goal": only for this goal}]}
+    {"mode": FAKE_SLICER mode, "installed": bool, "delay": seconds the settings take, "rules": [rule changes | {..., "goal": only for this goal}], "realRules": the app's own rules}
     python tests/slicing_server.py <folder> <port>
 """
 import json
@@ -37,8 +37,10 @@ def find_install(real=presets.find_install):
     return real() if control().get("installed", True) else None
 
 
-def compute(project, state, base, goal):
+def compute(project, state, base, goal, real=rules.compute):
     time.sleep(control().get("delay", 0))
+    if control().get("realRules"):
+        return real(project, state, base, goal)
     return [{k: v for k, v in c.items() if k != "goal"} for c in control().get("rules", []) if c.get("goal", goal) == goal]
 
 

@@ -197,7 +197,7 @@ export class Viewer {
   }
 
   setBed(w, d) {
-    this.bed.clear();
+    clearGroup(this.bed);
     this.bedSize = [w, d];
     const pts = [[0, 0], [w, 0], [w, d], [0, d], [0, 0]].map(([x, y]) => new THREE.Vector3(x - w / 2, y - d / 2, 0));
     const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xf39c34 }));

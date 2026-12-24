@@ -108,6 +108,7 @@ Click **PRINT** above the toolbar. Your visible bodies are laid out on the print
   - walls thinner than 2 × nozzle
   - holes too small to print, thin upright pins
   - nothing flat on the bed, or a small first layer (use a brim)
+- **Use break-away fins instead of supports** adds thin upright fins under overhangs that would need support. They stop just short of the part, so they snap off by hand. Tall thin parts get fins beside them so they do not tip. The fins are only in the print, never in your model.
 - **Send to slicer** writes a 3MF with one object per body and opens it in your slicer. Bambu Studio, OrcaSlicer, Creality Print, PrusaSlicer and Cura are found automatically; any other program can be set in **Setup**. **3MF** just downloads the file (also saved in `exports/print/`).
 - **Setup** holds the printer (presets for Bambu, Creality, Prusa, Voron or custom), nozzle, layer height, max overhang angle, min wall, slicer and part spacing. These are saved in the project.
 - **Add Fit Parameters** (CHECK ▾) adds clearance parameters to the project: `fit_press` 0.05, `fit_snug` 0.1, `fit_slip` 0.2, `fit_loose` 0.3 (per side), `fit_hole`, `fit_magnet`, `fit_insert_m3`. Use them in dimensions, e.g. `pw + 2*fit_slip`.
